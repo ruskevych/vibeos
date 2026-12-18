@@ -26,6 +26,8 @@
     "hooks:uninstall": "node scripts/install-claude-hooks.ts --uninstall",
     "codex-hooks:install": "node scripts/install-codex-hooks.ts",
     "codex-hooks:uninstall": "node scripts/install-codex-hooks.ts --uninstall",
+    "k10:install": "node scripts/k10-install.ts",
+    "k10:bundle": "node scripts/k10-bundle.ts",
     "demo": "node scripts/demo-events.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . && prettier --check .",

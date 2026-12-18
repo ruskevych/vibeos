@@ -19,3 +19,6 @@ __pycache__/
 
 # Blender backups
 *.blend1
+
+# Release build output
+dist/
