@@ -5,6 +5,18 @@ Pick the highest-priority `todo` whose dependencies are `done`. Keep entries sho
 
 ## Open
 
+### VOS-064 · P2 · in-progress — Landing page on GitHub Pages
+
+Static page in `site/` (plain HTML/CSS, vanilla JS, no build step). Features with status badges,
+news, roadmap and the latest release come from `site/content/*.js` data files (JS, not JSON, so
+the page also works from `file://`). `.github/workflows/pages.yml` deploys `site/` on push to
+`main`.
+
+- AC: page renders on desktop and mobile with no console errors; content files validated by
+  `scripts/site-content.test.ts`; `site/README.md` explains updates and preview.
+- Left for the user: merge to `main`, push, set Settings › Pages › Source to "GitHub Actions",
+  then check https://ruskevych.github.io/vibeos/.
+
 ### VOS-011 · P1 · in-progress — Capture interactive Claude Code payloads
 
 Install hooks for real (ask the user first: it edits `~/.claude/settings.json`), run an

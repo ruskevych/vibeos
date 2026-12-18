@@ -4,6 +4,8 @@
 Codex hooks adapter built (VOS-013). Agent orchestration, confirmed actions, tasks, Slack
 (read-only) and the voice gateway (VOS-040..047) are on `main`. Open-source prep: public README +
 renders (VOS-059), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); public on GitHub since VOS-060.
+Release v0.1.0 (pre-release, K10 zip) is out. Landing page in `site/` (VOS-064), deployed by
+`.github/workflows/pages.yml` once merged and Pages is enabled (not yet).
 
 **Milestones:** M0 ✅ · M1 ✅ · M2 ≈ (interactive payloads pending) · M3 in progress (hooks
 adapter built; VOS-028, VOS-014) · M4 ✅ basic · M5 drafted, not on hardware · M7 built (partly
@@ -21,6 +23,8 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - Robot mascot "vibo" (VOS-052, ADR-022):
   Blender-built head in `assets/robot/`, mood-driven pixel face on the dashboard (buddy card,
   header, prompt, question boxes) and on K10 Home (rects, ASCII fallback). Not run on hardware.
+- Landing page: `python3 -m http.server -d site`; data in `site/content/*.js`, how-to in
+  `site/README.md`; keep its feature statuses in step with this file.
 - `pnpm hooks:install` connects Claude Code; `pnpm codex-hooks:install` connects Codex.
 - K10 endpoint `GET /api/device/summary` with bearer token.
 - Agent control (set `VIBEOS_PROJECT_ROOTS`): propose start/message/interrupt/handoff/approval →
