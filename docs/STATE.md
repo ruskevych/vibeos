@@ -3,7 +3,7 @@
 **Status:** MVP vertical slice works (Claude Code hooks → server → SQLite → dashboard + K10 API).
 Codex hooks adapter built (VOS-013). Agent orchestration, confirmed actions, tasks, Slack
 (read-only) and the voice gateway (VOS-040..047) are on `main`. Open-source prep: public README +
-renders (VOS-059), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); repo not public yet (VOS-060).
+renders (VOS-059), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); public on GitHub since VOS-060.
 
 **Milestones:** M0 ✅ · M1 ✅ · M2 ≈ (interactive payloads pending) · M3 in progress (hooks
 adapter built; VOS-028, VOS-014) · M4 ✅ basic · M5 drafted, not on hardware · M7 built (partly
@@ -51,6 +51,5 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 **Blockers:** VOS-011 waits for real Claude permission/notification payloads. VOS-028/050 need
 Codex installed + logged in. VOS-049 needs a Slack app. VOS-020 needs the physical K10.
 
-**Next recommended task:** going public is VOS-060 (the user's steps: history rewrite decision,
-visibility). Otherwise, with the user: VOS-034 (interactive answer hook), VOS-049 → VOS-048
+**Next recommended task:** with the user: VOS-034 (interactive answer hook), VOS-049 → VOS-048
 (Slack) or VOS-028 (real Codex install). Without the user: VOS-051.

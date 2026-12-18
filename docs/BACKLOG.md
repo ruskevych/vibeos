@@ -180,18 +180,18 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
-### VOS-060 · P2 · todo — Make the repository public · deps: VOS-059, VOS-061, the user's go-ahead
+### VOS-062 · P3 · todo — Community files for the public repo · deps: VOS-060
 
-Pre-public audit (VOS-059, VOS-061) found no secrets in the tree or history. Tree leftovers are
-fixed (VOS-061) and VOS-055/058 are merged. Left for the user before flipping visibility:
-
-- AC: decide whether to rewrite history: four old `k10_enclosure.blend` blobs embed an absolute
-  `/Users/<name>/…` render path (VOS-061 only cleaned the current file).
-- AC: optional community files (CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue/PR templates) and
-  `repository` metadata in `package.json` — offered in VOS-061, not chosen yet.
+Optional, offered in VOS-061: `CONTRIBUTING.md`, `SECURITY.md` (loopback/token model, private
+reporting via GitHub advisories), `CODE_OF_CONDUCT.md`, issue/PR templates, `repository` /
+`bugs` in `package.json`, and dropping internal worktree-branch names from docs.
 
 ## Done
 
+- VOS-060 Repository made public (github.com/ruskevych/vibeos). History rewritten first with
+  `git filter-repo --strip-blobs-with-ids` to drop the four old `k10_enclosure.blend` blobs that
+  embedded a home path (those commits lose that file); `main` force-pushed, old `claude/*` remote
+  branches deleted. All commit hashes before this entry changed.
 - VOS-061 Open-source sanitize pass: real `tool_use_id` in
   `claude-code/fixtures/headless-session.json` replaced by a fake one; `k10_enclosure.blend`
   re-saved headless (render path `//previews/`, no home folder; same 14 objects / 16120 verts);

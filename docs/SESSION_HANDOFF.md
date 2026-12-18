@@ -30,7 +30,12 @@ conflict, both sides kept).
 `pnpm typecheck` ✅ · `pnpm lint` (eslint + prettier) ✅ · `pnpm test` 144 ✅ · `pnpm test:k10`
 70 ✅. The re-saved `.blend` was reopened in Blender and compared; not rendered.
 
+## After the session (VOS-060)
+
+The user rewrote history with `git filter-repo` (old `.blend` blobs stripped), force-pushed `main`,
+deleted the remote `claude/*` branches and made the repo public. Local worktree branches still
+hold the old history: never push them.
+
 ## Exact next step
 
-VOS-060 with the user: decide on rewriting history for the old `.blend` blobs, then push and make
-the repo public. Optionally add the community files first.
+Back to product work (see `docs/STATE.md`); VOS-062 community files are optional.
