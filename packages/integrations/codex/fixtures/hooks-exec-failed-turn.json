@@ -1,0 +1,75 @@
+{
+  "_note": "Captured 2026-12-18 from codex exec (Codex 0.179.0) with an invalid API key, so every model request fails and Stop never fires. Paths and request ids sanitized.",
+  "payloads": [
+    {
+      "session_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "transcript_path": "/Users/dev/.codex/sessions/2026/12/18/rollout-2026-12-18T19-06-19-01a28a55-5b59-7c23-aded-cbdff76ec7f3.jsonl",
+      "cwd": "/Users/dev/projects/demo",
+      "hook_event_name": "SessionStart",
+      "model": "gpt-6.3-astra",
+      "permission_mode": "default",
+      "source": "startup"
+    },
+    {
+      "session_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "turn_id": "01a28a55-5d2a-75f3-a60b-54d8eb529266",
+      "transcript_path": "/Users/dev/.codex/sessions/2026/12/18/rollout-2026-12-18T19-06-19-01a28a55-5b59-7c23-aded-cbdff76ec7f3.jsonl",
+      "cwd": "/Users/dev/projects/demo",
+      "hook_event_name": "UserPromptSubmit",
+      "model": "gpt-6.3-astra",
+      "permission_mode": "default",
+      "prompt": "Say hi"
+    },
+    {
+      "kind": "sampling",
+      "request_id": "0435c30f-c075-40ca-a006-d766d6bbb312",
+      "attempt_number": 1,
+      "session_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "thread_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "turn_id": "01a28a55-5d2a-75f3-a60b-54d8eb529266",
+      "cwd": "/Users/dev/projects/demo",
+      "transcript_path": "/Users/dev/.codex/sessions/2026/12/18/rollout-2026-12-18T19-06-19-01a28a55-5b59-7c23-aded-cbdff76ec7f3.jsonl",
+      "model": "gpt-6.3-astra",
+      "hook_event_name": "PreModelRequest"
+    },
+    {
+      "kind": "sampling",
+      "request_id": "0435c30f-c075-40ca-a006-d766d6bbb312",
+      "attempt_number": 1,
+      "session_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "thread_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "turn_id": "01a28a55-5d2a-75f3-a60b-54d8eb529266",
+      "cwd": "/Users/dev/projects/demo",
+      "transcript_path": "/Users/dev/.codex/sessions/2026/12/18/rollout-2026-12-18T19-06-19-01a28a55-5b59-7c23-aded-cbdff76ec7f3.jsonl",
+      "model": "gpt-6.3-astra",
+      "hook_event_name": "PostModelRequest",
+      "status": "failed",
+      "error": "unexpected status 401 Unauthorized: Incorrect API key provided: invalid-*******lder. You can find your API key at https://platform.openai.com/account/api-keys., url: wss://api.openai.com/v1/responses, cf-ray: REDACTED",
+      "token_usage": null,
+      "response_id": null
+    },
+    {
+      "kind": "sampling",
+      "request_id": "0435c30f-c075-40ca-a006-d766d6bbb312",
+      "attempt_number": 2,
+      "session_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "thread_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "turn_id": "01a28a55-5d2a-75f3-a60b-54d8eb529266",
+      "cwd": "/Users/dev/projects/demo",
+      "transcript_path": "/Users/dev/.codex/sessions/2026/12/18/rollout-2026-12-18T19-06-19-01a28a55-5b59-7c23-aded-cbdff76ec7f3.jsonl",
+      "model": "gpt-6.3-astra",
+      "hook_event_name": "PostModelRequest",
+      "status": "failed",
+      "error": "unexpected status 401 Unauthorized: Incorrect API key provided: invalid-*******lder. You can find your API key at https://platform.openai.com/account/api-keys., url: wss://api.openai.com/v1/responses, cf-ray: REDACTED",
+      "token_usage": null,
+      "response_id": null
+    },
+    {
+      "session_id": "01a28a55-5b59-7c23-aded-cbdff76ec7f3",
+      "transcript_path": "/Users/dev/.codex/sessions/2026/12/18/rollout-2026-12-18T19-06-19-01a28a55-5b59-7c23-aded-cbdff76ec7f3.jsonl",
+      "cwd": "/Users/dev/projects/demo",
+      "hook_event_name": "SessionEnd",
+      "reason": "other"
+    }
+  ]
+}

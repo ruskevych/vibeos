@@ -6,6 +6,7 @@
   "dependencies": {
     "@fastify/websocket": "^11.3.8",
     "@vibeos/claude-code": "workspace:*",
+    "@vibeos/codex": "workspace:*",
     "@vibeos/core": "workspace:*",
     "@vibeos/voice": "workspace:*",
     "fastify": "^5.12.10"

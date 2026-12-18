@@ -49,6 +49,7 @@ pnpm typecheck          # tsc, no emit       pnpm lint       # eslint + prettier
 pnpm format             # prettier --write   pnpm check      # all of the above
 pnpm db:migrate         # apply SQL migrations in apps/server/migrations
 pnpm hooks:install      # add Claude Code hooks to ~/.claude/settings.json (backup first)
+pnpm codex-hooks:install # add Codex hooks to ~/.codex/hooks.json (backup first)
 ```
 
 TypeScript runs directly via Node type stripping — no build step, no `dist/`. Import local files

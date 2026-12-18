@@ -23,16 +23,13 @@ Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 - AC: if `SessionStart` does not fire over http, document it and decide (ADR) whether to add a
   tiny `command` hook fallback.
 
-### VOS-013 · P1 · todo — Codex hooks adapter (user's interactive sessions)
+### VOS-028 · P1 · todo — Codex hooks on the real install (needs user)
 
-Per ADR-014. `normalizeCodexHook()` in `packages/integrations/codex` (Claude-like stdin payload,
-see docs/integrations/codex.md), `POST /hooks/codex` (loopback only, always 2xx), and
-`pnpm codex-hooks:install` merging an async `curl --data-binary @-` forwarder into
-`~/.codex/hooks.json` with backup (ask the user before touching their real file).
+User: install Codex, log in, run `pnpm codex-hooks:install`, trust the hooks via `/hooks`, use
+Codex with `VIBEOS_CAPTURE_DIR` set. Agent: replace `fixtures/hooks-from-docs.json` with real
+PreToolUse/PostToolUse/PermissionRequest/Stop/Interrupt payloads and fix the mapping.
 
-- AC: unit tests from docs-shaped payloads, then real payloads captured from an authenticated
-  interactive Codex session (user must install/log in and trust the hook via `/hooks`); confirm
-  the hook command runs through a shell and never blocks when the server is down.
+- AC: a normal interactive turn ends `completed`; an approval prompt shows `waiting_for_approval`.
 
 ### VOS-014 · P2 · todo — Codex app-server client (VibeOS-run threads + discovery)
 
@@ -138,6 +135,8 @@ destructive ops, audit log. Design only; implementation is separate tasks.
 - VOS-006 Codex mapper (docs-based) + capability doc.
 - VOS-007 Dashboard: overview, attention queue, session cards, detail + dismiss, live timeline.
 - VOS-008 K10 client draft (pure logic tested under CPython).
+- VOS-013 Codex hooks adapter: `normalizeCodexHook`, `POST /hooks/codex`, `pnpm codex-hooks:install`
+  (curl forwarder); lifecycle + failure payloads live-captured via `codex exec`.
 - VOS-012 Codex verified (0.179.0): generated schema, live app-server capture, mapper fixed
   (new request types, `idle` ignored, `systemError`, `emittedAtMs`, project from `thread.cwd`),
   strategy ADR-014.

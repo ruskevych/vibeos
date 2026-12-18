@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import { z } from 'zod';
 import type { AgentEvent, EventType } from '@vibeos/core';
-import { truncate } from '@vibeos/core';
+import { redact, truncate } from '@vibeos/core';
+
+export { redact } from '@vibeos/core';
 
 export const AGENT_ID = 'claude-code';
 
@@ -16,14 +18,6 @@ const hookInputSchema = z
   .passthrough();
 
 export type HookInput = z.infer<typeof hookInputSchema> & Record<string, unknown>;
-
-const SECRET_PATTERN =
-  /\b([A-Za-z0-9_]*(?:token|secret|password|passwd|api[_-]?key)[A-Za-z0-9_]*)=\S+/gi;
-
-/** Redact obvious `NAME=value` secrets before anything is stored. */
-export function redact(text: string): string {
-  return text.replace(SECRET_PATTERN, '$1=***');
-}
 
 function s(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;

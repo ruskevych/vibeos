@@ -103,6 +103,40 @@ describe('server', () => {
     });
   });
 
+  it('ingests Codex hook payloads (docs-shaped) with an empty 204, loopback only', async () => {
+    const { payloads } = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../packages/integrations/codex/fixtures/hooks-from-docs.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ) as { payloads: unknown[] };
+    for (const payload of payloads.slice(0, 6)) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/hooks/codex',
+        payload: payload as object,
+      });
+      expect(res.statusCode).toBe(204);
+      expect(res.body).toBe('');
+    }
+    expect(
+      (await app.inject({ method: 'POST', url: '/hooks/codex', payload: { x: 1 } })).statusCode,
+    ).toBe(204);
+    const [session] = (await app.inject({ url: '/api/sessions' })).json();
+    expect(session).toMatchObject({ agent: 'codex', project: 'demo', status: 'completed' });
+    const remote = await app.inject({
+      method: 'POST',
+      url: '/hooks/codex',
+      payload: payloads[0] as object,
+      remoteAddress: '192.168.1.50',
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    expect(remote.statusCode).toBe(403);
+  });
+
   it('requires a token for non-local requests and blocks DNS rebinding', async () => {
     const remote = { remoteAddress: '192.168.1.50' };
     expect((await app.inject({ url: '/api/device/summary', ...remote })).statusCode).toBe(401);

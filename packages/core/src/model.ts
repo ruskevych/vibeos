@@ -86,6 +86,14 @@ export function sessionKey(agent: string, sessionId: string): string {
 }
 
 /** Truncate free text before storing/displaying it. Keeps payloads small and limits leakage. */
+const SECRET_PATTERN =
+  /\b([A-Za-z0-9_]*(?:token|secret|password|passwd|api[_-]?key)[A-Za-z0-9_]*)=\S+/gi;
+
+/** Redact obvious `NAME=value` secrets before anything is stored. */
+export function redact(text: string): string {
+  return text.replace(SECRET_PATTERN, '$1=***');
+}
+
 export function truncate(text: string, max = 200): string {
   const oneLine = text.replace(/\s+/g, ' ').trim();
   return oneLine.length <= max ? oneLine : `${oneLine.slice(0, max - 1)}…`;

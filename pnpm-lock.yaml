@@ -11,6 +11,9 @@ importers:
       '@vibeos/claude-code':
         specifier: workspace:*
         version: link:packages/integrations/claude-code
+      '@vibeos/codex':
+        specifier: workspace:*
+        version: link:packages/integrations/codex
       '@vibeos/core':
         specifier: workspace:*
         version: link:packages/core
@@ -48,6 +51,9 @@ importers:
       '@vibeos/claude-code':
         specifier: workspace:*
         version: link:../../packages/integrations/claude-code
+      '@vibeos/codex':
+        specifier: workspace:*
+        version: link:../../packages/integrations/codex
       '@vibeos/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -85,6 +91,9 @@ importers:
       '@vibeos/core':
         specifier: workspace:*
         version: link:../../core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/voice:
     dependencies:

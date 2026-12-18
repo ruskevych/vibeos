@@ -37,14 +37,15 @@ K10 setup: `apps/k10/README.md`.
 
 ## Commands
 
-| Command                                                      | What it does                                 |
-| ------------------------------------------------------------ | -------------------------------------------- |
-| `pnpm dev` / `pnpm start`                                    | Server + dashboard (dev restarts on change)  |
-| `pnpm check`                                                 | typecheck + lint + tests (TS and K10 Python) |
-| `pnpm test` · `pnpm typecheck` · `pnpm lint` · `pnpm format` | Individual checks                            |
-| `pnpm db:migrate`                                            | Apply SQL migrations                         |
-| `pnpm hooks:install [--settings f] [--dry-run]`              | Install Claude Code hooks                    |
-| `pnpm demo`                                                  | Post fake events to a running server         |
+| Command                                                      | What it does                                  |
+| ------------------------------------------------------------ | --------------------------------------------- |
+| `pnpm dev` / `pnpm start`                                    | Server + dashboard (dev restarts on change)   |
+| `pnpm check`                                                 | typecheck + lint + tests (TS and K10 Python)  |
+| `pnpm test` · `pnpm typecheck` · `pnpm lint` · `pnpm format` | Individual checks                             |
+| `pnpm db:migrate`                                            | Apply SQL migrations                          |
+| `pnpm hooks:install [--settings f] [--dry-run]`              | Install Claude Code hooks                     |
+| `pnpm codex-hooks:install [--hooks-file f] [--dry-run]`      | Install Codex hooks (then trust via `/hooks`) |
+| `pnpm demo`                                                  | Post fake events to a running server          |
 
 ## Configuration (`.env`, gitignored)
 

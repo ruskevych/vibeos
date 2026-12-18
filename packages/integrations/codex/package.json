@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@vibeos/core": "workspace:*"
+    "@vibeos/core": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

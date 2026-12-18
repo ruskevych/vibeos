@@ -4,6 +4,7 @@
 
 ```
 Claude Code ──HTTP hooks──▶ POST /hooks/claude-code ─┐
+Codex ──hook → curl──────▶ POST /hooks/codex ───────┤
 Codex app-server ─JSON-RPC─▶ (codex client, todo) ───┤   normalize*()    ┌────────────┐
 scripts / tests ───────────▶ POST /api/events ───────┴──▶ AgentEvent ───▶│ Store      │
                                                                          │ events (log)│
@@ -16,16 +17,16 @@ K10 (MicroPython)  ◀── GET /api/device/summary (poll, bearer token) ◀─
 
 ## Modules
 
-| Path                                | Responsibility                                                   | Key files                                                                                                                                              |
-| ----------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/core`                     | Normalized model and pure logic. No I/O, no agent specifics.     | `model.ts` (schema, statuses, event types), `reducer.ts` (status/attention rules), `summary.ts` (attention queue, overview, indicator, device summary) |
-| `packages/integrations/claude-code` | Hook payload → `AgentEvent`; settings.json merge                 | `normalize.ts`, `settings.ts`, `fixtures/` (real payloads)                                                                                             |
-| `packages/voice`                    | Voice intents, rules parser, spoken responses (pure)             | `intents.ts`, `parse.ts`, `respond.ts`                                                                                                                 |
-| `packages/integrations/codex`       | app-server message → `AgentEvent` (docs-based, unverified)       | `normalize.ts`                                                                                                                                         |
-| `apps/server`                       | Fastify app, auth, SQLite store, WS broadcast, dashboard hosting | `app.ts` (all routes), `db/store.ts`, `auth.ts`, `config.ts`, `migrations/`                                                                            |
-| `apps/dashboard/public`             | Static debug UI (vanilla JS, no build)                           | `app.js`                                                                                                                                               |
-| `apps/k10`                          | MicroPython device client                                        | `main.py` (hardware), `ui.py` (pure logic)                                                                                                             |
-| `scripts`                           | bootstrap, hook installer, demo events                           |                                                                                                                                                        |
+| Path                                | Responsibility                                                       | Key files                                                                                                                                              |
+| ----------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/core`                     | Normalized model and pure logic. No I/O, no agent specifics.         | `model.ts` (schema, statuses, event types), `reducer.ts` (status/attention rules), `summary.ts` (attention queue, overview, indicator, device summary) |
+| `packages/integrations/claude-code` | Hook payload → `AgentEvent`; settings.json merge                     | `normalize.ts`, `settings.ts`, `fixtures/` (real payloads)                                                                                             |
+| `packages/voice`                    | Voice intents, rules parser, spoken responses (pure)                 | `intents.ts`, `parse.ts`, `respond.ts`                                                                                                                 |
+| `packages/integrations/codex`       | hook payload and app-server message → `AgentEvent`; hooks.json merge | `hook.ts`, `normalize.ts`, `hooks-config.ts`                                                                                                           |
+| `apps/server`                       | Fastify app, auth, SQLite store, WS broadcast, dashboard hosting     | `app.ts` (all routes), `db/store.ts`, `auth.ts`, `config.ts`, `migrations/`                                                                            |
+| `apps/dashboard/public`             | Static debug UI (vanilla JS, no build)                               | `app.js`                                                                                                                                               |
+| `apps/k10`                          | MicroPython device client                                            | `main.py` (hardware), `ui.py` (pure logic)                                                                                                             |
+| `scripts`                           | bootstrap, hook installer, demo events                               |                                                                                                                                                        |
 
 ## Normalized model (`packages/core/src/model.ts`)
 
@@ -52,6 +53,7 @@ cleared by subsequent agent activity, by session end, or by user dismissal (`POS
 | ------ | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
 | GET    | `/health`                             | none                       | liveness + DB ping                                                                                     |
 | POST   | `/hooks/claude-code`                  | loopback only              | Claude hook target; always `204`, empty body                                                           |
+| POST   | `/hooks/codex`                        | loopback only              | Codex hook target (curl forwarder); always `204`, empty body                                           |
 | POST   | `/api/events`                         | local or token             | ingest a normalized event (`202 {seq}` / `{duplicate}`)                                                |
 | GET    | `/api/overview`                       | local or token             | overview + attention + sessions + 50 recent events                                                     |
 | GET    | `/api/sessions`, `/api/sessions/:key` | local or token             | sessions; one session + its events                                                                     |
