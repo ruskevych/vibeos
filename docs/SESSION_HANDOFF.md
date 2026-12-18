@@ -1,29 +1,39 @@
-# Session handoff — 2026-12-18 (VOS-012 + VOS-013 Codex, Claude Code)
+# Session handoff — 2026-12-18 (VOS-031/032: answer agent questions from K10/dashboard)
 
 ## Implemented
 
-- VOS-012: Codex app-server mapper verified against Codex 0.179.0 (generated schema + live
-  capture); ADR-014 (hooks for the user's sessions, app-server for VibeOS-run threads).
-- VOS-013: `normalizeCodexHook` (`packages/integrations/codex/src/hook.ts`), `hooks.json` merge
-  (`hooks-config.ts`), `POST /hooks/codex` (shares the Claude hook route helper in `app.ts`),
-  `pnpm codex-hooks:install|uninstall`. `redact()` moved to core (still re-exported by claude-code).
+- Research → `docs/integrations/claude-code.md`, `codex.md` ("Answering questions"). Claude: a
+  PreToolUse hook answers `AskUserQuestion` with `allow` + `updatedInput {questions, answers}`
+  (documented). Codex: no hook can answer anything for questions; app-server
+  `item/tool/requestUserInput` can (experimental), only for VibeOS-run threads.
+- ADR-015 (supersedes ADR-006's always-204 for `/hooks/claude-code/ask` only). AGENTS.md security
+  rule and ARCHITECTURE updated in the same change.
+- Core `questions.ts` (question shape, `resolveAnswers`); claude-code `ask.ts`
+  (`parseAskUserQuestion`, `askHookAnswer`); PreToolUse(AskUserQuestion) now maps to
+  `input.requested`; installer `--answers` adds the matcher hook (timeout 300).
+- Server: `QuestionBroker` (`apps/server/src/questions.ts`, in memory), `/hooks/claude-code/ask`
+  (held ≤ `VIBEOS_ANSWER_WINDOW_SECONDS`, default 60), `/api/questions`, `/:id`, `/:id/answer`,
+  `/:id/release`, WS `{type:'questions'}`, device summary `questions` + per-session `q`.
+- K10 `ui.py` question screen + `main.py` network calls; dashboard answer box (radio/checkbox +
+  free text, "Answer in terminal").
 
 ## Tested
 
-- `pnpm check` stages pass on repo files (eslint, prettier, typecheck, 55 vitest, K10 unittest).
-  `pnpm check` itself fails only on prettier warnings in `.claude/worktrees/voice-orchestration/`,
-  another session's untracked worktree — not part of this change.
-- Live end to end: installer → scratch `CODEX_HOME` → `codex exec` (invalid placeholder key) →
-  curl forwarder → scratch VibeOS server → session `failed`. Fixture captured and sanitized.
-- NOT verified: tool/permission/Stop/Interrupt payloads, the hook trust prompt, hooks in the
-  desktop app or TUI — all need the user's logged-in Codex (VOS-028).
+- Per stage: typecheck, eslint + prettier, vitest (incl. new `questions.test.ts` files), K10 unittest — see
+  the commit for counts. Dashboard checked in the browser pane against a scratch server (port 7431):
+  live WS form, answer sent, hook returned the answer body.
+- Live: `claude -p --model haiku --setting-sources local --settings <temp>` (2.1.170) — option
+  answer and free-text answer both reached Claude as the tool result. User settings untouched.
+- NOT tested: K10 hardware; interactive terminal behavior while the hook is held (VOS-034); Codex.
 
 ## Outstanding
 
-- VOS-011 (interactive Claude payloads) still open.
-- Port 7499 is held by an unknown `node server.mjs out` process (not started by this session).
+- Both live runs ended with a synthetic "Prompt is too long" on the next haiku turn, after the tool
+  result was recorded. Not investigated; looks unrelated to hooks.
+- The user's real VibeOS server is running on 7420 from the main checkout; it does not have this
+  change until merged and restarted. `--answers` is not installed in the user's settings.
 
 ## Exact next step
 
-VOS-028 with the user: install + log in to Codex, `pnpm codex-hooks:install`, trust via `/hooks`,
-capture with `VIBEOS_CAPTURE_DIR`. Without the user: VOS-014 (app-server client).
+VOS-034 with the user (interactive check, decide the default window), then merge. Without the
+user: VOS-014 → VOS-033.

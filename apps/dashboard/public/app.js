@@ -1,11 +1,13 @@
 // @ts-check
-// VibeOS dashboard — dependency-free ES module, no build step. Read-only except "dismiss".
+// VibeOS dashboard — dependency-free ES module, no build step. Read-only except "dismiss" and
+// answering agent questions (ADR-015).
 /** @typedef {import('../../../packages/core/src/model.ts').Session} Session */
 /** @typedef {import('../../../packages/core/src/model.ts').StoredEvent} StoredEvent */
 /** @typedef {import('../../../packages/core/src/summary.ts').Overview} Overview */
+/** @typedef {import('../../server/src/questions.ts').QuestionView} QuestionView */
 
-/** @type {{ sessions: Map<string, Session>, events: StoredEvent[], overview: Overview | null, selected: string | null }} */
-const state = { sessions: new Map(), events: [], overview: null, selected: null };
+/** @type {{ sessions: Map<string, Session>, events: StoredEvent[], overview: Overview | null, selected: string | null, questions: QuestionView[] }} */
+const state = { sessions: new Map(), events: [], overview: null, selected: null, questions: [] };
 const ATTENTION_ORDER = { approval: 1, input: 2, error: 3, review: 4 };
 const MAX_EVENTS = 200;
 
@@ -151,6 +153,104 @@ async function renderDetail() {
   );
 }
 
+/**
+ * One answer form per pending question set. Re-rendered only when the set of ids changes, so
+ * in-progress selections survive live updates.
+ * @param {QuestionView} v
+ */
+function questionForm(v) {
+  const expires = new Date(Date.now() + v.expiresInS * 1000).toLocaleTimeString([], {
+    hour12: false,
+  });
+  /** @type {(() => object | null)[]} */
+  const readers = [];
+  const blocks = v.questions.map((q, qi) => {
+    const name = `${v.id}-${qi}`;
+    const inputs = q.options.map((o, oi) => {
+      const input = h('input', {
+        type: q.multiSelect ? 'checkbox' : 'radio',
+        name,
+        value: String(oi),
+      });
+      return h(
+        'label',
+        { class: 'opt' },
+        input,
+        ` ${o.label}`,
+        o.description ? ` — ${o.description}` : '',
+      );
+    });
+    const other = q.allowOther
+      ? /** @type {HTMLInputElement} */ (
+          h('input', { type: 'text', maxlength: '500', placeholder: 'Other (custom answer)' })
+        )
+      : null;
+    readers.push(() => {
+      const text = other?.value.trim();
+      if (text) return { text };
+      const picked = [
+        ...document.querySelectorAll(`input[name="${CSS.escape(name)}"]:checked`),
+      ].map((el) => Number(/** @type {HTMLInputElement} */ (el).value));
+      if (!picked.length) return null;
+      return q.multiSelect ? { options: picked } : { option: picked[0] };
+    });
+    return h(
+      'div',
+      { class: 'q' },
+      h('div', { class: 'task' }, q.header ? `${q.header}: ${q.question}` : q.question),
+      ...inputs,
+      other,
+    );
+  });
+  const status = h('span', { class: 'meta' }, '');
+  const send = h('button', {}, 'Send answer');
+  const terminal = h('button', {}, 'Answer in terminal');
+  send.addEventListener('click', async () => {
+    const answers = readers.map((r) => r());
+    if (answers.some((a) => a === null)) {
+      status.textContent = 'Answer every question first.';
+      return;
+    }
+    const res = await fetch(`/api/questions/${encodeURIComponent(v.id)}/answer`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers, source: 'dashboard' }),
+    });
+    const body = await res.json().catch(() => ({}));
+    status.textContent = res.ok ? 'Sent.' : `Not sent: ${body.error ?? res.status}`;
+  });
+  terminal.addEventListener('click', async () => {
+    const res = await fetch(`/api/questions/${encodeURIComponent(v.id)}/release`, {
+      method: 'POST',
+    });
+    status.textContent = res.ok ? 'Released to terminal.' : `Failed: ${res.status}`;
+  });
+  return h(
+    'div',
+    { class: 'card question' },
+    h(
+      'div',
+      { class: 'row' },
+      h('span', { class: 'agent' }, v.agent),
+      h('span', { class: 'badge att-input' }, 'question'),
+    ),
+    h('div', { class: 'project' }, v.project || '(unknown project)'),
+    ...blocks,
+    h('div', { class: 'meta' }, `Waits until ${expires}, then the terminal asks.`),
+    h('div', { class: 'row' }, send, terminal, status),
+  );
+}
+
+/** @param {QuestionView[]} questions */
+function setQuestions(questions) {
+  const ids = (/** @type {QuestionView[]} */ list) => list.map((q) => q.id).join(',');
+  const changed = ids(questions) !== ids(state.questions);
+  state.questions = questions;
+  if (!changed) return;
+  $('questions-box').hidden = questions.length === 0;
+  $('questions').replaceChildren(...questions.map(questionForm));
+}
+
 /** @param {string | null} key */
 function select(key) {
   state.selected = key;
@@ -169,6 +269,8 @@ async function resync() {
   state.sessions = new Map(data.sessions.map((/** @type {Session} */ s) => [s.key, s]));
   state.events = data.recent;
   render();
+  const qs = await fetch('/api/questions');
+  if (qs.ok) setQuestions(await qs.json());
 }
 
 let backoff = 500;
@@ -190,6 +292,7 @@ function connect() {
       upsert(m.session);
     }
     if (m.type === 'session') upsert(m.session);
+    if (m.type === 'questions') setQuestions(m.questions);
   };
   ws.onclose = () => {
     $('conn').textContent = 'offline';
