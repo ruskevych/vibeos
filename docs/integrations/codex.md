@@ -77,6 +77,10 @@ placeholder API key, `--dangerously-bypass-hook-trust` for that scratch run only
 - **Stop does not fire when a turn fails.** PostModelRequest `status: "failed"` is the only failure
   signal; it fires once per attempt (12 here, retries included), each mapped to `error`.
 - No hook fired in app-server threads in the unauthenticated runs (see above); hooks do fire in exec.
+- ChatGPT desktop app (26.1117) bundles Codex at
+  `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex` (0.171.0-alpha.13, `hooks`
+  feature stable). A scratch `codex exec` with that binary fired the same hooks into VibeOS
+  (VOS-068). Not yet checked: hooks in threads started from the app UI.
 
 | Hook                      | → eventType                                     | Verified |
 | ------------------------- | ----------------------------------------------- | -------- |

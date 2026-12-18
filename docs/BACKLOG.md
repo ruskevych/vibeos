@@ -423,3 +423,7 @@ line on the K10 and it is sent from the hardware.
 - VOS-047 K10 confirm screen (A/B) and dashboard panels for actions, tasks, Slack, voice.
 - VOS-009 Voice foundation: `packages/voice` (intents, rules parser, responses),
   `POST /api/voice/intent`, K10 `voice.py` + focus/mute + button fallback, `tools/probe.py`.
+- VOS-068 Diagnosed "no Codex sessions on the dashboard": `~/.codex/hooks.json` was never
+  installed (0 `codex` events in the DB). Codex here is the ChatGPT app's bundled CLI
+  (0.171.0-alpha.13, `hooks` feature stable); a scratch `codex exec` with that binary reached
+  VibeOS and showed a codex session. Fix is environmental: `pnpm codex-hooks:install` + trust.

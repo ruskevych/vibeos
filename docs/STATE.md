@@ -55,8 +55,9 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
   is held (VOS-034). Codex questions are not answerable via hooks (app-server path: VOS-033).
 - No event retention; sessions without SessionEnd go inactive only after 2h (the K10 hides them sooner).
 
-**Blockers:** VOS-011 waits for real Claude permission/notification payloads. VOS-028/050 need
-Codex installed + logged in. VOS-049 needs a Slack app.
+**Blockers:** VOS-011 waits for real Claude permission/notification payloads. VOS-028/050: Codex
+is in use (ChatGPT app) but VibeOS hooks are not installed yet (`pnpm codex-hooks:install`, then
+trust them). VOS-049 needs a Slack app.
 
 **Next recommended task:** VOS-020 long-title photos, then VOS-034 (interactive answer hook), VOS-049 → VOS-048
 (Slack) or VOS-028 (real Codex install). Without the user: VOS-051.
