@@ -83,7 +83,9 @@ $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checke
 - Never expose shell execution or arbitrary commands through any API.
 - Never auto-approve agent actions. Approval/control features require an explicit design in
   `docs/DECISIONS.md` first, with per-action user confirmation on a trusted surface.
-- The Claude hook endpoint must always reply `204` with an empty body (a JSON body is a decision).
+- Observation hook endpoints (`/hooks/claude-code`, `/hooks/codex`) must always reply `204` with
+  an empty body (a JSON body is a decision). Only `/hooks/claude-code/ask` may return a body: the
+  `AskUserQuestion` answer a person gave on the K10/dashboard (ADR-015). Never a permission.
 - Store minimal, truncated, redacted payloads. Never commit `.env`, `data/`, `apps/k10/config.py`,
   tokens, API keys, personal data, or captured session contents.
 
