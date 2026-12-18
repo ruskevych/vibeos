@@ -167,6 +167,11 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-054 "open in terminal" (ADR-023): execute capability `agent.open_terminal`, route
+  `POST /api/agents/:agent/sessions/:id/terminal`; confirm → `open` of a self-deleting
+  `.command` script (`cd` + driver `resumeCommand`) in the default `.command` app (Terminal.app).
+  Needs `VIBEOS_PROJECT_ROOTS` and a recorded session folder; macOS only. Verified on a scratch
+  server with `VIBEOS_CLAUDE_BIN=echo`; Codex resume not tried (not installed).
 - VOS-053 Session detail "resume" row: copyable `cd <folder> && claude --resume <id>` (Codex:
   `codex resume <id>`, syntax from the docs, not tried: Codex not installed). Claude/Codex
   `prompt.submitted` now record `cwd`; sessions seen before that get the bare command plus "run it

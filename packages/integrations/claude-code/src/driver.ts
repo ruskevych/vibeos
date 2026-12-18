@@ -128,6 +128,11 @@ export class ClaudeCodeDriver implements ProviderDriver {
     return this.#cwds.get(sessionId);
   }
 
+  /** Interactive resume, for the user's own terminal (ADR-023). */
+  resumeCommand(sessionId: string): string[] {
+    return [this.#bin, '--resume', sessionId];
+  }
+
   async createSession(input: CreateSessionInput): Promise<RunHandle> {
     const sessionId = randomUUID();
     const args = ['--session-id', sessionId];

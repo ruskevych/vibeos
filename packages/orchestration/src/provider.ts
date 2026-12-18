@@ -62,6 +62,8 @@ export interface ProviderDriver {
   interrupt(sessionId: string): Promise<boolean>;
   /** cwd of a session this driver started or resumed, if known. */
   knownCwd(sessionId: string): string | undefined;
+  /** argv that reopens a session interactively in a terminal (ADR-023). Fixed, never user text. */
+  resumeCommand?(sessionId: string): string[];
   resolveApproval?(requestId: string, decision: ApprovalDecision): Promise<void>;
   close?(): Promise<void>;
 }

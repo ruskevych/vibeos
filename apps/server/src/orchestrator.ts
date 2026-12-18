@@ -23,6 +23,7 @@ import type { SlackOAuth, SlackReader, TriageResult } from '@vibeos/slack';
 import { SLACK_CAPABILITIES, runSlackTriage } from '@vibeos/slack';
 import type { Store } from './db/store.ts';
 import { ActionRepo, KvRepo, TaskRepo } from './db/work.ts';
+import { openInTerminal } from './terminal.ts';
 
 const AGENT_LABEL: Record<string, string> = { 'claude-code': 'Claude', codex: 'Codex' };
 const label = (agent: string) => AGENT_LABEL[agent] ?? agent;
@@ -52,6 +53,10 @@ export interface OrchestratorDeps {
   listDirs?: (root: string) => string[];
   onAction?: (action: PendingAction) => void;
   onTask?: (task: Task) => void;
+  /** Opens argv in cwd in a terminal window (ADR-023); injectable for tests. */
+  openTerminal?: (cwd: string, argv: readonly string[]) => Promise<void>;
+  /** process.platform, injectable for tests. */
+  platform?: string;
 }
 
 export type ChangeListener = { onAction?: (a: PendingAction) => void; onTask?: (t: Task) => void };
@@ -88,6 +93,8 @@ export class Orchestrator {
   readonly #listDirs: (root: string) => string[];
   readonly #now: () => Date;
   readonly slack: SlackSetup | null;
+  readonly #openTerminal: (cwd: string, argv: readonly string[]) => Promise<void>;
+  readonly #platform: string;
   listener: ChangeListener;
 
   constructor(deps: OrchestratorDeps) {
@@ -99,6 +106,8 @@ export class Orchestrator {
     this.#listDirs = deps.listDirs ?? defaultListDirs;
     this.#now = deps.now ?? (() => new Date());
     this.slack = deps.slack ?? null;
+    this.#openTerminal = deps.openTerminal ?? openInTerminal;
+    this.#platform = deps.platform ?? process.platform;
     this.listener = { onAction: deps.onAction, onTask: deps.onTask };
     const reader: SessionReader = {
       listSessions: () => deps.store.listSessions(),
@@ -220,6 +229,35 @@ export class Orchestrator {
         if (!session) throw new OrchestrationError('unknown session', 404);
         return { resolved: p, preview: `Interrupt ${label(agent)} in ${session.project}` };
       }
+      case 'agent.open_terminal': {
+        if (this.#platform !== 'darwin')
+          throw new OrchestrationError('opening a terminal works only on macOS', 409);
+        const driver = this.#driver(agent);
+        if (!driver.resumeCommand)
+          throw new OrchestrationError(`${label(agent)} sessions cannot be resumed`, 409);
+        const session = this.#store.getSession(`${agent}:${String(p.sessionId)}`);
+        if (!session) throw new OrchestrationError('unknown session', 404);
+        if (this.#roots.length === 0)
+          throw new OrchestrationError('no project roots configured (VIBEOS_PROJECT_ROOTS)', 409);
+        // Only the session's own recorded folder: a project-name guess could pick the wrong one.
+        const cwd = sessionCwd(driver, this.reader, session.sessionId);
+        if (!cwd)
+          throw new OrchestrationError(
+            `the folder of ${session.project || 'this session'} is not known yet (it is recorded from the next prompt)`,
+            409,
+          );
+        if (!this.#roots.some((r) => isWithin(r, cwd)))
+          throw new OrchestrationError('cwd is outside the project roots', 409);
+        return {
+          resolved: {
+            agent,
+            sessionId: session.sessionId,
+            cwd,
+            argv: driver.resumeCommand(session.sessionId),
+          },
+          preview: `Open ${label(agent)} (${session.project || cwd}) in a terminal`,
+        };
+      }
       case 'agent.resolve_approval': {
         const driver = this.#driver(agent);
         if (!driver.resolveApproval)
@@ -319,6 +357,9 @@ export class Orchestrator {
         };
       case 'agent.interrupt':
         return { interrupted: await this.#driver(String(p.agent)).interrupt(String(p.sessionId)) };
+      case 'agent.open_terminal':
+        await this.#openTerminal(String(p.cwd), (p.argv as unknown[]).map(String));
+        return { opened: true };
       case 'agent.resolve_approval':
         await this.#driver(String(p.agent)).resolveApproval!(
           String(p.requestId),

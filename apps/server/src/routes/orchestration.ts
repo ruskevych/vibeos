@@ -145,6 +145,21 @@ export function registerOrchestrationRoutes(
       }
     },
   );
+  app.post<{ Params: { agent: string; sessionId: string } }>(
+    '/api/agents/:agent/sessions/:sessionId/terminal',
+    write,
+    async (req, reply) => {
+      try {
+        return reply
+          .code(202)
+          .send(
+            orch.propose('agent.open_terminal', sessionParams.parse(req.params), requester(req)),
+          );
+      } catch (err) {
+        return fail(reply, err);
+      }
+    },
+  );
   app.post('/api/handoffs', write, async (req, reply) => {
     try {
       return reply.code(202).send(orch.propose('agent.handoff', req.body, requester(req)));

@@ -49,6 +49,9 @@ class FakeDriver implements ProviderDriver {
   knownCwd() {
     return undefined;
   }
+  resumeCommand(id: string) {
+    return [this.agent === 'codex' ? 'codex' : 'claude', '--resume', id];
+  }
   async resolveApproval(id: string, d: string) {
     this.approvals.push([id, d]);
   }
@@ -88,6 +91,7 @@ let codex: FakeDriver;
 let orch: Orchestrator;
 let app: Awaited<ReturnType<typeof buildApp>>;
 const transcripts: string[] = [];
+let opened: [string, readonly string[]][] = [];
 
 function ingest(e: Partial<AgentEvent>) {
   store.ingest({
@@ -108,10 +112,13 @@ beforeEach(async () => {
   claude = new FakeDriver('claude-code');
   codex = new FakeDriver('codex');
   slackMcp.calls = [];
+  opened = [];
   orch = new Orchestrator({
     store,
     drivers: [claude, codex],
     projectRoots: ['/work'],
+    platform: 'darwin',
+    openTerminal: async (cwd, argv) => void opened.push([cwd, argv]),
     listDirs: () => ['api', 'web'],
     now,
     slack: {
@@ -267,6 +274,57 @@ describe('agent control through confirmed actions', () => {
     expect(() =>
       off.propose('agent.create_session', { agent: 'codex', project: 'api', prompt: 'x' }, 't'),
     ).toThrow(/Codex is not enabled/);
+  });
+
+  it('opens a session in a terminal only after confirmation, with a fixed command', async () => {
+    ingest({ eventType: 'prompt.submitted', payload: { cwd: '/work/api' } });
+    const url = '/api/agents/claude-code/sessions/sess-api/terminal';
+    const action = (await post(url, { argv: ['rm', '-rf', '/'], cwd: '/' })).json();
+    expect(action).toMatchObject({
+      status: 'pending',
+      capability: 'agent.open_terminal',
+      preview: 'Open Claude (api) in a terminal',
+      params: { cwd: '/work/api', argv: ['claude', '--resume', 'sess-api'] },
+    });
+    expect(opened).toEqual([]);
+    expect((await post(`/api/actions/${action.id}/confirm`)).json()).toMatchObject({
+      status: 'succeeded',
+      result: { opened: true },
+    });
+    expect(opened).toEqual([['/work/api', ['claude', '--resume', 'sess-api']]]);
+
+    // Unknown session, unsafe id, folder outside the roots, folder not recorded yet.
+    expect((await post('/api/agents/claude-code/sessions/nope/terminal')).statusCode).toBe(404);
+    expect((await post('/api/agents/claude-code/sessions/a%20b/terminal')).statusCode).toBe(400);
+    ingest({ sessionId: 'sess-etc', eventType: 'prompt.submitted', payload: { cwd: '/etc' } });
+    expect((await post('/api/agents/claude-code/sessions/sess-etc/terminal')).json()).toEqual({
+      error: 'cwd is outside the project roots',
+    });
+    ingest({ sessionId: 'sess-old', payload: {} });
+    expect((await post('/api/agents/claude-code/sessions/sess-old/terminal')).json().error).toMatch(
+      /not known yet/,
+    );
+    // Remote devices cannot even propose it without the token.
+    expect((await post(url, undefined, REMOTE)).statusCode).toBe(401);
+
+    const linux = new Orchestrator({
+      store,
+      drivers: [claude],
+      projectRoots: ['/work'],
+      platform: 'linux',
+    });
+    expect(() =>
+      linux.propose('agent.open_terminal', { agent: 'claude-code', sessionId: 'sess-api' }, 't'),
+    ).toThrow(/only on macOS/);
+    const noRoots = new Orchestrator({
+      store,
+      drivers: [claude],
+      projectRoots: [],
+      platform: 'darwin',
+    });
+    expect(() =>
+      noRoots.propose('agent.open_terminal', { agent: 'claude-code', sessionId: 'sess-api' }, 't'),
+    ).toThrow(/VIBEOS_PROJECT_ROOTS/);
   });
 
   it('hands a session to another agent and relays approval decisions only when confirmed', async () => {

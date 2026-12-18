@@ -233,3 +233,21 @@ action = alert > question or input = asking > error attention = sad > working = 
 sessions = sleepy > review or all completed = happy > idle. The K10 draws the head with
 `screen.draw_rect` (documented in the official examples; no image API is documented for
 MicroPython) and falls back to an ASCII face.
+
+### ADR-023 Open a session in a terminal window (2026-12-18)
+
+Extends ADR-016/017; refines the AGENTS.md rule "never expose shell execution". The dashboard can
+open an observed Claude Code or Codex session interactively in a new terminal window on the Mac
+(VOS-054). It is a new execute capability, `agent.open_terminal {agent, sessionId}`, so it is
+only proposed and runs after confirmation on a trusted surface (ADR-017); requested from the
+dashboard (`POST /api/agents/:agent/sessions/:sessionId/terminal`). Everything is resolved at
+proposal time: the session must exist; its working directory (driver memory, else the newest
+event `cwd`, recorded since VOS-053) must be inside `VIBEOS_PROJECT_ROOTS` (ADR-016); the command
+comes from the agent's driver (`resumeCommand(sessionId)`: `claude --resume <id>`, `codex resume
+<id>`), never from request text; the session id must match `[\w.:-]{1,128}`. Execution (macOS
+only) writes a 0700 `.command` script into a fresh private temp directory (`cd -- '<cwd>'` and
+`exec` of the shell-quoted argv; it deletes itself, and the folder is removed after 60 s) and runs
+`open <file>` via `execFile` (no shell), so the user's default terminal app starts it in their own
+login shell, which does not inherit the server's environment (`open` also gets the env without
+`VIBEOS_*`/`SLACK_*`). VibeOS sends nothing into the session; the user drives it in the window.
+Not offered when the project roots are unset, the agent's driver is disabled, or off macOS.

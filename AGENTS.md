@@ -85,7 +85,8 @@ with the `.ts` extension. Only erasable syntax: no `enum`, no `namespace`, no pa
 
 - Server binds `127.0.0.1` by default. Non-local requests need `Authorization: Bearer
 $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checked (DNS rebinding).
-- Never expose shell execution or arbitrary commands through any API.
+- Never expose shell execution or arbitrary commands through any API. The one exception is the
+  confirmed, fixed `agent.open_terminal` resume command (ADR-023); request text never reaches it.
 - Never auto-approve agent actions. Approval/control features require an explicit design in
   `docs/DECISIONS.md` first, with per-action user confirmation on a trusted surface.
 - Execute-level capabilities (starting/messaging/interrupting agents, handoffs, approval
