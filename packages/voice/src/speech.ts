@@ -1,5 +1,5 @@
 /**
- * Provider-neutral speech interfaces (ADR-019). Implementations live in the server (they run
+ * Provider-neutral speech interfaces (ADR-020). Implementations live in the server (they run
  * local processes); everything here is pure.
  */
 export interface SpeechToText {

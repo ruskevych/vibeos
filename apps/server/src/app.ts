@@ -236,7 +236,7 @@ export async function buildApp({
     },
   );
 
-  // --- Orchestration (ADR-015..019) ---------------------------------------------------------------
+  // --- Orchestration (ADR-016..020) ---------------------------------------------------------------
 
   const orch = orchestrator ?? new Orchestrator({ store, drivers: [], projectRoots: [], now });
   orch.listener = {

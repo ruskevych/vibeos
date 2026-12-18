@@ -47,7 +47,7 @@ export interface ClaudeDriverOptions {
   bin?: string;
   /**
    * Permission mode for VibeOS-run sessions. `bypassPermissions` is deliberately not allowed:
-   * VibeOS never removes the agent's own safety prompts (ADR-016).
+   * VibeOS never removes the agent's own safety prompts (ADR-017).
    */
   permissionMode?: ClaudePermissionMode;
   spawn?: Spawner;

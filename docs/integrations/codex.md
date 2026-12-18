@@ -98,7 +98,7 @@ warning); other events (PreCompact, SubagentStart/Stop, …) are not installed. 
 `.codex/config.toml` is honored only for trusted projects; ours sets only `approval_policy` and
 `sandbox_mode`. Codex reads `AGENTS.md` as project instructions.
 
-## Driver (`rpc.ts`, `app-server.ts`, ADR-015)
+## Driver (`rpc.ts`, `app-server.ts`, ADR-016)
 
 `CodexAppServerDriver` spawns `codex app-server` (only with `VIBEOS_CODEX_APP_SERVER=1`), runs
 `initialize`/`initialized`, then `thread/start {cwd}` or `thread/resume {threadId, cwd}`,

@@ -48,7 +48,7 @@ const NUMBER_WORDS = [
 const n = (x: number) => NUMBER_WORDS[x] ?? String(x);
 
 /**
- * Voice gateway (ADR-019): keeps a short per-device conversation, resolves follow-ups and
+ * Voice gateway (ADR-020): keeps a short per-device conversation, resolves follow-ups and
  * corrections, answers read intents from session state, creates proposed tasks, runs the Slack
  * check, and turns agent instructions into pending actions that need a button press.
  */

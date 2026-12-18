@@ -2,7 +2,7 @@ import type { VoiceIntent, VoiceIntentName } from './intents.ts';
 import { parseIntent } from './parse.ts';
 
 /**
- * Short conversational context for the voice gateway (ADR-019). Pure: the server keeps one
+ * Short conversational context for the voice gateway (ADR-020). Pure: the server keeps one
  * `ConversationState` per device in memory and passes it in.
  */
 export const CONTEXT_TTL_MS = 2 * 60 * 1000;

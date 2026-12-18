@@ -52,7 +52,7 @@ export type ApprovalDecision = 'accept' | 'decline';
 /**
  * The provider-specific half of an agent provider: everything that changes agent state.
  * Implemented in `packages/integrations/<agent>`. All methods are execute-level and are only
- * called by the server's action runner after user confirmation (ADR-016).
+ * called by the server's action runner after user confirmation (ADR-017).
  */
 export interface ProviderDriver {
   readonly agent: string;
@@ -73,7 +73,7 @@ export interface SessionReader {
   listEvents(opts: { sessionKey: string; limit?: number }): StoredEvent[];
 }
 
-/** The common interface every agent provider exposes (ADR-015). */
+/** The common interface every agent provider exposes (ADR-016). */
 export interface AgentProvider {
   readonly agent: string;
   getCapabilities(): Promise<ProviderCapabilities>;

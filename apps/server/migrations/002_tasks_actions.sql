@@ -1,4 +1,4 @@
--- Unified tasks (ADR-017). `data` is the Task JSON; status columns are duplicated for queries.
+-- Unified tasks (ADR-018). `data` is the Task JSON; status columns are duplicated for queries.
 CREATE TABLE tasks (
   id               TEXT PRIMARY KEY,
   dedup_key        TEXT NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE tasks (
 CREATE INDEX tasks_dedup ON tasks (dedup_key);
 CREATE INDEX tasks_updated ON tasks (updated_at);
 
--- Execute-level actions awaiting/after user confirmation (ADR-016). `data` is the PendingAction JSON.
+-- Execute-level actions awaiting/after user confirmation (ADR-017). `data` is the PendingAction JSON.
 CREATE TABLE actions (
   id         TEXT PRIMARY KEY,
   capability TEXT NOT NULL,

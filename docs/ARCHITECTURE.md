@@ -15,7 +15,7 @@ Dashboard (browser) ◀── WS /ws (push: event+session) ◀──────
 K10 (MicroPython)  ◀── GET /api/device/summary (poll, bearer token) ◀──────────┘
 ```
 
-### Control path (ADR-015/016): propose → confirm → execute
+### Control path (ADR-016/017): propose → confirm → execute
 
 ```
 voice (K10 text/WAV, dashboard box) ─▶ VoiceGateway (per-device context) ─┐
@@ -123,7 +123,7 @@ session, upsert. No retention policy yet (BACKLOG).
   HTTP hook failures are non-blocking per Claude Code docs; timeout 2s).
 - No endpoint executes arbitrary commands. Agent control is limited to the registry's execute
   capabilities, which are only proposed by an API call and run after confirmation on the local
-  dashboard or a token-authenticated device button (ADR-016). A spoken "yes" never confirms;
+  dashboard or a token-authenticated device button (ADR-017). A spoken "yes" never confirms;
   actions expire after 2 minutes; params (cwd, prompt, target) are fixed at proposal time.
 - Agents run only inside `VIBEOS_PROJECT_ROOTS` (`/` and the home dir are refused), with a
   scrubbed environment (no `VIBEOS_*`/`SLACK_*`), never with `bypassPermissions`.

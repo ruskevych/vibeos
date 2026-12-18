@@ -90,10 +90,10 @@ $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checke
   `docs/DECISIONS.md` first, with per-action user confirmation on a trusted surface.
 - Execute-level capabilities (starting/messaging/interrupting agents, handoffs, approval
   decisions) are only _proposed_; they run after confirmation on the local dashboard or the K10
-  button (ADR-016). A spoken "yes" never confirms. Resolve params at proposal time.
+  button (ADR-017). A spoken "yes" never confirms. Resolve params at proposal time.
 - Agents only run inside `VIBEOS_PROJECT_ROOTS`. Agent processes never inherit `VIBEOS_*` or
   `SLACK_*` env vars. Never allow `bypassPermissions`.
-- External integrations are read-only unless an ADR says otherwise (Slack: ADR-018). Never send
+- External integrations are read-only unless an ADR says otherwise (Slack: ADR-019). Never send
   messages or create external items automatically. OAuth tokens stay in `data/secrets/` (0600)
   and are never returned by any API or sent to the K10.
 - The Claude hook endpoint must always reply `204` with an empty body (a JSON body is a decision).

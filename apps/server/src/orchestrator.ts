@@ -72,7 +72,7 @@ function defaultListDirs(root: string): string[] {
 
 /**
  * Server-side orchestration: capability registry, agent providers, confirmed actions, tasks and
- * the Slack workflow. Execute-level work only runs through propose() → confirm() (ADR-016), and
+ * the Slack workflow. Execute-level work only runs through propose() → confirm() (ADR-017), and
  * everything a confirmation runs (cwd, prompt, target session) is resolved at proposal time so
  * the user confirms exactly what executes.
  */

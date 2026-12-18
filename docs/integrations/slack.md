@@ -1,4 +1,4 @@
-# Slack integration (official Slack MCP server, ADR-018)
+# Slack integration (official Slack MCP server, ADR-019)
 
 Read-only. VibeOS reads Slack to propose tasks; it never posts, reacts, or creates anything in
 Slack. Package: `packages/integrations/slack`.

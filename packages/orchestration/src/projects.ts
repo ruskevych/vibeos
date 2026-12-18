@@ -13,7 +13,7 @@ export function isWithin(root: string, path: string): boolean {
 
 /**
  * Resolve where an agent may run. Agents only ever start inside `VIBEOS_PROJECT_ROOTS`
- * (ADR-015): a voice misrecognition must never start an agent in the home directory.
+ * (ADR-016): a voice misrecognition must never start an agent in the home directory.
  *
  * @param roots allowed root directories (absolute)
  * @param known projects already seen (from sessions) or listed from the roots

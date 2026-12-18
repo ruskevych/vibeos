@@ -68,7 +68,7 @@ def apply_response(response, nav):
     elif kind == "stop_speech":
         nav.clear_message()
     elif kind == "confirm_action":
-        # Only shows a confirm screen; nothing runs until the user presses A (ADR-016).
+        # Only shows a confirm screen; nothing runs until the user presses A (ADR-017).
         nav.set_pending(action.get("actionId"), action.get("preview"))
     # Never act on anything else (agent control is not a device action).
     nav.say(response.get("speech") or "")

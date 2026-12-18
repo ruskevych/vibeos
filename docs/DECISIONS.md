@@ -93,7 +93,7 @@ an async command hook that forwards stdin to `POST /hooks/codex` on loopback (VO
 app-server client is secondary, for threads VibeOS starts and for `thread/list` discovery
 (VOS-014). Neither channel ever answers approval requests.
 
-### ADR-015 Agent orchestration: one provider interface, shared reads, per-agent drivers (2026-12-18)
+### ADR-016 Agent orchestration: one provider interface, shared reads, per-agent drivers (2026-12-18)
 
 VibeOS gains a control layer (`@vibeos/orchestration`). Every agent is exposed through one
 `AgentProvider` interface (`listSessions`, `getSession`, `getSessionEvents`, `createSession`,
@@ -109,7 +109,7 @@ VibeOS started). Agents only start inside `VIBEOS_PROJECT_ROOTS`. Agent processe
 `VIBEOS_*`/`SLACK_*` variables. No new runtime dependency (Agent SDK not needed: the CLI is the
 supported programmatic interface and is already installed).
 
-### ADR-016 Permission levels and confirmed actions (2026-12-18)
+### ADR-017 Permission levels and confirmed actions (2026-12-18)
 
 Supersedes ADR-013 point (4) and fulfils the design part of VOS-030. Every capability declares a
 level: **read** (no side effects), **prepare** (VibeOS-local drafts: proposed tasks, pending
@@ -123,7 +123,7 @@ a user decision (Codex, VibeOS-run threads only) is itself an execute action. Ex
 (e.g. sending Slack messages) are not registered at all in this phase. Secrets stay in `.env` /
 `data/secrets/` (mode 0600) on the Mac; no API returns them and nothing secret is sent to the K10.
 
-### ADR-017 Unified task model (2026-12-18)
+### ADR-018 Unified task model (2026-12-18)
 
 Tasks from Slack, voice, the dashboard or agents share one model (`packages/core/src/task.ts`):
 title, description, priority, source {integration, ref, url, author, channel, excerpt}, project,
@@ -133,7 +133,7 @@ separate execute action. Duplicates: same source ref (e.g. Slack channel + threa
 Jaccard ≥ 0.7 against open tasks; rejected tasks still block exact-source duplicates. Stored in the
 `tasks` table (migration 002).
 
-### ADR-018 Slack via the official Slack MCP server, read-only (2026-12-18)
+### ADR-019 Slack via the official Slack MCP server, read-only (2026-12-18)
 
 Slack is an external integration reached through the official Slack MCP server (remote, Streamable
 HTTP) rather than the Web API, so VibeOS uses the same tools and scopes the user already grants to
@@ -146,7 +146,7 @@ results or are built from the workspace URL. Task extraction is rule-based and p
 may be added behind the same interface). Unverified until a real connection: the MCP URL, its OAuth
 metadata, and the text format of tool results (parser accepts structured JSON and text).
 
-### ADR-019 Voice gateway: conversation context, provider-neutral speech (2026-12-18)
+### ADR-020 Voice gateway: conversation context, provider-neutral speech (2026-12-18)
 
 `/api/voice/converse` adds a short per-device context (last 6 turns, 2-minute TTL, in memory) on
 top of the stateless intent layer (ADR-013 points 1–3 stand). Utterances are classified as command,

@@ -12,7 +12,7 @@ export interface Config {
   deviceToken: string | null;
   /** If set, raw Claude hook payloads are appended here as JSONL (debugging only). */
   captureDir: string | null;
-  /** Agents may only start inside these directories (ADR-015). Empty = no agent can start. */
+  /** Agents may only start inside these directories (ADR-016). Empty = no agent can start. */
   projectRoots: string[];
   claude: { enabled: boolean; bin: string; permissionMode: 'default' | 'acceptEdits' | 'plan' };
   codex: { enabled: boolean; bin: string };

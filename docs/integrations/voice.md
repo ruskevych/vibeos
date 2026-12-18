@@ -81,7 +81,7 @@ Wake word is not configurable in any documented MicroPython API; Mind+ uses "Hi 
 | MUTE_NOTIFICATIONS     | on?                                        | device toggle                                                                                                                                                                                    |
 | ENABLE_FOCUS_MODE      | on?                                        | device toggle; LED stays green for review-only attention                                                                                                                                         |
 
-## Voice gateway (ADR-019, `apps/server/src/voice-gateway.ts`)
+## Voice gateway (ADR-020, `apps/server/src/voice-gateway.ts`)
 
 ```
 K10 / dashboard text ─▶ POST /api/voice/converse {text | intent | interrupt}
@@ -105,7 +105,7 @@ POST /api/voice/tts {text} ─▶ TextToSpeech ─▶ WAV (16 kHz, 16-bit, stere
 
 Voice never approves operations, runs commands, or bypasses agent permissions. State-changing
 intents only create pending actions; a spoken "yes" never confirms — only the K10 A button or the
-local dashboard does (ADR-016). Agent approval prompts are not answerable by voice.
+local dashboard does (ADR-017). Agent approval prompts are not answerable by voice.
 
 ## Mode B (natural language) — server side built, device side open
 

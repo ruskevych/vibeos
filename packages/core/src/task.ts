@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Unified task model (ADR-017). Tasks come from integrations (Slack), voice or the dashboard.
+ * Unified task model (ADR-018). Tasks come from integrations (Slack), voice or the dashboard.
  * They are always created as `proposed`; approving a task does not run it — running it with an
  * agent is a separate execute-level action.
  */

@@ -64,7 +64,7 @@ class Nav:
         self.focus = False
         self.message = ""  # current toast line (stands in for speech output: no TTS API)
         self.last_message = ""
-        # Execute action awaiting a physical button press (ADR-016): {"id", "preview"} or None.
+        # Execute action awaiting a physical button press (ADR-017): {"id", "preview"} or None.
         self.pending = None
 
     def set_pending(self, action_id, preview):

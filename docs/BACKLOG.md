@@ -96,7 +96,7 @@ size cap, WAV only) → STT → `parseIntent` → response.
 ### VOS-025 · P2 · in-progress — Speech-to-text provider (Mac, local first)
 
 Interface + `/api/voice/audio` + `CommandStt` (`VIBEOS_STT_COMMAND`, any local CLI) are built
-(ADR-019). Remaining: pick and document a default engine (evaluate whisper.cpp / macOS speech),
+(ADR-020). Remaining: pick and document a default engine (evaluate whisper.cpp / macOS speech),
 test with a real fixture WAV. No cloud default; cloud providers opt-in with keys only in `.env`.
 
 - AC: ADR with the choice; provider swap without touching intent code; test with a fixture WAV.
@@ -162,8 +162,8 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 - VOS-012 Codex verified (0.179.0): generated schema, live app-server capture, mapper fixed
   (new request types, `idle` ignored, `systemError`, `emittedAtMs`, project from `thread.cwd`),
   strategy ADR-014.
-- VOS-030 Safe agent control designed: ADR-016 (levels, pending actions, trusted surfaces, audit).
-- VOS-040 Core permission levels, pending actions, unified task model + dedup; ADR-015..019.
+- VOS-030 Safe agent control designed: ADR-017 (levels, pending actions, trusted surfaces, audit).
+- VOS-040 Core permission levels, pending actions, unified task model + dedup; ADR-016..020.
 - VOS-041 `packages/orchestration`: `AgentProvider`, capability registry, project roots, handoff.
 - VOS-042 Claude Code driver (`claude -p` stream-json, verified live) + skill discovery.
 - VOS-043 Codex app-server driver + JSON-RPC (mocked tests; live check VOS-050).

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Permission levels for everything VibeOS can do (ADR-016).
+ * Permission levels for everything VibeOS can do (ADR-017).
  * - read:    no side effects (status, Slack search, listing tasks).
  * - prepare: VibeOS-local drafts only (proposed tasks, pending actions). Nothing leaves the Mac,
  *            no agent state changes.
@@ -24,7 +24,7 @@ export function requiresConfirmation(level: PermissionLevel): boolean {
 
 /**
  * Where a confirmation came from. Only these count; a voice "yes" is deliberately absent
- * (misrecognition risk, ADR-016).
+ * (misrecognition risk, ADR-017).
  */
 export const CONFIRMATION_SURFACES = ['dashboard', 'device-button'] as const;
 export type ConfirmationSurface = (typeof CONFIRMATION_SURFACES)[number];

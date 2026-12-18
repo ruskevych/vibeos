@@ -1,6 +1,6 @@
 // @ts-check
 // VibeOS dashboard — dependency-free ES module, no build step. The dashboard is a trusted
-// confirmation surface (ADR-016): it confirms/cancels pending actions and reviews tasks.
+// confirmation surface (ADR-017): it confirms/cancels pending actions and reviews tasks.
 /** @typedef {import('../../../packages/core/src/model.ts').Session} Session */
 /** @typedef {import('../../../packages/core/src/model.ts').StoredEvent} StoredEvent */
 /** @typedef {import('../../../packages/core/src/summary.ts').Overview} Overview */

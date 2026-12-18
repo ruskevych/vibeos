@@ -6,8 +6,8 @@ on 1a94048, with `main` at 9388005 (VOS-013 Codex hooks) merged in.
 ## Implemented (one commit per phase, VOS-040..047)
 
 - Core: permission levels Read/Prepare/Execute, `PendingAction` + `confirmError`, unified `Task`
-  with dedup. ADR-015 (orchestration), 016 (confirmed actions, supersedes ADR-013 pt 4),
-  017 (tasks), 018 (Slack MCP read-only), 019 (voice gateway).
+  with dedup. ADR-016 (orchestration), 017 (confirmed actions, supersedes ADR-013 pt 4),
+  018 (tasks), 019 (Slack MCP read-only), 020 (voice gateway).
 - `packages/orchestration`: `ProviderDriver`/`AgentProvider`, capability registry with JSON
   schemas, project roots, handoff prompt.
 - Drivers: Claude (`claude -p` stream-json), Codex (`app-server` JSON-RPC, approvals relay).

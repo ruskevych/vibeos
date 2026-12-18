@@ -155,7 +155,7 @@ export function respond(intent: VoiceIntent, sessions: Session[], now: Date): Vo
       );
     }
     case 'CONFIRM':
-      // A spoken "yes" never confirms anything (ADR-016).
+      // A spoken "yes" never confirms anything (ADR-017).
       return ok(intent.intent, 'Press A on the device to confirm.');
     case 'CANCEL':
       return ok(intent.intent, 'Cancelled.', { deviceAction: { type: 'stop_speech' } });

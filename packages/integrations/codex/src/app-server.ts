@@ -262,7 +262,7 @@ export class CodexAppServerDriver implements ProviderDriver {
     return true;
   }
 
-  /** Relay the user's decision. Only called by a confirmed action (ADR-016). */
+  /** Relay the user's decision. Only called by a confirmed action (ADR-017). */
   async resolveApproval(requestId: string, decision: ApprovalDecision): Promise<void> {
     const pending = this.#approvals.get(requestId);
     if (!pending || !this.#conn) throw new Error('no such pending approval');

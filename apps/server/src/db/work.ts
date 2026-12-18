@@ -17,7 +17,7 @@ import {
   taskInputSchema,
 } from '@vibeos/core';
 
-/** Tasks table access (ADR-017). Synchronous like Store. */
+/** Tasks table access (ADR-018). Synchronous like Store. */
 export class TaskRepo {
   readonly #db: DatabaseSync;
   constructor(db: DatabaseSync) {
@@ -107,7 +107,7 @@ export interface ActionLogEntry {
   at: string;
 }
 
-/** Pending/confirmed actions plus their append-only audit log (ADR-016). */
+/** Pending/confirmed actions plus their append-only audit log (ADR-017). */
 export class ActionRepo {
   readonly #db: DatabaseSync;
   constructor(db: DatabaseSync) {

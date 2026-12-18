@@ -52,7 +52,7 @@ Set `VIBEOS_CAPTURE_DIR=data/captures` in `.env` and restart: raw hook bodies ar
   session stays open, so review attention persists until the next prompt or a dismissal.
 - Hooks fire only for sessions started after installation.
 
-## Programmatic control (`driver.ts`, ADR-015)
+## Programmatic control (`driver.ts`, ADR-016)
 
 Verified live with Claude Code 2.1.170: `claude -p --output-format stream-json --verbose
 --permission-mode <mode> (--session-id <uuid> | --resume <id>)`, prompt on stdin. The first line

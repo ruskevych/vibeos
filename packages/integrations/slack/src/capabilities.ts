@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Capability descriptors for the Slack integration (registered by the server into the
  * CapabilityRegistry; shape matches @vibeos/orchestration's CapabilityDescriptor). All read-only
- * or prepare-level: no Slack write tool is exposed (ADR-018).
+ * or prepare-level: no Slack write tool is exposed (ADR-019).
  */
 const slackId = z.string().regex(/^[A-Z0-9]{6,20}$/);
 const message = z.object({
