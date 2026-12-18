@@ -62,7 +62,7 @@ QUESTION = {
         }
     ],
 }
-SYS = ["server 192.168.1.10:7420", "device k10-desk", "wifi up", "voice: upload (VOICE)", "touch: none found"]
+SYS = ["server 192.168.1.10:7420", "device k10-desk", "wifi up", "voice push-to-talk (A+B)", "touch on"]  # main.sys_lines()
 
 
 def nav_for(summary):
@@ -109,10 +109,23 @@ def scenarios():
     n.press_b()
     out.append(("session", "Session: approval, hold B dismisses", n, {}))
 
+    n = nav_for(WORKING)
+    n._open_detail("codex:5")
+    out.append(("session-working", "Session: working, no attention", n, {}))
+
+    n = nav_for(WORKING)
+    n._set_cursor(3)
+    out.append(("home-system", "Home: the System row highlighted", n, {"t": 0}))
+
     n = nav_for(BUSY)
     n.has_touch, n.touch_on = True, True
     n._open_system()
     out.append(("system", "System: info + toggles (touch unlocked)", n, {"sys": SYS}))
+
+    n = nav_for(BUSY)
+    n.has_voice = True
+    n.talk()
+    out.append(("voice-listening", "Voice: listening after push-to-talk", n, {"t": 0}))
 
     n = nav_for(BUSY)
     n.has_voice = True

@@ -84,6 +84,25 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(len(bar({"down": "b", "hold": 0.5})), 2)  # track + fill
         self.assertEqual(bar({"down": "b", "hold": 0.5})[1][3], (view.KEY_W - 16) // 2)
 
+    def test_text_is_never_faint(self):
+        """VOS-065: FAINT (about 2.9:1 on BG) is for lines and marks; text uses HINT or brighter."""
+        for name, nav, ctx, (_, regions, _) in frames():
+            for rname, x, y, w, h, bg, ops in regions:
+                for op in ops:
+                    if op[0] == "t":
+                        self.assertNotEqual(op[4], view.FAINT, (name, rname, op[5]))
+
+    def test_hold_hints_sit_in_the_footer(self):
+        """How-to lines for a hold-B send are in one place on every screen: right above the keys."""
+        seen = set()
+        for name, nav, ctx, (_, regions, _) in frames():
+            for rname, x, y, w, h, bg, ops in regions:
+                hints = [op for op in ops if op[0] == "t" and op[5].startswith(("Hold B", "Voice never", "Actions wait"))]
+                if hints:
+                    self.assertEqual(hints[-1][2] + view.LH, view.KEY_Y - view.GAP_S, name)
+                    seen.add(name)
+        self.assertTrue({"confirm", "question-send", "session", "voice"} <= seen, seen)
+
     def test_ops_budget(self):
         for name, nav, ctx, (_, regions, _) in frames():
             self.assertLessEqual(sum(len(r[6]) for r in regions), 450, name)

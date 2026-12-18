@@ -94,9 +94,10 @@ class HomeTest(unittest.TestCase):
         self.nav.press_b()  # Focus
         self.assertTrue(self.nav.focus)
         shown = texts(self.nav, {"sys": ["server 10.0.0.2:7420"]})
-        self.assertIn("Mute: on", shown)
-        self.assertIn("Focus: on", shown)
-        self.assertIn("server 10.0.0.2:7420", shown)
+        pairs = list(zip(shown, shown[1:]))  # label, then its value on the same row
+        self.assertIn(("mute", "on"), pairs)
+        self.assertIn(("focus", "on"), pairs)
+        self.assertIn(("server", "10.0.0.2:7420"), pairs)
         self.nav.screen = "home"
         self.nav.clear_message()
         self.assertIn("MF", texts(self.nav))

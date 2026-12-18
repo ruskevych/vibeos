@@ -516,14 +516,14 @@ def card(ops, y, lines, edge=PRIMARY):
     box(ops, y, CARD_H, edge)
 
 
-def compact(ops, y, ic, ic_color, text, color, right=""):
+def compact(ops, y, ic, ic_color, text, color, right="", right_color=DIM):
     """A plain list row (ROW_H): icon in the icon column, text on the text column, an optional
     right-aligned value (not a touch target)."""
     ty = y + 1
     budget = TEXT_W - (est_w(right) + GAP if right else 0)
     t(ops, X_TEXT, ty, fit(text, budget), color)
     if right:
-        rt(ops, ty, right, DIM)
+        rt(ops, ty, right, right_color)
     if ic:
         icon_on(ops, ic, X_ICON, ty, ic_color)
 
@@ -607,7 +607,7 @@ def _home(nav, ctx):
         card(list_ops, y0 + 21, [
             ("cross", RED, "unreachable", RED),
             (nav.error or "no answer from the Mac", DIM),
-            ("A retry  B system", FAINT),
+            ("retries every few seconds", HINT),
         ], NEEDS)
         targets.append((M, y0 + 21, RIGHT - M, CARD_H, "b", None))
     else:
@@ -616,7 +616,9 @@ def _home(nav, ctx):
         kind, it = rows[cur]
         needs = nav.needs_count()
         pos = "%d/%d" % (cur + 1, len(rows))
-        if kind == "system":
+        if len(rows) == 1:  # nothing but the System row
+            rule(rule_ops, y0, "sessions", "0", pos, DIM)
+        elif kind == "system":
             rule(rule_ops, y0, "system", "", pos)
         elif kind == "action" or it.get("q") or it.get("att"):
             rule(rule_ops, y0, "needs you", str(needs), pos)
@@ -628,9 +630,9 @@ def _home(nav, ctx):
             y += ROW_H
         card(list_ops, y, home_card_lines(nav, kind, it), YELLOW if kind == "action" else PRIMARY)
         targets.append((M, y, RIGHT - M, CARD_H, "b", None))
-        y += CARD_H + 2
+        y += CARD_H + GAP_S
         for kind2, it2 in rows[cur + 1 : cur + 3]:
-            if y + ROW_H > KEY_Y - 2:
+            if y + ROW_H > KEY_Y:
                 break
             if kind2 == "system":
                 compact(list_ops, y, "mid", FAINT, "system", DIM)
@@ -641,7 +643,7 @@ def _home(nav, ctx):
                 compact(list_ops, y, ic, color, it2.get("p") or "?", TEXT, ui.fmt_ago(it2.get("ago", 0)))
             y += ROW_H
     regions.append(("rule", 0, y0, W, 20, BG, rule_ops))
-    regions.append(("list", 0, y0 + 21, W, KEY_Y - y0 - 23, BG, list_ops))
+    regions.append(("list", 0, y0 + 21, W, KEY_Y - y0 - 21, BG, list_ops))
     return "home", regions, targets
 
 
@@ -666,39 +668,44 @@ def _question(nav, ctx):
             y = ty + (i + 1) * LH
             t(ops, X_TEXT, y, head, DIM)
             t(ops, vx, y, fit(label, RIGHT - PAD - vx), SELECT)
-        h = box_h(1 + len(picks))
-        notes(ops, BODY_Y + h + PAD, (("Hold B to send.", YELLOW), ("A starts over.", DIM)))
-        box(ops, BODY_Y, h, ACCENT)
+        footer_hint(ops, (("Hold B to send.", YELLOW),))
+        box(ops, BODY_Y, box_h(1 + len(picks)), PRIMARY)
         regions.append(_body(ops))
         return "send", regions, []
 
     regions = [top_region(nav, "asking", "question %d/%d" % (nav.qi + 1, len(qs)), TEXT, fit(proj, 80), DIM)]
     ops = []
-    header = q.get("header") or "Q%d" % (nav.qi + 1)
-    chip = fit(header, 120)
-    chip_h = LH + 2
-    ty = BODY_Y + chip_h // 2 - MID[SMALL]  # chip text centred in the chip
-    cw = est_w(chip) + 2 * PAD
-    t(ops, M + PAD, ty, chip, SELECT)
-    t(ops, M + cw + GAP, ty, short_agent(view.get("agent")), DIM)
-    if q.get("multiSelect"):
-        rt(ops, ty, "pick one", FAINT)
-    qy = BODY_Y + chip_h + GAP
-    for i, line in enumerate(ui.wrap(q.get("question", ""), chars(TEXT_W), 3)):
-        t(ops, X_TEXT, qy + i * LH, line, TEXT)
-    box(ops, BODY_Y, chip_h, SELECT, M, cw, CHIP_R)  # the .tab.on chip, as an outline
-
     entries = nav.question_entries()
     cur = nav.qcur
+    # header line, like a list row: "?" in the icon column, the header (the dashboard's .tab.on
+    # chip) on the text column, then the agent; the highlighted option's position on the right
+    ty = BODY_Y + 1
+    pos = "%d/%d" % (cur + 1, len(entries))
+    multi = q.get("multiSelect")
+    header = fit(q.get("header") or "Q%d" % (nav.qi + 1), 80 if multi else 120)
+    t(ops, X_TEXT, ty, header, SELECT)
+    x = X_TEXT + est_w(header) + GAP
+    agent = short_agent(view.get("agent"))
+    t(ops, x, ty, agent, DIM)
+    if multi:
+        t(ops, x + est_w(agent) + GAP, ty, "pick one", HINT)
+    rt(ops, ty, pos, DIM)
+    icon_on(ops, "q", X_ICON, ty, YELLOW)
+    qy = BODY_Y + ROW_H + 2
+    for i, line in enumerate(ui.wrap(q.get("question", ""), chars(TEXT_W), 3)):
+        t(ops, X_TEXT, qy + i * LH, line, TEXT)
+
     kind, _, label, desc = entries[cur]
-    y = qy + 3 * LH + 2
+    y = qy + 3 * LH + GAP_S
     num = "%d. " % (cur + 1)
     dl = ui.wrap(desc, chars(BOX_TEXT_W), 2)
     lines = [(None, None, num + label, SELECT if kind == "opt" else TEXT)] + [(l, DIM) for l in dl]
     card(ops, y, lines)
     targets = [(M, y, RIGHT - M, CARD_H, "b", None)]
-    y += CARD_H + 2
+    y += CARD_H + GAP_S
     for n in range(cur + 1, min(len(entries), cur + 4)):
+        if y + ROW_H > KEY_Y - 2:
+            break
         k2, _, label2, _ = entries[n]
         compact(ops, y, None, None, "%d. %s" % (n + 1, label2), TEXT if k2 == "opt" else DIM)
         y += ROW_H
@@ -711,13 +718,13 @@ def _confirm(nav, ctx):
     regions = [top_region(nav, "alert", "needs your OK", YELLOW, "execute", YELLOW)]
     ops = []
     ty = BODY_Y + BOX_TOP
-    for i, line in enumerate(ui.wrap(p.get("preview"), chars(BOX_TEXT_W), 7)):
+    lines = ui.wrap(p.get("preview"), chars(BOX_TEXT_W), 7)
+    for i, line in enumerate(lines):
         t(ops, X_TEXT, ty + i * LH, line, TEXT)
     if p.get("exp"):
-        t(ops, X_TEXT, ty + 7 * LH, "expires in %s" % fmt_left(p["exp"]), DIM)
-    h = box_h(8)
-    notes(ops, BODY_Y + h + PAD, (("Hold B to confirm.", YELLOW), ("Voice never confirms.", FAINT)))
-    box(ops, BODY_Y, h, NEEDS)
+        t(ops, X_TEXT, ty + len(lines) * LH, "expires in %s" % fmt_left(p["exp"]), DIM)
+    footer_hint(ops, (("Hold B to confirm.", YELLOW), ("Voice never confirms.", HINT)))
+    box(ops, BODY_Y, box_h(len(lines) + (1 if p.get("exp") else 0)), NEEDS)
     regions.append(_body(ops))
     return "confirm", regions, []
 
@@ -733,15 +740,18 @@ def _session(nav, ctx):
     y = ty + LH_BIG
     t(ops, X_TEXT, y, "%s ago" % ui.fmt_ago(it.get("ago", 0)), DIM)
     y += LH + GAP
-    for i, line in enumerate(ui.wrap(it.get("t") or "(no task text)", chars(TEXT_W), 4)):
-        t(ops, X_TEXT, y + i * LH, line, TEXT if it.get("t") else FAINT)
-    if it.get("att"):
-        by = y + 4 * LH + GAP
+    task = ui.wrap(it.get("t") or "(no task text)", chars(TEXT_W), 4)
+    for i, line in enumerate(task):
+        t(ops, X_TEXT, y + i * LH, line, TEXT if it.get("t") else HINT)
+    if it.get("att"):  # why it needs you; the title above already names the kind
+        by = y + len(task) * LH + PAD
         acolor = ATTENTION.get(it["att"], ("", YELLOW, ""))[1]
-        t(ops, X_TEXT, by + BOX_TOP, it["att"], acolor)
-        for i, line in enumerate(ui.wrap(it.get("why") or "", chars(BOX_TEXT_W), 2)):
-            t(ops, X_TEXT, by + BOX_TOP + (i + 1) * LH, line, TEXT)
-        box(ops, by, box_h(3), NEEDS if acolor == YELLOW else LINE)
+        why = ui.wrap(it.get("why") or label, chars(BOX_TEXT_W), 2)
+        for i, line in enumerate(why):
+            t(ops, X_TEXT, by + BOX_TOP + i * LH, line, TEXT)
+        box(ops, by, box_h(len(why)), NEEDS if acolor == YELLOW else LINE)
+        if not it.get("q"):
+            footer_hint(ops, (("Hold B to dismiss.", YELLOW),))
     icon_on(ops, ic, X_TEXT, ty, color, BIG, 3)
     regions.append(_body(ops))
     return "session", regions, []
@@ -756,17 +766,27 @@ def _system(nav, ctx):
         compact(ops, y, "dot", GREEN, "online", GREEN)
     else:
         compact(ops, y, "cross", RED, "offline", RED)
-    lines = list(ctx.get("sys") or [])
-    if nav.error:
-        lines = [nav.error] + lines
-    for i, line in enumerate(lines[:5]):
-        t(ops, X_TEXT, y + 1 + (i + 1) * LH, fit(line, TEXT_W), DIM)
-    y = y + 1 + 6 * LH + 4
+    # info as two columns: the key dim, the value bright, one value column
+    pairs = [("error", nav.error)] if nav.error else []
+    for line in ctx.get("sys") or []:  # main.sys_lines(): "<key> <value>"
+        key, _, value = line.partition(" ")
+        pairs.append((key.rstrip(":"), value))
+    pairs = pairs[:5]
+    vx = X_TEXT + max([est_w(key) for key, _ in pairs] or [0]) + GAP
+    for i, (key, value) in enumerate(pairs):
+        ly = y + 1 + (i + 1) * LH
+        t(ops, X_TEXT, ly, key, DIM)
+        t(ops, vx, ly, fit(value, RIGHT - vx), RED if key == "error" else TEXT)
+    y = y + 1 + 6 * LH + GAP_S
     rule(ops, y, "settings")
     y += ROW_H + 2
-    for i, (kind, label) in enumerate(nav.system_entries()):
+    state = {"mute": nav.muted, "focus": nav.focus}
+    for i, (kind, _) in enumerate(nav.system_entries()):
         sel = i == nav.scur
-        compact(ops, y, "cur" if sel else None, SELECT, label, SELECT if sel else (DIM if kind == "back" else TEXT))
+        on = state.get(kind)
+        value = "" if on is None else ("on" if on else "off")
+        color = SELECT if sel else (DIM if kind == "back" else TEXT)
+        compact(ops, y, "cur" if sel else None, SELECT, kind, color, value, GREEN if on else DIM)
         y += ROW_H
     regions.append(_body(ops))
     return "system", regions, []
@@ -776,24 +796,17 @@ def _voice(nav, ctx):
     state = nav.voice["state"]
     mood = ui.mood_of(nav)
     fa = ui.anim(mood, ctx.get("t", 0))
-    regions = [top_region(nav, mood, "voice", TEXT, state, SELECT if state == "listening" else DIM)]
+    # Reading order: what you said (top bar), the robot's answer (bubble), the rest of a long
+    # answer right under the bubble. The state is in the bubble's header only.
+    heard = nav.voice.get("heard")
+    regions = [top_region(nav, mood, '"%s"' % heard if heard else "voice", TEXT)]
     regions += robot_regions(mood, ROBOT_X, ROBOT_Y, fa)
     regions.append(bubble_region(nav, mood, state))
     ops = []
-    by = 120
-    ty = by + BOX_TOP
-    heard = nav.voice.get("heard")
-    shown = '"%s"' % heard if heard else ("speak now..." if state == "listening" else "...")
-    t(ops, X_TEXT, ty, fit(shown, BOX_TEXT_W), TEXT if heard else FAINT)
-    more = bubble_lines(nav, mood)[3:]
-    ny = by + box_h(1) + PAD
-    if more:  # the rest of a long reply, under the prompt box
-        notes(ops, ny, [(line, TEXT) for line in more])
-    else:
-        notes(ops, ny, (("Voice asks; it never confirms.", FAINT), ("Actions wait for hold B.", FAINT)))
-    icon_on(ops, "cur", X_ICON, ty, ACCENT)
-    box(ops, by, box_h(1), LINE)  # the dashboard's prompt box
-    regions.append(("list", 0, 118, W, KEY_Y - 122, BG, ops))
+    vy = BUBBLE_Y + BUBBLE_H + GAP_S
+    notes(ops, vy, [(line, TEXT) for line in bubble_lines(nav, mood)[3:]])
+    footer_hint(ops, (("Voice never confirms.", HINT), ("Actions wait for hold B.", HINT)))
+    regions.append(("list", 0, vy - 2, W, KEY_Y - vy, BG, ops))
     return "voice", regions, []
 
 
