@@ -1,0 +1,375 @@
+# K10 portable enclosure
+
+A 3D-printable, battery-powered handheld case for the UNIHIKER K10 (DFRobot DFR0992), the
+VibeOS desk device. It also includes a separate 20° desk cradle. The handheld goes in a bag. The
+cradle stays on the desk so the screen can be read from a chair.
+
+**Status:** designed and checked in Blender only. It has **not been printed and not been fitted
+on a real board**. See [Verification](#verification).
+
+![Front](previews/01_front_three_quarter.png)
+
+| Preview                                          |                                                  |
+| ------------------------------------------------ | ------------------------------------------------ |
+| ![Back](previews/02_back_three_quarter.png)      | ![Right side](previews/03_right_side.png)        |
+| ![Interior](previews/04_back_shell_interior.png) | ![Exploded](previews/05_exploded.png)            |
+| ![On the cradle](previews/06_on_desk_cradle.png) | ![Cradle side, 20°](previews/07_cradle_side.png) |
+
+## What it is
+
+- **Size:** 64 × 88.4 × 27.75 mm. Rounded corners (R6), 45° edge chamfers.
+- **Two shells:** the front shell (bezel) and back shell split at the PCB underside. They are
+  held by **4 × M2 countersunk screws** from the front into **M2 heat-set inserts** in the back
+  shell.
+  - Screws were chosen over snap fits because the battery must stay serviceable.
+  - The DFRobot community case by CosmicBee notes its corner snaps "will likely wear in time".
+- **Screen:** the screen is recessed 2.1 mm below the bezel, which protects it in a bag. The
+  window has a 45° chamfer so it reads at an angle.
+- **Buttons A/B** are side-actuated on the right edge. Two printed caps sit in finger scoops.
+  The caps are flush-ish (0.2 mm below the rail surface), so they are easy to press but hard to
+  hit by accident in a bag.
+- **Openings:**
+  - Sensor strip on the front: both MEMS mics, the light sensor and the AHT20.
+  - RGB-LED window under the screen.
+  - Speaker grille in the left side.
+  - Camera port on the back.
+  - K10 USB-C ("USB") and the charge port ("CHG") on the top edge.
+  - microSD slot on the right.
+  - Slide power switch, recessed in the right side so it doesn't toggle in a bag.
+  - Lanyard channel in the top-left corner.
+- **Battery bay:** for a 103450 LiPo (2000 mAh), held by ribs and a screwed-down retainer plate.
+  The plate also separates the cell from the K10's connectors.
+- **Desk cradle:** 20° lean, open sides, flat base for silicone bumpers. The charge port is on
+  top, so the device can charge in the cradle.
+
+## Power: how the K10 runs on a battery
+
+Facts from DFRobot's docs:
+
+- **Battery input exists.** The K10 has a 2-pin **PH2.0 "BAT IN"** port on the back. The
+  getting-started page gives "3.0~4.5V DC" and recommends a 3.7 V LiPo
+  ([get-started](https://www.unihiker.com/wiki/K10/get-started/)).
+- **The voltage range is inconsistent.** The spec page says 3.0–6.0 V
+  ([specs](https://www.unihiker.com/wiki/K10/HardwareReference/hardwarereference_specs/)), and
+  the [DFRobot wiki](https://wiki.dfrobot.com/dfr0992-en/) lists both. A 1S LiPo (max 4.2 V)
+  fits either.
+- **There is no on-board charger.** DFRobot says: "For safety reasons, the UNIHIKER K10 does
+  not have an integrated battery charging function." The K10's USB-C will **not** charge the
+  cell.
+- **Power path:** schematic V1.0, p. 8:
+  - USB goes through an SS34 diode.
+  - The battery goes through an AO3401 ideal-diode stage.
+  - Both feed a JW3651 buck converter to 3V3.
+  - So USB and battery can be connected at the same time. This is read from the schematic, not
+    measured.
+- **Operating current:** "200 mA" at 3.3 V, per the DFRobot wiki. No Wi-Fi/idle breakdown is
+  published.
+
+So the case adds an external charger:
+
+```
+CHG USB-C ─► TP4056 + DW01A module ─► OUT+ ─► slide switch ─► PH2.0 plug (red)   ─► K10 BAT IN +
+                 │  B+/B−                OUT− ───────────────► PH2.0 plug (black) ─► K10 BAT IN −
+                 ▼
+         PH2.0 socket ◄── 103450 LiPo (own PH2.0 plug, protection board)
+```
+
+The switch sits after the charger, so the cell charges even when the device is off.
+
+### Battery options
+
+The AliExpress product pages could not be read by the research tools (they returned only
+footer links). **All data below comes from listing titles, not spec tables.** Pouch sizes follow
+the cell code: `103450` means 10 × 34 × 50 mm (H × W × L). Measure the cell you receive before
+printing.
+
+**A. 103450 2000 mAh LiPo, PH2.0 plug — recommended**
+
+- Links:
+  - [listing 1](https://www.aliexpress.com/item/1005012903593648.html): multi-size 2-pack. The
+    title says "with protection board, PH2.0". Pick the 103450 variant.
+  - [listing 2](https://www.aliexpress.com/item/1005011644288901.html): PH2.0. Protection is not
+    stated, so check for it.
+- Size (L × W × H): 50 × 34 × 10 mm nominal.
+- **Fits the bay:** 51.98 × 35 × 11.1 mm.
+- Runtime (estimate): **about 9 h** (2000 × 0.9 / 200 mA). About 7 h at 250 mA.
+
+**B. 803040 1000 mAh LiPo, PH2.0 plug**
+
+- Link: [listing](https://www.aliexpress.com/item/1005013788347996.html). The title says "PCB
+  protection". A tag says 1500 mAh; treat it as 1000 mAh.
+- Size (L × W × H): 40 × 30 × 8 mm nominal.
+- **Fits with foam shims:** about 10 mm in length, 4 mm in width, 3 mm under the cell.
+- Runtime (estimate): about 4.5 h.
+- With this cell, change the TP4056 program resistor to 2 kΩ (about 580 mA charge).
+- An 803450 (1500 mAh, 8 × 34 × 50) also fits, with a 2 mm shim.
+
+**C. One protected 18650 cell (about 3000 mAh) in a single holder**
+
+- Link: [holder](https://www.aliexpress.com/item/1005007181821630.html).
+- Size (L × W × H): holder about 77 × 21 × 19 mm. This is an estimate; no listing gives a size.
+- **Does not fit** this case. It would need a back shell about 10 mm deeper.
+- Runtime (estimate): about 13 h.
+- Use **one** cell. Most "2 × 18650" PH2.0 holders are in series (8.4 V) and would damage the
+  K10. Ignore 18650 listings claiming 4400 mAh or more.
+
+**Charge module:** TP4056 + DW01A protection, USB-C, 1 A
+([listing](https://www.aliexpress.com/item/1005007791646079.html)).
+
+- The pocket is sized for a **28 × 17 mm** board with the USB-C centred on a short edge. This is
+  assumed: typical for these modules, but not stated in the listing.
+- 1 A is 0.5 C for option A, which is fine.
+
+**Recommendation: option A** (103450 2000 mAh with a protection board) plus the TP4056/DW01A
+USB-C module. It gives a full workday on one charge and fits the bay without shims. The
+1-A module charges it in about 2.5 h.
+
+### Polarity: check before plugging anything in
+
+JST-PH polarity is **not standardised** between vendors. Red/black on a cheap PH2.0 lead can be
+reversed relative to the K10's marking.
+
+- The K10 drawing shows BAT IN "+" toward the USB-C edge and "−" toward the gold fingers.
+- Confirm with a multimeter on the plug you made before connecting it to the board.
+- Do the same between the cell's plug and the socket on the charge module. Re-pin a PH housing
+  if needed (lift the latch with a needle).
+
+### LiPo safety
+
+- Use a cell **with a protection board** and keep the module's DW01A in circuit. Never bypass
+  either. A short on an unprotected cell is the main fire risk.
+- Don't let the cell be crushed or punctured.
+  - The bay has 0.5–1 mm clearance on every side, and the retainer plate must not press on the
+    cell.
+  - Use 0.5–1 mm foam tape under the cell, not a press fit.
+  - No screw tips or sharp edges point into the bay.
+- The cell needs room to swell.
+  - The bay is not sealed: the retainer has vent slots, and the case has open grilles and ports.
+  - Never glue the cell in hard.
+  - Retire a cell that is puffy, dented or hot.
+- Charge with the switch **off**, on a non-flammable surface, and not unattended for long
+  periods. The TP4056 can't terminate cleanly while the K10 draws current.
+- Temperature: charge at 0–45 °C, use below about 60 °C.
+  - Print the case in **PETG**, not PLA. PLA softens at 55–60 °C, for example in a hot car.
+  - Don't leave the device in the sun.
+- Insulate every solder joint (switch, pigtails) with heat-shrink.
+
+## Printed parts
+
+The STL files in `stl/` are exported **in print orientation** (millimetres, sitting on z = 0).
+No supports are needed. The model was checked: the front shell has no faces steeper than 45°.
+The back shell's only overhangs are bridges over the side holes and slots. Most are 10 mm or
+shorter; the longest is the microSD slot's chamfered mouth, at about 15 mm.
+
+| File                       | Qty | Orientation as exported | Notes                                   |
+| -------------------------- | --- | ----------------------- | --------------------------------------- |
+| `k10_front_shell.stl`      | 1   | face down               | bezel, board pocket                     |
+| `k10_back_shell.stl`       | 1   | back down               | bay, module and switch pockets, inserts |
+| `k10_button_cap_a.stl`     | 1   | head down               | print both caps together; brim optional |
+| `k10_button_cap_b.stl`     | 1   | head down               | identical to A                          |
+| `k10_battery_retainer.stl` | 1   | flat                    | 1.2 mm plate                            |
+| `k10_desk_cradle.stl`      | 1   | base down               | optional, stays on the desk             |
+
+**Print settings**
+
+- **Material:** PETG for both shells and the caps. The cradle can be PLA.
+- **Layers:** 0.2 mm. Use 0.12–0.16 mm for the button caps.
+- **Walls:** 4 perimeters (about 1.7 mm at 0.4 mm nozzle), so the 2.0–2.4 mm walls print
+  nearly solid. 5 top and 5 bottom layers.
+- **Infill:** 25% gyroid for the shells. 100% for the caps. 20% for the cradle (add weight
+  with 30% or more if you like).
+- **First layer:**
+  - Enable elephant-foot compensation (0.1–0.2 mm). The screen window and the
+    countersinks are on the bed side.
+  - Turn on "detect bridging perimeters" for the side openings of the back shell.
+- **Tolerances designed in:**
+  - 0.3 mm board-to-wall.
+  - 0.2 mm cap-to-hole (cap 4.6 × 1.8 in a 5.0 × 2.2 hole).
+  - 0.19 mm cap-to-switch gap.
+  - 0.4 mm per side in the cradle pocket.
+  - Print the caps first and check them in the back shell: if they bind, set horizontal
+    expansion to −0.05 mm.
+
+## Hardware list
+
+| Item                                                              | Qty    | Notes                                                |
+| ----------------------------------------------------------------- | ------ | ---------------------------------------------------- |
+| UNIHIKER K10 (DFR0992)                                            | 1      |                                                      |
+| 103450 LiPo 2000 mAh, PH2.0 plug, with protection board           | 1      | option A above                                       |
+| TP4056 + DW01A USB-C charge module, 28 × 17 mm                    | 1      | pocket assumes this size                             |
+| SS12D00 (SPDT) mini slide switch, ~8.6 × 3.6 × 3.5 mm, 4 mm lever | 1      | pocket assumes these sizes; secure with hot glue     |
+| JST-PH 2.0 2-pin plug with ~15 cm leads                           | 1      | to K10 BAT IN                                        |
+| JST-PH 2.0 2-pin socket with leads                                | 1      | on the module's B+/B−, so the cell stays unpluggable |
+| M2 heat-set inserts, 3 mm long, 3.2 mm OD                         | 4      | holes are Ø3.2 × 4.5 mm with an entry chamfer        |
+| M2 × 8 countersunk screws (ISO 10642 / DIN 7991)                  | 4      | front shell → inserts                                |
+| M2 × 6 self-tapping pan-head screws                               | 4      | retainer plate → bosses (Ø1.7 pilot holes)           |
+| 26 AWG silicone wire, red/black                                   | ~20 cm |                                                      |
+| Heat-shrink, foam tape (0.5–1 mm), double-sided foam tape         | —      | cell bed, module mount                               |
+| 10 mm self-adhesive silicone bumpers                              | 4      | cradle underside at (±28, −24) and (±28, 38) mm      |
+
+## Assembly
+
+1. **Inserts.** Press the 4 heat-set inserts into the back shell's rail tops with a soldering
+   iron (about 230 °C for PETG). They should sit flush with the rim.
+2. **Pre-wire, on the bench.**
+   1. Solder the PH2.0 socket to the module's B+/B−.
+   2. Solder OUT+ to the switch's middle pin, and one outer switch pin to the red lead of the
+      K10 plug.
+   3. Solder OUT− to the black lead.
+   4. Heat-shrink every joint.
+   5. Check both PH2.0 polarities with a multimeter (see above).
+3. **Switch.**
+   1. Put the switch in its pocket (lower right inside the back shell) with the lever through
+      the slot.
+   2. Fix it with a drop of hot glue on the body. Keep glue out of the lever.
+4. **Charge module.**
+   1. Slide the module into its pocket, USB-C first, into the top-edge opening.
+   2. Its bottom edge rests against the stop wall.
+   3. Fix it with double-sided foam tape on the two ledges. Plugging a cable pushes the board
+      against the stop, not off the ledges.
+5. **Battery.**
+   1. Lay a 0.5–1 mm foam pad on the bay floor.
+   2. Insert the cell with its leads at the right-hand end. Route the leads up the right-hand
+      wire channel and plug them into the module's socket.
+   3. Route the K10 lead the same way. It must reach the K10's BAT IN, which sits right of
+      centre on the board's back (x 12.5–20.3, y −13…−5 mm in model coordinates). Its plug
+      enters from the right edge.
+6. **Retainer.** Place the retainer plate and drive the 4 M2 × 6 screws until snug. The plate
+   must not press the cell.
+7. **Button caps.** Drop both caps into their holes from the inside, head outward.
+8. **Board.**
+   1. Plug the K10 lead into BAT IN.
+   2. Lower the K10, screen up, onto the support lips: buttons toward the caps, USB-C toward the
+      top openings.
+   3. Make sure no wire lies between the lips and the PCB.
+9. **Close.** Put the front shell on and drive the 4 M2 × 8 countersunk screws from the front.
+   Tighten gently.
+10. **Test.**
+    1. Switch on: the screen and LEDs should come up.
+    2. Press A and B: each cap should click its switch.
+    3. Plug a cable into **CHG**: the module's LED shows charging. The LED's visibility from
+       outside is not designed for.
+    4. The K10's own **USB** port is for programming and power only. It does not charge the
+       cell.
+
+**Not reachable from outside (by design):**
+
+- **RST:** on battery, the power switch does the same job.
+- **BOOT:** only needed to flash new firmware. Open the case to reach it. Uploading code from
+  Thonny doesn't need BOOT.
+- **Left-edge PH2.0 ports (I2C, P0/P1) and the edge connector:** covered for portability. Add
+  cut-outs in the build script if you need them.
+
+**microSD:** the card is reached through the right-side slot. Use a pen tip or toothpick to
+push-eject it.
+
+## Measurements: sourced vs assumed
+
+All board geometry was measured from **DFRobot's official K10 3D model** (`DFR0992_STL.stl`).
+It is linked from the
+[K10 STEP/schematic page](https://www.unihiker.com/wiki/K10/HardwareReference/hardwarereference_stepschematic/).
+The model is DFRobot's file and is **not included in this repo**. To see the board in the
+`.blend`, import that STL into a collection named `K10_Reference`.
+
+The published 2D drawing gives only 51.60 × 83.00 mm and one 14.1 mm callout. The model matches
+the 14.1 mm callout: the round part on the back is 14.1 mm from the USB edge.
+
+**Measured from the model:**
+
+| Feature                    | Value (model frame: +Y = USB-C edge, +X = button side, +Z = screen)         |
+| -------------------------- | --------------------------------------------------------------------------- |
+| PCB outline                | 51.40 × 83.00 × 1.6 mm (x −26.18…25.22, y ±41.5, z 1.02…2.63)               |
+| Overall envelope           | 52.42 × 83.00 × 10.90 mm (published: 51.6 × 83 × 11)                        |
+| Front stack                | screen frame top z 6.35; top-strip parts ≤ z 3.68; edge pads z 2.65         |
+| Back side                  | lowest part z −4.55 (side-entry PH2.0); camera lens z −3.97                 |
+| Screen active area         | 43.2 × 57.6 mm, x −22.1…21.1, y −30.85…26.75                                |
+| Buttons A / B (side)       | actuator centres y 28.49 / 15.49, z −0.83, face at x 26.21 (2.88 × 1.37 mm) |
+| USB-C                      | x −4.95…3.99, z −2.18…2.02, flush with the top edge                         |
+| MEMS mics                  | (−0.38, 39.43) and (23.03, 39.43), front                                    |
+| Light / temp-hum sensors   | 2 × 2 mm at (9.54, 39.39), 3 × 3 mm at (15.98, 39.42)                       |
+| RGB LEDs                   | 3 reverse-mount LEDs in a PCB slot x −8.9…8.2, y −34.2…−31.4                |
+| Camera                     | lens centre (−0.48, 18.70), back                                            |
+| Speaker                    | 15.5 × 19.5 mm, x −25.9…−10.4, y −31…−11.6, back, faces −Z                  |
+| microSD                    | socket x 10.6…25.1, y −30.6…−15.9, card enters from +X                      |
+| BAT IN (PH2.0, side entry) | x 12.5…20.3, y −13.1…−4.9, plug enters from +X                              |
+| RST / BOOT (back)          | (23.52, 36.20) / (9.71, 13.69)                                              |
+| Mounting holes             | **none** on the board (also none published). The case clamps the PCB edge.  |
+
+**Not published and not measurable, so margins were added:**
+
+- **PCB width:** the model is 51.40 mm, the drawing says 51.60 mm. With 0.3 mm modelled
+  clearance, a 51.6 mm board still has 0.2 mm per side.
+- **Board stack height:** the clamp gap is 0.1 mm nominal, front and back. If your board
+  rattles, add a 0.5 mm foam strip under the bezel.
+
+**Assumed (no datasheet used):**
+
+- **Battery:** sized from its cell code.
+- **TP4056 module:** 28 × 17 mm, USB-C centred, PCB 1.6 mm, USB-C top 3.3 mm.
+- **SS12D00 switch:** body 8.6 × 3.6 × 3.5 mm, 4 mm lever, 2 mm travel.
+- **M2 insert:** 3.2 mm OD.
+- **Weight:** not published; one retailer listing says 90 g (unverified).
+- **Measure these parts and change the parameters** at the top of `build_enclosure.py` if
+  yours differ.
+
+## Design notes and credits
+
+Ideas were taken from these projects (no geometry was copied; everything was modelled from
+scratch):
+
+- **CosmicBee, "Unihiker K10 3D Printed Case" (DFRobot community, PETG):** printed button caps
+  instead of open holes; snap fits wear.
+- **Maker Brains, "AI Buddy" (MakerWorld / GitHub):** the closest precedent. It has a LiPo with
+  a charge board, M2 screws and printed button plungers.
+- **s199, "Unihiker K10 Cases + Dock" (MakerWorld):** the separate dock idea. A user's request
+  for reset access led to the power switch doing double duty here.
+- **CyB3rn0id, "Unihiker M10 enclosure for HMI Gauge" (MakerWorld):** its cradles at 6°, 20°
+  and 30°. The 20° one was stable without magnets and the 30° one tipped, hence 20° here.
+- **DFRobot FIT1020 protector case:** official back cover, a single M3 screw.
+
+Other choices:
+
+- **Why a cradle instead of a kickstand:** a fold-out kickstand needs a printed hinge, adds
+  about 3 mm and needs supports. A cradle prints without supports, has a non-slip base and
+  stays at the desk.
+- **Camera port:** a 40° cone through the 15 mm-deep back. The camera's 80° field of view will
+  vignette. VibeOS doesn't use the camera.
+- **Speaker:** it faces into a 3.8 mm air gap above the retainer, venting through the left
+  grille. This was not acoustically tested.
+
+## Files and regeneration
+
+- `k10_enclosure.blend`: the scene `K10_Enclosure`, with all parts plus placeholder blocks for
+  the battery, module and switch. It does not contain the board model.
+- `build_enclosure.py`: parametric build of every part, run inside Blender 5.3. It uses the
+  Manifold boolean solver and writes to the `K10_Enclosure` scene only.
+- `render_previews.py`: renders `previews/*.png` and exports `stl/*.stl`. Set `K10_DIR` to this
+  folder first.
+
+```python
+K10_DIR = "<repo>/hardware/k10-enclosure"
+exec(open(K10_DIR + "/build_enclosure.py").read())
+exec(open(K10_DIR + "/render_previews.py").read())
+```
+
+## Verification
+
+**Checked in Blender:**
+
+- Every part is a single closed manifold shell: 0 non-manifold and 0 boundary edges after
+  welding coincident vertices.
+- The exported STLs were re-checked outside Blender: every edge is shared by exactly two
+  triangles with opposite winding, and the volume is positive.
+- No overlap between the parts and DFRobot's board model, or the battery, module and switch
+  placeholders. Board vertices were tested against every part and part vertices/edges against
+  every board component, using ray-parity inside tests.
+- Print-orientation overhangs (see Printed parts).
+
+**Not verified:**
+
+- Not test-printed.
+- Not fitted on a real K10. The fit relies on DFRobot's model matching the board.
+- Battery, charge-module and switch sizes are from listing titles and typical parts.
+- No current measurements; runtimes are estimates.
+- Not tested: LED visibility through the front window, speaker loudness through the side
+  grille, button feel, and cradle stability with a real device.
