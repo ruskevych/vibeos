@@ -89,6 +89,116 @@ class LayoutTest(unittest.TestCase):
             self.assertLessEqual(sum(len(r[6]) for r in regions), 450, name)
 
 
+class Record:
+    """Record view.icon / view.border calls while building a frame (they are looked up as
+    module globals, so patching the module catches every use)."""
+
+    def __enter__(self):
+        self.icons, self.borders = [], []
+        self._icon, self._border = view.icon, view.border
+
+        def icon(ops, name, x, y, color, cell=2):
+            self.icons.append((name, x, y, cell))
+            self._icon(ops, name, x, y, color, cell)
+
+        def border(ops, x, y, w, h, color, bg=view.BG, radius=2, width=1):
+            self.borders.append((x, y, w, h, radius))
+            self._border(ops, x, y, w, h, color, bg, radius, width)
+
+        view.icon, view.border = icon, border
+        return self
+
+    def __exit__(self, *exc):
+        view.icon, view.border = self._icon, self._border
+
+
+class AlignmentTest(unittest.TestCase):
+    """VOS-058: every screen sits on the grid in view.py (margin, padding, icon and text columns,
+    one right edge), icons are centred on their text line, boxes share padding and radius."""
+
+    LEFT = {view.X_TEXT, view.X_TITLE, view.M + view.PAD, view.BUBBLE_X + view.PAD}
+
+    def texts(self, regions, keys=False):
+        for rname, x, y, w, h, bg, ops in regions:
+            if rname.startswith("key_") == keys:
+                yield rname, x, [op for op in ops if op[0] == "t"]
+
+    def test_left_edges_come_from_the_grid_and_right_edges_are_one(self):
+        for name, nav, ctx, (_, regions, _) in frames():
+            for rname, _, texts in self.texts(regions):
+                for k, (_, x, y, size, _, text) in enumerate(texts):
+                    end = x + view.est_w(text, size)
+                    self.assertLessEqual(end, view.RIGHT, (name, rname, text))
+                    inline = any(py == y and x >= px + view.est_w(pt, ps) + 4 for _, px, py, ps, _, pt in texts[:k])
+                    right = end == view.RIGHT
+                    self.assertTrue(x in self.LEFT or inline or right, (name, rname, x, text))
+
+    def test_right_aligned_texts_end_on_the_one_right_edge(self):
+        seen = set()
+        for name, nav, ctx, (_, regions, _) in frames():
+            for rname, _, texts in self.texts(regions):
+                for _, x, y, size, _, text in texts:
+                    if x not in self.LEFT and x + view.est_w(text, size) > view.RIGHT - 8:
+                        self.assertEqual(x + view.est_w(text, size), view.RIGHT, (name, text))
+                        seen.add(text)
+        for text in ("live", "offline", "1/5", "40s", "5s", "vibeos", "execute"):
+            self.assertIn(text, seen)
+
+    def test_keys_share_one_inner_layout(self):
+        for name, nav, ctx, (_, regions, _) in frames():
+            for rname, kx, texts in self.texts(regions, keys=True):
+                if not texts:
+                    continue
+                letter, label = texts[0], texts[-1]
+                cx = kx + view.PAD
+                self.assertTrue(cx < letter[1] and letter[1] + view.est_w(letter[5]) < cx + view.KEY_CHIP_W, name)
+                for hint in texts[1:-1]:  # "hold", "hold: prev"; no hint draws nothing
+                    self.assertEqual(hint[1], cx + view.KEY_CHIP_W + view.GAP, name)
+                    self.assertEqual(letter[2], hint[2], name)  # one line, centred on the chip
+                chip_mid = view.KEY_Y + view.KEY_CHIP_Y + view.KEY_CHIP_H // 2
+                self.assertEqual(letter[2] + view.MID[view.SMALL], chip_mid, name)
+                self.assertEqual(label[1], cx, name)
+
+    def test_top_bar_text_is_centred_on_the_mini_robot(self):
+        for name, nav, ctx, (_, regions, _) in frames():
+            top = [r for r in regions if r[0] == "top"][0]
+            for op in top[6]:
+                if op[0] == "t":
+                    self.assertEqual(op[2] + view.MID[view.SMALL], view.MINI_Y + 14, name)
+
+    def test_icons_sit_in_a_column_centred_on_their_line(self):
+        count = 0
+        for name, _, nav, ctx in preview.scenarios():
+            with Record() as rec:
+                _, regions, _ = view.frame(nav, ctx)
+            texts = [op for rg in regions for op in rg[6] if op[0] == "t"]
+            count += len(rec.icons)
+            for ic, x, y, cell in rec.icons:
+                self.assertIn(x, (view.X_ICON, view.X_TEXT), (name, ic))
+                h = 7 * cell
+                lines = [op for op in texts if op[1] > x and view.on_line(op[2], h, op[3]) == y]
+                self.assertTrue(lines, (name, ic, x, y))
+        self.assertGreater(count, 20)
+
+    def test_boxes_share_margins_and_radius(self):
+        for name, _, nav, ctx in preview.scenarios():
+            with Record() as rec:
+                view.frame(nav, ctx)
+            for x, y, w, h, radius in rec.borders:
+                self.assertIn(radius, (view.RADIUS, view.CHIP_R), name)
+                if radius == view.CHIP_R:  # question header chip, key letter chips
+                    self.assertIn(x, (view.M, view.KEY_A_X + view.PAD, view.KEY_B_X + view.PAD), name)
+                elif (x, w) != (view.KEY_A_X, view.KEY_W):
+                    self.assertIn(x, (view.M, view.BUBBLE_X, view.KEY_B_X), (name, x))
+                    self.assertEqual(x + w, view.RIGHT, (name, x, w))
+
+    def test_width_estimate(self):
+        self.assertEqual(view.est_w("live"), 19)  # i and l are narrow: not 4 x CW
+        self.assertGreater(view.est_w("mmmm"), view.est_w("iiii") * 3)
+        self.assertEqual(view.est_w("A", view.BIG), 15)
+        self.assertEqual(view.est_w("\u00e9"), 7)  # outside ASCII: an average glyph
+
+
 class KeysTest(unittest.TestCase):
     def test_short_press_and_hold_fire_once(self):
         k = ui.Keys()

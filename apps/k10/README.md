@@ -105,7 +105,8 @@ Examples/examples_mpy, HardwareReference/hardwarereference_specs, faq) and the p
 - **Fonts.** Size 16 = 12 px chip glyphs, size 24 = 24 px; ASCII advance is per character
   (proportional, widths not published); non-ASCII goes through GBK (Chinese works, ✓ ✗ ❯ do not).
   Sizes 12/14 are LVGL Montserrat; anything else falls back to 16. So: status marks are pixel
-  icons, widths in `view.CW` are budgets.
+  icons, widths in `view.CW` are budgets for clipping, and `view.est_w()` (Arial advances, the
+  preview's font) estimates widths for right-aligning; neither is measured on the chip font.
 - **Buttons.** `button(button.a|b)`, `event_pressed` / `event_released` callbacks, `status()`.
   DFRobot FAQ: do not draw from callbacks; `main.py` only records edges there.
 - **LEDs.** 3 × WS2812: `rgb.write(num=-1, R, G, B, color=None)`, `rgb.brightness(0-9)`, `rgb.clear()`.
@@ -117,7 +118,8 @@ Examples/examples_mpy, HardwareReference/hardwarereference_specs, faq) and the p
 - **Networking.** `k10_base.WiFi` (`connect`, `status`); MQTT but no HTTP/WebSocket client, hence
   the raw-socket client (ADR-009).
 
-**Still to confirm on a device (VOS-020).** Real ASCII widths at 16/24 (tune `view.CW`), that the
+**Still to confirm on a device (VOS-020).** Real ASCII widths at 16/24 (tune `view.CW` and `view.ADV`/`EM`)
+and where glyphs sit in the line (tune `view.MID`, which centres icons on text), that the
 text strip clear behaves as read in the source, flush time per frame and whether ~250 rect ops
 per screen change feel instant, the `recode_sys` file path (`main.py` reads `/vibeos.wav`) and the
 WAV format the server's STT accepts, `socket.settimeout`, and button callbacks off the main loop.

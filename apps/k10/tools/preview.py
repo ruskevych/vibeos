@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import ui  # noqa: E402
 import view  # noqa: E402
 
-GLYPH_PX = {16: 12.5, 24: 22}
+GLYPH_PX = {size: em / 10 for size, em in view.EM.items()}  # the font est_w() assumes
 
 
 def sess(k, p, s="idle", att=None, why="", t="", q=None, ago=30, a="claude-code"):

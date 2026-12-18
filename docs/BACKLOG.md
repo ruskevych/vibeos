@@ -182,6 +182,12 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-058 K10 alignment pass (visual only; no behaviour, key or safety change): one layout grid
+  in `view.py` (`M`, `RIGHT`, `PAD`, `X_ICON`, `X_TEXT`, `X_TITLE`, `ROW_H`, `BOX_TOP/BOT`,
+  `RADIUS`) used by all 12 preview screens; `rt()` right-aligns at one edge with a proportional
+  width estimate (`est_w`, Arial advances); `on_line()`/`icon_on()` centre icons, chips and the
+  mini robot on their text line; robot on the margin, bubble as tall as the head; boxes share
+  padding and radius. `AlignmentTest` in `tests/test_view.py`. Not on hardware.
 - VOS-055 K10 UI overhaul (ADR-024): the K10 becomes a pocket controller. Hardware checked
   against the DFRobot firmware source (no touch panel; `draw_text` strip clear; proportional chip
   font). New `view.py` (display list + dirty-rect `Painter`), `faces.py`; `ui.py` gains `Keys`
