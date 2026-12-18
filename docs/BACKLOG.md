@@ -196,11 +196,30 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 
 - AC: no repeated alerts for the same item; works offline-to-online without alert storms.
 
+### VOS-072 · P3 · todo — K10 haptic alerts (all-in-one case motor) · deps: VOS-020, VOS-071
+
+Pulse the coin motor of the all-in-one case (`hardware/k10-allinone/README.md`: AO3400A low-side
+switch, gate on P0/GPIO1 via PH2.0 J4) for a new attention item, with a distinct pattern for a
+question/confirm. Off by default behind a config flag; respects the VOS-021 mute toggle.
+
+- First verify on the device: `unihiker_k10` `pin(0).write_digital`/`write_analog` (or
+  `machine.PWM` on GPIO1), that P0 is free in both clients, and that a ~100 mA pulse does not
+  brown out the 3V3 rail.
+- AC: pattern logic pure and CPython-tested; hardware call isolated like the other device I/O;
+  Beacon (default, ADR-025) first; flag off = no behaviour change; tested on a K10 with the motor.
+
 ### VOS-019 · P3 · todo — Subagent awareness
 
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
 ## Done
+
+- VOS-071 All-in-one K10 enclosure, `hardware/k10-allinone/` (hardware only). T-shaped back leaf
+  on a 2 mm steel pin: kickstand (55° hard stop, 30° lean), spring-clip tongue a strap slides
+  under, 13 MagSafe-pattern 4 × 2 disc pairs; 8 steel washers in the shell lock the leaf against
+  the clip. Carabiner tunnel, A/B flexure keys (round dish vs ridged pill, recessed wells), coin
+  ERM cradle + MOSFET driver tray + PH2.0 route (firmware: VOS-072). Parametric Blender script with
+  self-checks, STLs, renders, README (print, BOM, wiring), RESEARCH. Not printed or fitted.
 
 - VOS-070 VibeOS v0.2.0 pre-release with Beacon as the default in the K10 ZIP.
 
