@@ -1,9 +1,9 @@
 # State — 2026-12-18
 
 **Status:** MVP vertical slice works (Claude Code hooks → server → SQLite → dashboard + K10 API).
-Codex hooks adapter built (VOS-013). Branch `worktree-voice-orchestration` adds agent
-orchestration, confirmed actions, tasks, Slack (read-only) and the voice gateway (VOS-040..047)
-and has `main` (VOS-013) merged in; not yet merged back into `main`.
+Codex hooks adapter built (VOS-013). Agent orchestration, confirmed actions, tasks, Slack
+(read-only) and the voice gateway (VOS-040..047) are on `main`. Open-source prep: public README +
+renders (VOS-059), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); repo not public yet (VOS-060).
 
 **Milestones:** M0 ✅ · M1 ✅ · M2 ≈ (interactive payloads pending) · M3 in progress (hooks
 adapter built; VOS-028, VOS-014) · M4 ✅ basic · M5 drafted, not on hardware · M7 built (partly
@@ -14,11 +14,11 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - `pnpm dev` → http://localhost:7420 dashboard; `pnpm demo` fills it with fake sessions.
   Terminal-style UI since VOS-035 (ADR-021): "needs you" queue with a keyboard question picker,
   sessions, tabs activity/tasks/system, prompt + status line.
-- K10 pocket controller (VOS-055, ADR-024, branch `claude/k10-ui-overhaul-524703`): robot + "needs
+- K10 pocket controller (VOS-055, ADR-024; grid alignment VOS-058): robot + "needs
   you" card, two soft keys (A move/leave, B pick, only hold B sends), Confirm/Question/Session/
   System/Voice screens, dirty-rect painter, opt-in push-to-talk and touch (stock K10 has no touch
   panel). Preview: `python3 apps/k10/tools/preview.py`. Skill: `.claude/skills/k10-ui`.
-- Robot mascot "vibo" (VOS-052, ADR-022, branch `claude/robot-mascot-93f179` on top of VOS-035):
+- Robot mascot "vibo" (VOS-052, ADR-022):
   Blender-built head in `assets/robot/`, mood-driven pixel face on the dashboard (buddy card,
   header, prompt, question boxes) and on K10 Home (rects, ASCII fallback). Not run on hardware.
 - `pnpm hooks:install` connects Claude Code; `pnpm codex-hooks:install` connects Codex.
@@ -51,5 +51,6 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 **Blockers:** VOS-011 waits for real Claude permission/notification payloads. VOS-028/050 need
 Codex installed + logged in. VOS-049 needs a Slack app. VOS-020 needs the physical K10.
 
-**Next recommended task:** with the user: VOS-034 (interactive answer hook), VOS-049 → VOS-048
+**Next recommended task:** going public is VOS-060 (the user's steps: history rewrite decision,
+visibility). Otherwise, with the user: VOS-034 (interactive answer hook), VOS-049 → VOS-048
 (Slack) or VOS-028 (real Codex install). Without the user: VOS-051.
