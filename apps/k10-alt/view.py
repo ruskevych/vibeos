@@ -1,5 +1,6 @@
 """Pure display list. Fixed bands keep K10 text clears away from the moving parts."""
 import ui
+from ui import width
 from faces import FACES
 
 W, H = 240, 320
@@ -7,35 +8,21 @@ BG, GLASS, LINE = 0x101524, 0x080E18, 0x324059
 PAPER, MUTED, MINT, PEACH = 0xFFF9E9, 0xA9BCD3, 0x65E2CD, 0xFFA46C
 GOLD, ROSE, SKY = 0xFFD269, 0xFF8090, 0x88BCFF
 ORANGE, SHADE, LIGHT = 0xF47D45, 0xAD4529, 0xFFB36C
-M = 14
+M = (W - ui.TEXT_WIDTH) // 2
 RIGHT = W - M
-
-# Same Arial preview advances as the stock gallery. Actual chip widths need a board.
-ADV = bytes((
-    28, 28, 36, 56, 56, 89, 67, 19, 33, 33, 39, 58, 28, 33, 28, 28,  # space ! " # $ % & ' ( ) * + , - . /
-    56, 56, 56, 56, 56, 56, 56, 56, 56, 56,  # 0-9
-    28, 28, 58, 58, 58, 56, 101,  # : ; < = > ? @
-    67, 67, 72, 72, 67, 61, 78, 72, 28, 50, 67, 56, 83, 72, 78, 67, 78, 72, 67, 61, 72, 67, 94, 67, 67, 61,
-    28, 28, 28, 47, 56, 33,  # [ \ ] ^ _ `
-    56, 56, 50, 56, 56, 28, 56, 56, 22, 22, 50, 22, 83, 56, 56, 56, 56, 33, 50, 28, 56, 50, 72, 50, 50, 50,
-    33, 26, 33, 58,  # { | } ~
-))
-
-
-def width(value, size=16):
-    total = 0
-    for ch in value:
-        i = ord(ch) - 32
-        total += ADV[i] if 0 <= i < len(ADV) else 134
-    return (total * (125 if size == 16 else 220) + 999) // 1000
 
 
 def text(ops, x, y, value, color=PAPER, size=16, end=RIGHT, center=False):
     value = " ".join(str(value).split())
     if width(value, size) > end - x:
-        while value and width(value + "...", size) > end - x:
-            value = value[:-1]
-        value += "..."
+        remaining = end - x - width("...", size)
+        if remaining < 0:
+            return
+        for i, c in enumerate(value):
+            remaining -= ui.advance(c, size)
+            if remaining < 0:
+                value = value[:i].rstrip(" .") + "..."
+                break
     if center:
         x += (end - x - width(value, size)) // 2
     if value:
@@ -145,12 +132,16 @@ def home(nav, regions, tick):
         title = item["p"]
         info = item.get("why") or item.get("t") or item["a"]
     track(ops, 169, nav.index, len(nav.track), color, nav.needed)
-    text(ops, M, 183, tag.replace("_", " "), color, end=127)
+    tag_end = RIGHT
     if nav.online:
         count = "%d session%s" % (len(nav.sessions), "" if len(nav.sessions) == 1 else "s")
         if nav.needed:
             count = "%d need%s you" % (nav.needed, "s" if nav.needed == 1 else "")
-        text(ops, RIGHT - width(count), 183, count, MUTED)
+        count_x = RIGHT - width(count)
+        tag_end = count_x - 6
+    text(ops, M, 183, tag.replace("_", " "), color, end=tag_end)
+    if nav.online:
+        text(ops, count_x, 183, count, MUTED)
     text(ops, M, 204, title, PAPER, 24)
     paragraph(ops, 234, info, 2, MUTED)
     band(regions, "item", 166, 106, ops)
@@ -197,7 +188,9 @@ def reader(nav, regions):
     rows = nav.rows[nav.page * 7:nav.page * 7 + 7]
     y = 110
     for i, (role, value) in enumerate(rows):
-        if (role == "pick" and len(rows) < 6 and width(value, 24) <= RIGHT - M
+        # A large pick costs 20 extra pixels. Reserve space for all rows above the hint.
+        room = y + 18 * (len(rows) - i) + 20 <= 250
+        if (role == "pick" and len(rows) < 6 and room and width(value, 24) <= RIGHT - M
                 and (not i or rows[i - 1][0] != "pick")):
             y += 9
             text(ops, M, y, value, color, 24)

@@ -82,13 +82,16 @@ stdio JSON-RPC client: `thread/list` for discovery, feed
 - AC: e2e test against a real `codex app-server` (skipped with a message when absent), reusing the
   isolated-`CODEX_HOME` technique; fixtures already in `packages/integrations/codex/fixtures/`.
 
-### VOS-020 · P1 · todo — K10 hardware bring-up
+### VOS-020 · P1 · in-progress — K10 hardware bring-up
 
-Flash firmware, upload `apps/k10`, verify against `apps/k10/README.md` "API assumptions".
+2026-12-19 · Beacon on DFRobot 0.9.8 boots, shows offline and live Home, polls over Wi-Fi
+with token auth, advances with A and opens Details with B. Measured both LVGL fonts over USB.
+Uploaded pixel-based clipping and wrapping. All 190 installed advances matched LVGL.
+Home and Details photos pending. Claude now strips reminder blocks from incoming prompts.
 
-- AC: every ADR-024 screen (Home, Confirm, Question/Send, Session, System, Voice) works from a
-  live server over Wi-Fi with token auth; keys, chords and LEDs behave as the README says; README
-  "Still to confirm on a device" resolved (tune `view.CW` to the real font widths).
+- AC: every Beacon screen (Home, Confirm, Question/Send, Session, System, Voice) works from a
+  live server over Wi-Fi with token auth. Check text fit, keys, chords and LEDs against
+  [Beacon's verification list](../apps/k10-alt/README.md#firmware-and-verification) (ADR-025).
 - Also check the question screen (VOS-032): open, pick, hold-B confirm, release, close on expiry.
 - Also time a full screen change and a robot blink (flush cost; ADR-024 budget).
 - VOS-065 polish: check that corner pixels look round, `HINT` text is readable off-axis, no

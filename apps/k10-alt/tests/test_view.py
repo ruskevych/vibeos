@@ -34,9 +34,48 @@ def layouts():
         yield "long question", view.frame(nav, {})
         nav.tap("b")
     yield "last page", view.frame(nav, {})
+    nav.ask(dict(preview.QUESTION, questions=preview.QUESTION["questions"] * 6))
+    for _ in range(7):
+        nav.tap("b")
+    yield "three picks above hint", view.frame(nav, {})
 
 
 class Display(unittest.TestCase):
+    def test_measured_titles_clip_before_the_firmware_wraps(self):
+        # Full string advances measured independently with lv.text_get_width on 0.9.8.
+        for title, pixels, clipped in (
+            ("landing-page-c94987", 237, "landing-page-c9..."),
+            ("k10-ui-Polish-3db4f2", 235, "k10-ui-Polish-3d..."),
+            ("k10-allinone-enclos...", 244, "k10-allinone-enc..."),
+        ):
+            self.assertEqual(view.width(title, 24), pixels)
+            session = preview.stock.sess("demo", title, "working", ago=50)
+            nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
+            q = dict(preview.QUESTION["questions"][0], header=title)
+            for screen, y in (("home", 204), ("session", 39), ("question", 39)):
+                if screen == "session":
+                    nav.tap("b")
+                elif screen == "question":
+                    nav.ask(dict(preview.QUESTION, questions=[q]))
+                name, regions = view.frame(nav, {})
+                self.assertEqual(name, screen)
+                titles = [op[-1] for region in regions for op in region[-1]
+                          if op[:4] == ("t", 14, y, 24)]
+                self.assertEqual(titles, [clipped])
+                self.assertLessEqual(view.width(clipped, 24), 212)
+
+    def test_counts_and_paragraphs_use_measured_small_font(self):
+        sessions = [preview.stock.sess(str(i), "demo", "failed", "error") for i in range(12)]
+        nav = preview.nav_for(dict(preview.EMPTY, sessions=sessions))
+        item = next(r for r in view.frame(nav, {})[1] if r[0] == "item")
+        tag, count = [op for op in item[-1] if op[0] == "t" and op[2] == 183]
+        self.assertEqual((count[1], count[-1]), (226 - 68, "12 need you"))
+        self.assertLess(tag[1] + view.width(tag[-1]), count[1])
+        self.assertEqual(ui.lines("W" * 17 + " ii"), ["W" * 17, "ii"])
+        ops = []
+        view.paragraph(ops, 0, "W" * 36, 2)
+        self.assertEqual([op[-1] for op in ops], ["W" * 17, "W" * 16 + "..."])
+
     def test_long_ascii_review_tokens_wrap_without_losing_content(self):
         for code in range(33, 127):
             token = chr(code) * 100
@@ -57,6 +96,9 @@ class Display(unittest.TestCase):
                         strip = (u, v, 240 - u, a + 2)
                         self.assertFalse(any(overlaps(strip, r) for r in previous), (context, value))
                         p, q = view.width(value, a), a + 2
+                        self.assertLessEqual(u + p, view.RIGHT, (context, value))
+                        if name == "keys":
+                            self.assertFalse(value.endswith("..."), (context, value))
                         self.assertFalse(set(value).intersection("✓✗❯"))
                         if name == "reader" and scenario in ("wide", "long question", "last page"):
                             self.assertNotIn("...", value)

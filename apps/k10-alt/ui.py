@@ -78,32 +78,62 @@ def urgent(summary):
     return ids
 
 
-def lines(value, columns=30):
-    """Wrap by display columns, allowing extra room for wide and non-ASCII glyphs."""
+# LVGL text_get_width on DFRobot 0.9.8, font_k10_16/24, zero letter spacing.
+# Integer pixel advances for printable ASCII. Reserve a full cell for other glyphs.
+TEXT_WIDTH = 212
+ADV16 = bytes((
+    3, 3, 6, 7, 7, 9, 9, 3, 4, 4, 5, 7, 3, 4, 3, 3,  # 32-47
+    7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 3, 3, 7, 7, 7, 7,  # 48-63
+    12, 8, 8, 8, 8, 7, 6, 8, 8, 3, 7, 8, 7, 10, 8, 9,  # 64-79
+    8, 9, 8, 8, 7, 8, 8, 12, 8, 7, 7, 4, 3, 4, 7, 7,  # 80-95
+    4, 7, 7, 7, 7, 7, 4, 7, 7, 3, 3, 7, 3, 11, 7, 7,  # 96-111
+    7, 7, 5, 7, 4, 7, 6, 10, 7, 6, 6, 5, 3, 5, 7,  # 112-126
+))
+ADV24 = bytes((
+    7, 7, 11, 13, 13, 18, 17, 6, 8, 8, 9, 14, 7, 8, 7, 7,  # 32-47
+    13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 7, 7, 14, 14, 14, 15,  # 48-63
+    23, 17, 17, 17, 17, 16, 15, 19, 17, 7, 13, 17, 15, 21, 17, 18,  # 64-79
+    16, 18, 17, 16, 15, 17, 16, 23, 16, 15, 14, 8, 7, 8, 14, 13,  # 80-95
+    8, 13, 15, 13, 15, 13, 8, 15, 15, 7, 7, 13, 7, 21, 15, 15,  # 96-111
+    15, 15, 9, 13, 8, 15, 13, 19, 13, 13, 12, 9, 7, 9, 14,  # 112-126
+))
+
+
+def advance(c, size=16):
+    i = ord(c) - 32
+    if 0 <= i < 95:
+        return (ADV16 if size == 16 else ADV24)[i]
+    return size
+
+
+def width(value, size=16):
+    total = 0
+    for c in value:
+        total += advance(c, size)
+    return total
+
+
+def lines(value):
+    """Wrap at word boundaries, splitting long tokens without losing review text."""
     out, row, used = [], "", 0
+    space = advance(" ")
     for word in value.split():
-        length = sum(units(c) for c in word)
-        if row and used + 1 + length > columns:
+        if row and used + space + width(word) > TEXT_WIDTH:
             out.append(row)
             row, used = "", 0
         if row:
             row += " "
-            used += 1
+            used += space
         for c in word:
-            if used + units(c) > columns:
+            px = advance(c)
+            if used + px > TEXT_WIDTH:
                 out.append(row)
                 row, used = "", 0
             row += c
-            used += units(c)
+            used += px
     if row:
         out.append(row)
     return out
-
-
-def units(c):
-    if ord(c) >= 127:
-        return 3
-    return 2 if c in "ABCDEFGHIJKLMNOPQRSTUVWXYZmw@%&#+<=>~" else 1
 
 
 class Nav:

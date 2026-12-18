@@ -46,6 +46,19 @@ describe('normalizeHook', () => {
     expect(session.endedAt).not.toBeNull();
   });
 
+  it('removes linked-session reminders before redaction and truncation', () => {
+    // Sanitized sample written from observation of a Claude session started by another session.
+    const hook = { hook_event_name: 'UserPromptSubmit', session_id: 'linked', cwd: '/demo' };
+    const reminder = `<system-reminder>\nLinked sessions\n${'Status update. '.repeat(16)}\n</system-reminder>`;
+    const prompt = `  ${reminder}\n Check API_KEY=example ${reminder} \n`;
+    const task = normalizeHook({ ...hook, prompt }, at)!;
+    expect(task.payload.text).toBe('Check API_KEY=***');
+    const update = normalizeHook({ ...hook, prompt: `${reminder}\n${reminder}` }, at)!;
+    expect(update.payload).not.toHaveProperty('text');
+    expect(update.payload.cwd).toBe('/demo');
+    expect(applyEvent(applyEvent(undefined, task), update).currentTask).toBe('Check API_KEY=***');
+  });
+
   it('produces stable ids for identical payloads (dedup)', () => {
     expect(normalizeHook(fixture[0], at)!.id).toBe(normalizeHook(fixture[0], new Date())!.id);
   });

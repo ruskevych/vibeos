@@ -51,12 +51,16 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
       return { type: 'session.started', payload: { source: h.source, model: h.model, cwd: h.cwd } };
     case 'SessionEnd':
       return { type: 'session.ended', payload: { reason: h.reason } };
-    case 'UserPromptSubmit':
+    case 'UserPromptSubmit': {
+      const prompt = s(h.prompt)
+        ?.replace(/<system-reminder>.*?<\/system-reminder>/gs, '')
+        .trim();
       return {
         type: 'prompt.submitted',
         // cwd: the dashboard's "resume in terminal" command needs the folder (VOS-053).
-        payload: { text: truncate(redact(s(h.prompt) ?? ''), 200), cwd: h.cwd },
+        payload: { text: prompt ? truncate(redact(prompt), 200) : undefined, cwd: h.cwd },
       };
+    }
     case 'PreToolUse':
       if (tool === 'AskUserQuestion') {
         // Claude is about to show a question dialog: the user is needed (ADR-015).

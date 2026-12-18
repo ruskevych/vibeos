@@ -1,7 +1,7 @@
 # Beacon for UNIHIKER K10
 
 The default VibeOS two-button client for stock MicroPython 0.9.8. See the
-[design and I/O map](../../docs/k10-alt-ui.md). **No hardware testing yet.**
+[design and I/O map](../../docs/k10-alt-ui.md) and [hardware checks](#firmware-and-verification).
 
 ## Compare on a Mac
 
@@ -16,7 +16,8 @@ pnpm test:k10-alt
 The generated [comparison](preview/compare.html) pairs all 15 stock scenarios. The
 [gallery](preview/index.html) adds the cancellation, terminal, upload and extra mood screens.
 The preview imports the stock fixtures and renders both display lists locally. Generated files
-stay under this client's ignored preview directory. Arial approximates the chip font.
+stay under this client's ignored preview directory. The SVGs use Arial glyphs scaled to
+the measured K10 line widths.
 
 ## Install on a board
 
@@ -73,6 +74,17 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
 
 ## Firmware and verification
 
+On a physical K10 with DFRobot MicroPython 0.9.8 (2026-12-19), Beacon booted, showed
+offline and live Home, and polled over 2.4 GHz Wi-Fi with bearer-token authentication.
+A advanced the track and B opened Details. The panel showed a bright blue background
+for `BG = 0x101524`, which looks dark navy in the gallery. The cause is unknown.
+
+The firmware exposes font metrics through LVGL. Over USB, for each printable ASCII
+character `c`, we measured `lv.text_get_width(c, 1, font, 0)` with `lv.font_k10_16` and
+`lv.font_k10_24`. The advances in `ui.py` sum to the measured string widths. For example,
+`landing-page-c94987` at 24 px measured 237 px. Its clipped form `landing-page-c9...`
+measured 206 px in a 212 px slot. Other characters get a conservative full-size cell.
+
 The [stock API notes](../k10/README.md#api-assumptions) cover the display and HTTP client.
 DFRobot's [board module](https://github.com/DFRobot/K10_Micropython/blob/72d10ce3f9464a72ef4f5fc2d7f5cfe31cb55ce3/ports/esp32/modules/unihiker_k10/_unihiker_k10.py)
 uses zero-based RGB indices and exposes `acce.shake()`. Its
@@ -84,7 +96,7 @@ Confirm those details on the installed firmware.
 with the prior frame. `main.py` owns hardware, polling every three seconds, the existing
 question-detail GET on open and hold-gated POSTs. `faces.py` and `vibeos_client.py` are copies.
 
-On a physical board, check boot and RAM, font widths and strip clearing, flush speed and
+Still to check on a board: long titles on Home and Details, RAM, strip clearing, flush speed and
 animation, edge ordering and hold progress, LED order and brightness, shake sensitivity,
-speaker playback and mute, Wi-Fi recovery and auth, question expiry and action results,
+speaker playback and mute, Wi-Fi recovery, System, question expiry and action results,
 WAV recording, upload, cleanup and transcription. Use disposable requests for the live checks.

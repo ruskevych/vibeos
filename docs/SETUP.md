@@ -11,8 +11,8 @@ What you need:
 - for the device: a **UNIHIKER K10**, a USB-C data cable, a 2.4 GHz Wi-Fi network that the Mac is
   on too, and **mpremote** (`brew install mpremote`, or `pipx install mpremote`).
 
-> The K10 client has not been run on real hardware yet (see `docs/STATE.md`). If something on the
-> device misbehaves, please [open an issue](https://github.com/ruskevych/vibeos/issues).
+> See [Beacon hardware checks](../apps/k10-alt/README.md#firmware-and-verification) for what
+> has been tested. If the device misbehaves, please [open an issue](https://github.com/ruskevych/vibeos/issues).
 
 ## 1. Get VibeOS and start the server
 
@@ -123,6 +123,15 @@ See [Beacon controls](../apps/k10-alt/README.md#use). Run `pnpm k10:preview` to 
 - **Voice, Slack:** see [`.env.example`](../.env.example); both are optional and off by default.
 
 ## Troubleshooting
+
+**Boot loop after flashing DFRobot 0.9.8.** If the console repeats
+`filesystem appears to be corrupted`, the image may have left an invalid VFS partition.
+Back up any recoverable board files first. The following command **erases the K10 filesystem**
+at the 0.9.8 partition offset. Connect only the affected board and run
+`esptool erase-region 0xAFE000 0x100000`, then reset it. MicroPython creates a fresh filesystem.
+Run `pnpm k10:install` to restore Beacon.
+
+**Wi-Fi.** The K10 only joins 2.4 GHz networks. A 5 GHz-only network will not work.
 
 | Problem                                  | Check                                                                                                                                                                                                              |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

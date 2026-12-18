@@ -87,6 +87,13 @@ def scenarios():
 
 
 def extras():
+    long_name = stock.sess("demo:2", "landing-page-c94987", "working",
+                           t="Check that the project title stays above this summary.", ago=50)
+    for name in ("home-long-title", "session-long-title"):
+        n = nav_for(dict(EMPTY, active=1, sessions=[long_name]))
+        if name == "session-long-title":
+            n.tap("b")
+        yield name, n, {}
     n = nav_for(ACTION)
     n.tap("b")
     n.tap("a")
@@ -115,8 +122,9 @@ def svg(nav, ctx):
                 parts.append('<rect x="%d" y="%d" width="%d" height="%d" fill="#%06x"/>' % (x, y, a, b, value))
             else:
                 parts.append('<text x="%d" y="%d" font-family="Arial,sans-serif" font-size="%s" '
+                             'textLength="%d" lengthAdjust="spacingAndGlyphs" '
                              'dominant-baseline="hanging" fill="#%06x">%s</text>' %
-                             (x, y + 1, 12.5 if a == 16 else 22, b, escape(value)))
+                             (x, y + 1, 12.5 if a == 16 else 22, view.width(value, a), b, escape(value)))
     return "\n".join(parts + ["</svg>"])
 
 
