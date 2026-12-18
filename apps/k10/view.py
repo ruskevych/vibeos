@@ -29,11 +29,15 @@ SMALL, BIG = 16, 24
 LH = SMALL + 2  # small line height = the strip draw_text clears
 CW = {SMALL: 7, BIG: 13}  # assumed average ASCII advance (budget), px
 
-# Palette: apps/dashboard/public/styles.css :root, plus the robot colours (robot.js).
+# Palette: apps/dashboard/public/styles.css :root, plus the robot colours (robot.js). Roles for
+# text (VOS-065): TEXT primary, DIM secondary, HINT small explanatory lines (>= 4.5:1 on BG, a
+# TFT seen off-axis loses contrast), FAINT only for lines and inactive marks, never for text.
+# Accent colours only where the dashboard gives them a meaning (status, attention, selection).
 BG = 0x0F0F0F
 LINE = 0x2B2B2B
 TEXT = 0xE4E4E4
 DIM = 0x8A8A8A
+HINT = 0x767676
 FAINT = 0x5A5A5A
 ACCENT = 0xD97757
 SELECT = 0xB1B9F9
@@ -91,6 +95,12 @@ ATTENTION = {
 # Vertical: list rows are ROW_H apart and wrapped lines LH; a box's first text sits BOX_TOP below
 # its top edge, its bottom edge BOX_BOT below its last text strip (box_h); icons, chips and the
 # mini robot are centred on their text line with on_line().
+# Spacing scale (VOS-065): GAP_S 4 between stacked blocks (a card and the rows under it, text and
+# the box under it, the footer hint and the keys), PAD 8 inside boxes and between sections.
+# Type scale: two steps, the only two the chip font has. BIG (24) for the one title of a screen
+# or card and the key labels; SMALL (16) for everything else, ranked by colour (TEXT/DIM/HINT).
+# Chrome shared by every screen: top_region (header), keys_regions (footer: the two soft keys)
+# and footer_hint (how-to and safety lines, bottom-aligned right above the keys).
 M = 8
 RIGHT = W - M
 PAD = 8
@@ -98,6 +108,7 @@ X_ICON = M + PAD
 X_TEXT = X_ICON + 14
 X_TITLE = X_TEXT + 20
 GAP = 6  # between two texts on one line
+GAP_S = 4  # between stacked blocks
 RADIUS, CHIP_R = 3, 2  # corner radius of every box / of chips (question header, key letter)
 BOX_TOP, BOX_BOT = 6, 2
 LH_BIG = BIG + 2
@@ -209,15 +220,26 @@ def corners(ops, x, y, w, h, bg, radius):
         r(ops, x + w - cut, y + h - 1 - i, cut, 1, bg)
 
 
+# Corner pixels of a 1 px rounded outline, (dx, dy) from the box corner: the edges stop `radius`
+# px short of the corner and these join them with a diagonal step (VOS-065: cutting the corner
+# out left a 2 px notch that read as a broken line at 1x).
+ARC = {2: ((1, 1),), 3: ((2, 1), (1, 2))}
+
+
 def border(ops, x, y, w, h, color, bg=BG, radius=2, width=1):
-    """An outline box (no fill: draw_text would punch holes in a fill)."""
+    """An outline box (no fill: draw_text would punch holes in a fill), rounded with corner
+    pixels. A 2 px outline is two rings, the inner one a radius smaller. `bg` is unused (kept so
+    callers read the same as box())."""
     for i in range(width):
-        r(ops, x + i, y + i, w - 2 * i, 1, color)
-        r(ops, x + i, y + h - 1 - i, w - 2 * i, 1, color)
-        r(ops, x + i, y + i, 1, h - 2 * i, color)
-        r(ops, x + w - 1 - i, y + i, 1, h - 2 * i, color)
-    if radius:
-        corners(ops, x, y, w, h, bg, radius)
+        rad = max(0, radius - i)
+        bx, by, bw, bh = x + i, y + i, w - 2 * i, h - 2 * i
+        r(ops, bx + rad, by, bw - 2 * rad, 1, color)
+        r(ops, bx + rad, by + bh - 1, bw - 2 * rad, 1, color)
+        r(ops, bx, by + rad, 1, bh - 2 * rad, color)
+        r(ops, bx + bw - 1, by + rad, 1, bh - 2 * rad, color)
+        for dx, dy in ARC.get(rad, ()):
+            for px, py in ((bx + dx, by + dy), (bx + bw - 1 - dx, by + dy), (bx + dx, by + bh - 1 - dy), (bx + bw - 1 - dx, by + bh - 1 - dy)):
+                r(ops, px, py, 1, 1, color)
 
 
 def icon(ops, name, x, y, color, cell=2):
@@ -423,7 +445,7 @@ def keys_regions(nav, ctx):
         letter = key.upper()
         t(ops, cx + (KEY_CHIP_W - est_w(letter)) // 2, ty, letter, DIM)
         hx = cx + KEY_CHIP_W + GAP
-        t(ops, hx, ty, fit(sub, x + KEY_W - PAD - hx), YELLOW if is_hold else FAINT)
+        t(ops, hx, ty, fit(sub, x + KEY_W - PAD - hx), YELLOW if is_hold else HINT)
         t(ops, x + PAD, cy + KEY_CHIP_H + 3, fit(label, KEY_W - 2 * PAD, BIG), color, BIG)
         border(ops, cx, cy, KEY_CHIP_W, KEY_CHIP_H, LINE, BG, CHIP_R)  # the .key chip
         border(ops, x, KEY_Y, KEY_W, KEY_H, edge, BG, RADIUS, 2 if pressed else 1)
@@ -531,9 +553,15 @@ def fmt_left(seconds):
 
 
 def notes(ops, y, lines):
-    """Hint lines under a box, on the text column."""
+    """Lines of text on the text column, LH apart."""
     for i, (text, color) in enumerate(lines):
-        t(ops, X_TEXT, y + i * LH, text, color)
+        t(ops, X_TEXT, y + i * LH, fit(text, TEXT_W), color)
+
+
+def footer_hint(ops, lines):
+    """How-to and safety lines in one place on every screen: bottom-aligned, GAP_S above the
+    soft keys. The caller's region must reach down to KEY_Y - 2."""
+    notes(ops, KEY_Y - GAP_S - len(lines) * LH, lines)
 
 
 # --- screens ------------------------------------------------------------------------------------

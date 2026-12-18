@@ -192,6 +192,16 @@ class AlignmentTest(unittest.TestCase):
                     self.assertIn(x, (view.M, view.BUBBLE_X, view.KEY_B_X), (name, x))
                     self.assertEqual(x + w, view.RIGHT, (name, x, w))
 
+    def test_outline_corners_are_a_closed_diagonal_step(self):
+        """VOS-065: a rounded 1 px outline has corner pixels joining its edges (no notch)."""
+        ops = []
+        view.border(ops, 0, 0, 20, 10, 0xFFFFFF, radius=view.RADIUS)
+        lit = {(x + i, y + j) for _, x, y, w, h, _ in ops for i in range(w) for j in range(h)}
+        for px in ((3, 0), (2, 1), (1, 2), (0, 3), (16, 0), (17, 1), (18, 2), (19, 3), (2, 8), (17, 8)):
+            self.assertIn(px, lit)
+        for px in ((0, 0), (1, 1), (1, 0), (0, 1), (19, 9), (2, 2)):
+            self.assertNotIn(px, lit)
+
     def test_width_estimate(self):
         self.assertEqual(view.est_w("live"), 19)  # i and l are narrow: not 4 x CW
         self.assertGreater(view.est_w("mmmm"), view.est_w("iiii") * 3)
