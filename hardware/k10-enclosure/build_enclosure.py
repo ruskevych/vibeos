@@ -241,8 +241,8 @@ def build_front():
     return shell
 
 
-def build_back():
-    shell = chamfered_box("Back_Shell", XL, XR, YB, YT, ZK, ZF, R_OUT, R_EDGE)
+def build_back(name="Back_Shell", kickstand=False):
+    shell = chamfered_box(name, XL, XR, YB, YT, ZK, ZF, R_OUT, R_EDGE)
     x0, x1, y0, y1 = TRAY
     diff(
         shell,
@@ -293,6 +293,8 @@ def build_back():
         else:
             bot = rrect(lx1 - 0.3, lx1, ly0, ly1, 0.1)
         feats.append(loft(f"b_lip{i}", [(ZS - w + 0.3, bot), (ZS, top)]))
+    if kickstand:
+        feats += kickstand_shell_features()
     union(shell, *feats)
 
     cutters = [
@@ -322,6 +324,8 @@ def build_back():
     for i, (bx, by) in enumerate(RET_BOSSES):
         cutters.append(cyl(f"b_ret_pilot{i}", bx, by, 0.85, BAY_TOP - 7.0, BAY_TOP + 1))  # M2 self-tapping
     cutters += usb_cutters("b") + scoop_cutters("b")
+    if kickstand:
+        cutters += kickstand_shell_cutters()
     diff(shell, *cutters)
     move_to_parts(shell)
     return shell
@@ -438,12 +442,151 @@ def build_cradle():
     return base
 
 
+# ---------------------------------------------------------------- carabiner back-shell variant
+# Optional back shell with a D-shaped carabiner eye on the top edge (+Y). The eye is a flat
+# plate in the bottom (bed-side) layers of the back shell; the slot runs along Z, so it prints
+# with vertical walls and no bridge, and the hanging load (+Y) stays in the layer plane.
+# Placement on the top face: centred on the device (x -0.48), between the lanyard channel
+# (x -29.48) and the "CHG" label (x >= 14.5); the band ends at z -13.3, below the K10 USB-C
+# recess (z >= -3.6), the "USB" label (z >= -7.6) and the charge-port recess (z >= -12.75).
+CB_XC = USB_K10[0]  # eye centred on the device's centre of mass line: it hangs level
+CB_Z = (ZK, -13.3)  # eye thickness 6.0 mm, bed side
+CB_RI, CB_RO = 6.0, 11.0  # slot / outer arch radius -> 5 mm bar around the carabiner
+CB_FLOOR, CB_RFI = 0.5, 1.5  # slot floor pad above the top face, fillets inside the slot
+CB_RF = CB_FLOOR + CB_RFI  # concave root fillets outside (centres level with the arch centre)
+CB_C, CB_CS = 1.0, 0.6  # 45-degree chamfers: outer edges / slot edges
+CB_YIN = YT - 2.2  # eye base sunk into the 2.4 mm top wall (inner face y 41.8)
+
+
+def _arc(cx, cy, r, a0, a1, n):
+    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+
+
+def carabiner_outline(g):
+    """Outer eye outline (x, y), CCW, inset by g; arc centres stay fixed so every g has the same points."""
+    yc = YT + CB_RF
+    xl, xr = CB_XC - CB_RO - CB_RF, CB_XC + CB_RO + CB_RF  # root fillet centres
+    pts = [(xl, CB_YIN), (xr, CB_YIN)]
+    pts += _arc(xr, yc, CB_RF + g, 270, 180, 6)
+    pts += _arc(CB_XC, yc, CB_RO - g, 0, 180, 32)[1:-1]
+    pts += _arc(xl, yc, CB_RF + g, 360, 270, 6)
+    return pts
+
+
+def carabiner_slot(g):
+    """D-shaped slot (x, y), CCW, grown by g: flat floor CB_FLOOR above the top face, round arch."""
+    yc = YT + CB_RF
+    pts = _arc(CB_XC + CB_RI - CB_RFI, yc, CB_RFI + g, 270, 360, 6)
+    pts += _arc(CB_XC, yc, CB_RI + g, 0, 180, 32)[1:-1]
+    pts += _arc(CB_XC - CB_RI + CB_RFI, yc, CB_RFI + g, 180, 270, 6)
+    return pts
+
+
+def build_carabiner_back():
+    """Back shell + carabiner eye. Same geometry as build_back() below the top face."""
+    shell = build_back("Carabiner_Back_Shell")
+    z0, z1 = CB_Z
+    eye = loft("cb_eye", [(z0, carabiner_outline(CB_C)), (z0 + CB_C, carabiner_outline(0)), (z1 - CB_C, carabiner_outline(0)), (z1, carabiner_outline(CB_C))])
+    slot = loft("cb_slot", [(z0 - 1, carabiner_slot(CB_CS + 1)), (z0 + CB_CS, carabiner_slot(0)), (z1 - CB_CS, carabiner_slot(0)), (z1 + 1, carabiner_slot(CB_CS + 1))])
+    diff(eye, slot)
+    union(shell, eye)
+    return shell
+
+
+# ---------------------------------------------------------------- fold-out kickstand (option)
+# Alternative to the desk cradle: back shell "Kickstand_Back_Shell" with a hinge slot, and a leaf
+# "Kickstand_Leaf" that folds out to a hard stop. Pin: 1.75 mm filament pushed in from the left side.
+# Everything on the shell stays inside the back face, so it still prints back-down without supports.
+KS_LEAN = math.radians(30)  # screen leans back 30 deg; at 20 deg this 28 mm deep case tips forward (README)
+KS_OPEN = math.radians(45)  # leaf-to-back angle at the stop
+KS_PIN = (33.8, -17.2)  # hinge axis (y, z): 2.1 mm inside the back face, above the camera tube
+KS_A = KS_PIN[1] - ZK  # 2.1: pin height above the back face
+KS_T = 2.6  # leaf thickness
+KS_KR = 2.2  # knuckle radius
+KS_X = (-22.48, 21.52)  # leaf width 44, centred on the case
+KS_KX = (-22.48, 5.5)  # knuckle width, kept left of the charge-module wall (x 7.8)
+KS_NECK = -1.5  # leaf narrows to the knuckle width above this (rel. pin); parts above may swing into the slot
+KS_PIN_R = 0.95  # shell holes 1.9 mm (snug on 1.75 filament) ...
+KS_KNUCKLE_HOLE_R = 1.1  # ... knuckle hole 2.2 mm (turns freely)
+KS_MAG = (-0.48, -32.5)  # [A] pair of 6 x 2 mm disc magnets (x, y) holding the leaf closed
+KS_MAG_R = 3.15
+# the leaf's 45-deg end face lands flat on the slot's +y wall at KS_OPEN:
+KS_STOP = KS_A * (math.cos(KS_OPEN) + math.sin(KS_OPEN))
+
+
+def ks_desk():
+    """Standing on the kickstand: the case rests on its bottom-back edge Q and the leaf foot.
+    Returns Q, the desk 'up' direction in the device (y, z) frame, and the pin height above the desk."""
+    Q = (YB, ZK + R_EDGE)
+    up = (math.cos(KS_LEAN), math.sin(KS_LEAN))
+    vP = (KS_PIN[0] - Q[0]) * up[0] + (KS_PIN[1] - Q[1]) * up[1]
+    return Q, up, vP
+
+
+def ks_foot_y(z_rel):
+    """y (rel. pin) of the leaf's foot face at height z_rel: the desk line seen from the folded leaf."""
+    _, _, vP = ks_desk()
+    a = KS_LEAN - KS_OPEN
+    return (-vP - z_rel * math.sin(a)) / math.cos(a)
+
+
+def _ks_abs(pts):
+    return [(KS_PIN[0] + y, KS_PIN[1] + z) for y, z in pts]
+
+
+def kickstand_shell_features():
+    yp, zp = KS_PIN
+    return [
+        # hinge block between the left wall and the module wall (clear of the camera tube, y < 28.6)
+        box("ks_block", XL + 5.9, 8.9, yp - 4.5, yp + KS_STOP + 2.0, FLOOR - 0.5, zp + KS_KR + 2.4, r=0.5),
+        cyl("ks_mag_boss", KS_MAG[0], KS_MAG[1], 4.6, FLOOR - 0.5, -14.0),
+    ]
+
+
+def kickstand_shell_cutters():
+    yp, zp = KS_PIN
+    return [
+        # slot for the knuckle; open to the bed, 5.5 mm bridge on top
+        box("ks_slot", KS_KX[0] - 0.3, KS_KX[1] + 0.3, yp - 2.5, yp + KS_STOP, ZK - 1, zp + KS_KR + 0.4, r=0.3),
+        cyl("ks_pin", yp, zp, KS_PIN_R, XL - 1.0, 8.2, axis="X"),  # enters from the left side face
+        cyl("ks_mag", KS_MAG[0], KS_MAG[1], KS_MAG_R, ZK - 1.0, ZK + 2.1),  # glue magnet flush
+    ]
+
+
+def build_kickstand():
+    A, T, r = KS_A, KS_T, KS_KR
+    yfo, yfi = ks_foot_y(-A - T), ks_foot_y(-A)
+    plate = _prism_from_profile("Kickstand_Leaf", _ks_abs([(yfo, -A - T), (KS_NECK, -A - T), (KS_NECK, -A), (yfi, -A)]), *KS_X)
+    c45 = r * math.cos(math.radians(45))
+    arc = [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(-45, 226, 10)]
+    knuckle = [(-3.0, -A - T), (A - T * math.tan(KS_OPEN), -A - T), (A, -A)] + arc + [(-c45, -c45), (-A, -A), (-3.0, -A)]
+    kn = _prism_from_profile("ks_knuckle", _ks_abs(knuckle), *KS_KX)
+    union(plate, kn)
+    yp, zp = KS_PIN
+    z_out = zp - A - T
+    apply_bools(plate, [(box("ks_plan", KS_X[0], KS_X[1], yp + min(yfo, yfi) - 1.0, yp + 10.0, z_out - 1, zp + 5, r=6.0), "INTERSECT")])
+    diff(
+        plate,
+        cyl("ks_cam", CAM[0], CAM[1], 9.6, z_out - 1, z_out + T + 1),  # camera keeps its view when folded
+        cyl("ks_hole", yp, zp, KS_KNUCKLE_HOLE_R, KS_KX[0] - 1, KS_KX[1] + 1, axis="X"),
+        cyl("ks_mag_l", KS_MAG[0], KS_MAG[1], KS_MAG_R, z_out - 1, z_out + 2.0),  # from the outer face, 0.6 left
+    )
+    move_to_parts(plate)
+    return plate
+
+
 # ---------------------------------------------------------------- run
+OWN_PARTS = {"Front_Shell", "Back_Shell", "Button_Cap_A", "Button_Cap_B", "Battery_Retainer", "Desk_Cradle", "Kickstand_Back_Shell", "Kickstand_Leaf", "Carabiner_Back_Shell"}
+
+
 def clear_parts():
+    """Remove the parts this script builds (other objects in the collection are left alone)."""
     for name in (PARTS, TMP):
         c = bpy.data.collections.get(name)
         if c:
             for ob in list(c.objects):
+                if name == PARTS and ob.name not in OWN_PARTS:
+                    continue
                 me = ob.data if ob.type == "MESH" else None
                 bpy.data.objects.remove(ob, do_unlink=True)
                 if me and me.users == 0:
@@ -484,6 +627,8 @@ def build_all():
     col(PARTS)
     col(TMP)
     parts = [build_front(), build_back(), build_cap("A"), build_cap("B"), build_retainer(), build_cradle()]
+    parts += [build_back("Kickstand_Back_Shell", kickstand=True), build_kickstand()]
+    parts.append(build_carabiner_back())  # optional variant, same place as Back_Shell
     tmp = bpy.data.collections.get(TMP)
     leftovers = [o.name for o in tmp.objects] if tmp else []
     return {p.name: check_manifold(p) for p in parts}, leftovers
