@@ -1,19 +1,22 @@
 # K10 portable enclosure
 
 A 3D-printable, battery-powered handheld case for the UNIHIKER K10 (DFRobot DFR0992), the
-VibeOS desk device. It also includes a separate 20° desk cradle. The handheld goes in a bag. The
-cradle stays on the desk so the screen can be read from a chair.
+VibeOS desk device. For desk use there are two options: a separate 20° desk cradle that stays on
+the desk, or a [fold-out kickstand](#kickstand-option) built into an alternative back shell.
+The handheld goes in a bag either way.
 
 **Status:** designed and checked in Blender only. It has **not been printed and not been fitted
 on a real board**. See [Verification](#verification).
 
 ![Front](previews/01_front_three_quarter.png)
 
-| Preview                                          |                                                  |
-| ------------------------------------------------ | ------------------------------------------------ |
-| ![Back](previews/02_back_three_quarter.png)      | ![Right side](previews/03_right_side.png)        |
-| ![Interior](previews/04_back_shell_interior.png) | ![Exploded](previews/05_exploded.png)            |
-| ![On the cradle](previews/06_on_desk_cradle.png) | ![Cradle side, 20°](previews/07_cradle_side.png) |
+| Preview                                                |                                                   |
+| ------------------------------------------------------ | ------------------------------------------------- |
+| ![Back](previews/02_back_three_quarter.png)            | ![Right side](previews/03_right_side.png)         |
+| ![Interior](previews/04_back_shell_interior.png)       | ![Exploded](previews/05_exploded.png)             |
+| ![On the cradle](previews/06_on_desk_cradle.png)       | ![Cradle side, 20°](previews/07_cradle_side.png)  |
+| ![Kickstand folded](previews/08_kickstand_folded.png)  | ![On the kickstand](previews/09_on_kickstand.png) |
+| ![Kickstand side, 30°](previews/10_kickstand_side.png) |                                                   |
 
 ## What it is
 
@@ -41,6 +44,9 @@ on a real board**. See [Verification](#verification).
   The plate also separates the cell from the K10's connectors.
 - **Desk cradle:** 20° lean, open sides, flat base for silicone bumpers. The charge port is on
   top, so the device can charge in the cradle.
+- **Kickstand (alternative back shell):** a leaf on the back folds out to a hard stop and stands
+  the device at 30°. Two magnets keep it shut in a bag. Adds 2.6 mm to the depth where the leaf
+  lies. See [Kickstand option](#kickstand-option).
 
 ## Power: how the K10 runs on a battery
 
@@ -161,14 +167,16 @@ No supports are needed. The model was checked: the front shell has no faces stee
 The back shell's only overhangs are bridges over the side holes and slots. Most are 10 mm or
 shorter; the longest is the microSD slot's chamfered mouth, at about 15 mm.
 
-| File                       | Qty | Orientation as exported | Notes                                   |
-| -------------------------- | --- | ----------------------- | --------------------------------------- |
-| `k10_front_shell.stl`      | 1   | face down               | bezel, board pocket                     |
-| `k10_back_shell.stl`       | 1   | back down               | bay, module and switch pockets, inserts |
-| `k10_button_cap_a.stl`     | 1   | head down               | print both caps together; brim optional |
-| `k10_button_cap_b.stl`     | 1   | head down               | identical to A                          |
-| `k10_battery_retainer.stl` | 1   | flat                    | 1.2 mm plate                            |
-| `k10_desk_cradle.stl`      | 1   | base down               | optional, stays on the desk             |
+| File                           | Qty | Orientation as exported | Notes                                     |
+| ------------------------------ | --- | ----------------------- | ----------------------------------------- |
+| `k10_front_shell.stl`          | 1   | face down               | bezel, board pocket                       |
+| `k10_back_shell.stl`           | 1   | back down               | bay, module and switch pockets, inserts   |
+| `k10_button_cap_a.stl`         | 1   | head down               | print both caps together; brim optional   |
+| `k10_button_cap_b.stl`         | 1   | head down               | identical to A                            |
+| `k10_battery_retainer.stl`     | 1   | flat                    | 1.2 mm plate                              |
+| `k10_desk_cradle.stl`          | 1   | base down               | optional, stays on the desk               |
+| `k10_kickstand_back_shell.stl` | 1   | back down               | kickstand option: replaces the back shell |
+| `k10_kickstand_leaf.stl`       | 1   | outer face down         | kickstand option: the fold-out leaf       |
 
 **Print settings**
 
@@ -206,6 +214,8 @@ shorter; the longest is the microSD slot's chamfered mouth, at about 15 mm.
 | 26 AWG silicone wire, red/black                                   | ~20 cm |                                                      |
 | Heat-shrink, foam tape (0.5–1 mm), double-sided foam tape         | —      | cell bed, module mount                               |
 | 10 mm self-adhesive silicone bumpers                              | 4      | cradle underside at (±28, −24) and (±28, 38) mm      |
+| 1.75 mm filament, ~41 mm (PETG or PLA)                            | 1      | kickstand option: hinge pin                          |
+| 6 × 2 mm neodymium disc magnets                                   | 2      | kickstand option: holds the leaf shut (pockets Ø6.3) |
 
 ## Assembly
 
@@ -262,6 +272,70 @@ shorter; the longest is the microSD slot's chamfered mouth, at about 15 mm.
 
 **microSD:** the card is reached through the right-side slot. Use a pen tip or toothpick to
 push-eject it.
+
+## Kickstand option
+
+An alternative to the cradle: print `k10_kickstand_back_shell.stl` instead of
+`k10_back_shell.stl`, plus `k10_kickstand_leaf.stl`. Everything else is the same as the
+standard case: front shell, caps, retainer, electronics and assembly.
+
+**How it works**
+
+- **Leaf:** 44 × 73.7 mm, 2.6 mm thick. When folded it lies flat on the back, adding 2.6 mm to
+  the depth over that area (30.35 mm in total). It has a Ø19.2 mm window so the camera still
+  sees out when folded.
+- **Hinge:** the leaf's knuckle sits in a slot in the back wall, above the camera, on a hinge axis
+  2.1 mm inside the back face.
+  - Nothing sticks out of the back face, so the shell still prints back-down without supports.
+    The slot's roof is a 5.5 mm bridge.
+  - The pin is a piece of 1.75 mm filament pushed in from the left side face. The shell holes
+    are Ø1.9 mm (snug); the knuckle hole is Ø2.2 mm (turns freely).
+- **Hard stop at 45°:** the leaf's top end is cut at 45°. When open, it lands flat on the slot's
+  wall, so the device and leaf act as one rigid body. No friction is needed at the hinge or the
+  foot.
+- **Angle: the screen leans back 30°, not the cradle's 20°.**
+  - On a kickstand the case rests on its bottom-back edge, and this case is 28 mm deep.
+  - At 20° the centre of mass would sit almost directly above that edge. A push of about 4°
+    would tip it onto the screen.
+  - At 30° it takes about 14° to tip forward and about 49° to tip backward.
+  - These figures come from an estimated centre of mass. It assumes 35 g of board, a 38 g cell
+    and PETG parts at about 55 % effective density, 113 g in total. None of it was weighed.
+- **Foot:** the end of the leaf is cut so its face sits flat on the desk. The foot carries about
+  18 % of the weight; the case edge carries the rest.
+- **Closed in a bag:** a 6 × 2 mm magnet in the leaf's foot pairs with one in the back shell.
+  - A free hinge has no detent of its own, so without the magnets the leaf would flap open.
+  - The back-shell magnet sits in a boss inside the case, below the battery bay.
+
+**Printing**
+
+- **Kickstand back shell:** same settings as the standard back shell. The new overhangs are the
+  slot roof (a 5.5 mm bridge), the magnet pocket roof (a 6.3 mm bridge) and the top of the
+  Ø1.9 mm pin hole.
+- **Leaf:** prints outer face down, with the knuckle on top and no supports.
+  - The magnet pocket opens on the bed side, under a 0.6 mm (3-layer) roof.
+  - Use 100 % infill, or at least 5 perimeters, so the knuckle and leaf are solid.
+
+**Assembly** (after step 1 of the main assembly; the order of the other steps doesn't matter)
+
+1. **Magnets.** Glue one magnet into the back shell's pocket and one into the leaf's pocket,
+   each flush, with CA or epoxy.
+   - Before the glue sets, let the leaf magnet snap onto the shell magnet, so the two face each
+     other with opposite poles. Mark the outer faces first.
+2. **Hinge.**
+   1. Fit the leaf's knuckle into the slot.
+   2. Push the filament through the hole in the left side face, through the knuckle, into the
+      blind end.
+   3. Trim it flush and put a drop of CA glue on the entry so the pin can't walk out.
+   4. If the hole is tight, run a 1.9 mm (or 2 mm) drill through it by hand first.
+3. **Check.** The leaf should swing freely from flat to its stop at 45° and snap shut on the
+   magnets.
+
+**Limits:**
+
+- There is one fixed angle. To change it, edit `KS_LEAN` (desk angle) or `KS_OPEN` (stop) in
+  the build script: the foot cut and the stop follow.
+- The stop face is 28 mm wide and about 2.1 mm deep, in PETG layers loaded in compression.
+  Leaning on the device hard while it stands could still break the slot wall.
 
 ## Measurements: sourced vs assumed
 
@@ -329,9 +403,11 @@ scratch):
 
 Other choices:
 
-- **Why a cradle instead of a kickstand:** a fold-out kickstand needs a printed hinge, adds
-  about 3 mm and needs supports. A cradle prints without supports, has a non-slip base and
-  stays at the desk.
+- **Cradle or kickstand:**
+  - The cradle adds nothing to the handheld and holds 20°. It has a non-slip base.
+  - The kickstand travels with the device. It costs 2.6 mm of depth, a filament pin and two
+    magnets, and needs a steeper 30° to stay upright.
+  - The kickstand's hinge sits inside the back wall, so neither option needs supports.
 - **Camera port:** a 40° cone through the 15 mm-deep back. The camera's 80° field of view will
   vignette. VibeOS doesn't use the camera.
 - **Speaker:** it faces into a 3.8 mm air gap above the retainer, venting through the left
@@ -339,8 +415,9 @@ Other choices:
 
 ## Files and regeneration
 
-- `k10_enclosure.blend`: the scene `K10_Enclosure`, with all parts plus placeholder blocks for
-  the battery, module and switch. It does not contain the board model.
+- `k10_enclosure.blend`: the scene `K10_Enclosure`, with all parts (including the kickstand
+  option) plus placeholder blocks for the battery, module and switch. It does not contain the
+  board model. The two back shells occupy the same place; hide one to see the other.
 - `build_enclosure.py`: parametric build of every part, run inside Blender 5.3. It uses the
   Manifold boolean solver and writes to the `K10_Enclosure` scene only.
 - `render_previews.py`: renders `previews/*.png` and exports `stl/*.stl`. Set `K10_DIR` to this
@@ -364,6 +441,17 @@ exec(open(K10_DIR + "/render_previews.py").read())
   placeholders. Board vertices were tested against every part and part vertices/edges against
   every board component, using ray-parity inside tests.
 - Print-orientation overhangs (see Printed parts).
+- **Kickstand option:**
+  - Both new parts are manifold, single shells.
+  - The kickstand back shell has the same contact points with the board model and placeholders
+    as the standard back shell. DFRobot's PCB mesh is not closed (1,788 open edges), so the
+    inside test flags a few points at the PCB's underside plane. All of them sit at z ≤ 1.0,
+    below the PCB, which starts at z 1.02.
+  - Swing: the leaf was rotated about the pin from 0.5° to 44° in steps. There was no contact
+    with the shell (triangle-overlap test plus vertex inside tests).
+  - Stop: from 45° on, the only contact is at the stop wall (y 36.8–39, z −19.3…−16.2), so the
+    stop works in the model.
+  - The foot face lies flat on the desk at 30° (both foot edges at height 0).
 
 **Not verified:**
 
@@ -373,3 +461,9 @@ exec(open(K10_DIR + "/render_previews.py").read())
 - No current measurements; runtimes are estimates.
 - Not tested: LED visibility through the front window, speaker loudness through the side
   grille, button feel, and cradle stability with a real device.
+- Kickstand: the stability margins use an estimated centre of mass. Not tested:
+  - the filament pin's fit;
+  - hinge wear;
+  - stop strength;
+  - magnet hold;
+  - whether the foot slides on a smooth desk.
