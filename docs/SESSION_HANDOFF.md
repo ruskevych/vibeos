@@ -1,41 +1,27 @@
-# Session handoff — 2026-12-18 (VOS-061 open-source readiness)
+# Session handoff — 2026-12-18 (VOS-062 community files)
 
-On `main`, not pushed. Merged here: `claude/k10-align-588548` (VOS-058) and
-`readme-public-renders` (VOS-059 README + renders, VOS-060 MIT `LICENSE`; one `docs/BACKLOG.md`
-conflict, both sides kept).
+On `main`. The repository is public (VOS-060); history was rewritten before that, so local
+worktree branches still hold the old history: never push them.
 
-## What changed (VOS-061)
+## What changed
 
-- `claude-code/fixtures/headless-session.json`: real `tool_use_id` → `toolu_01HeadlessFixture…`.
-- `hardware/k10-enclosure/k10_enclosure.blend`: re-saved headless with Blender 5.3.1
-  (`--factory-startup`, `HOME=/var/empty`); render path now `//previews/`. Same 14 objects,
-  13 meshes, 16120 verts. Note: Blender keeps stale bytes after a shorter string and stores
-  `$HOME` from the save operator — fill the field first and use a neutral `HOME`.
-- `.gitignore`: `.claude/worktrees/` (was only in `.git/info/exclude`) and `*.blend1`.
-- `docs/BACKLOG.md`: VOS-061 done; VOS-060 narrowed to the user's remaining steps.
-
-## Audit results
-
-- No tokens/keys/`.env`/`data/`/`config.py`/OAuth files in tree or history (regex sweeps of
-  `git log -p --all`; gitleaks is not installed, so not run). Commit emails are GitHub noreply.
-- Binary scan (zstd-decompressed `.blend`, `strings` on images/STL): only the four old
-  `k10_enclosure.blend` blobs in history contain `/Users/<name>/…`.
-- Fixtures otherwise sanitized (`/Users/dev`, fake UUIDs). CI (`.github/workflows/ci.yml`) already
-  runs typecheck, lint, test, test:k10. README links and commands checked against the tree.
-- Not done (offered, not chosen): CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue/PR templates,
-  `repository` in `package.json`, removing internal branch names from docs.
+- `CONTRIBUTING.md`: what helps most, setup, tests and real sanitized fixtures, commits/PRs,
+  agent-written PRs; points to `AGENTS.md` rather than repeating it.
+- `SECURITY.md`: private reporting via GitHub "Report a vulnerability" (private vulnerability
+  reporting enabled on the repo with `gh api -X PUT …/private-vulnerability-reporting`), the
+  security model in short (full one in `docs/ARCHITECTURE.md`), out of scope (incl. bearer token
+  over plain HTTP when bound to the network).
+- `CODE_OF_CONDUCT.md`: adopts Contributor Covenant 2.1 by link; reports by email to the
+  maintainer via their GitHub profile (no address in the repo, by the user's choice).
+- `.github/ISSUE_TEMPLATE/` (bug and feature forms, security contact link), PR template.
+- `package.json`: `repository`, `homepage`, `bugs`. README links the new files. Render notes no
+  longer name an internal branch.
 
 ## Tested
 
-`pnpm typecheck` ✅ · `pnpm lint` (eslint + prettier) ✅ · `pnpm test` 144 ✅ · `pnpm test:k10`
-70 ✅. The re-saved `.blend` was reopened in Blender and compared; not rendered.
-
-## After the session (VOS-060)
-
-The user rewrote history with `git filter-repo` (old `.blend` blobs stripped), force-pushed `main`,
-deleted the remote `claude/*` branches and made the repo public. Local worktree branches still
-hold the old history: never push them.
+`pnpm typecheck` ✅ · `pnpm lint` (eslint + prettier) ✅ · `pnpm test` 144 ✅ · `pnpm test:k10` ✅.
+Docs and config only; the issue forms were not previewed on GitHub.
 
 ## Exact next step
 
-Back to product work (see `docs/STATE.md`); VOS-062 community files are optional.
+Back to product work: see `docs/STATE.md` "Next recommended task".

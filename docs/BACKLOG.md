@@ -180,14 +180,13 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
-### VOS-062 · P3 · todo — Community files for the public repo · deps: VOS-060
-
-Optional, offered in VOS-061: `CONTRIBUTING.md`, `SECURITY.md` (loopback/token model, private
-reporting via GitHub advisories), `CODE_OF_CONDUCT.md`, issue/PR templates, `repository` /
-`bugs` in `package.json`, and dropping internal worktree-branch names from docs.
-
 ## Done
 
+- VOS-062 Community files: `CONTRIBUTING.md`, `SECURITY.md` (private reporting via GitHub
+  advisories, now enabled on the repo; security model in short; out of scope), `CODE_OF_CONDUCT.md`
+  (adopts Contributor Covenant 2.1 by link; reports to the maintainer by email), issue forms (bug,
+  feature) + `config.yml` security link, PR template; `repository`/`homepage`/`bugs` in
+  `package.json`; README links them; internal branch name dropped from the render notes.
 - VOS-060 Repository made public (github.com/ruskevych/vibeos). History rewritten first with
   `git filter-repo --strip-blobs-with-ids` to drop the four old `k10_enclosure.blend` blobs that
   embedded a home path (those commits lose that file); `main` force-pushed, old `claude/*` remote
