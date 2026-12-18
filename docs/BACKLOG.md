@@ -214,6 +214,9 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-073 Root README with four Blender renders of the VOS-071 enclosure and Beacon.
+  Links to setup, controls, the v0.2.0 ZIP and all four STLs. Hardware verification remains open.
+
 - VOS-071 All-in-one K10 enclosure, `hardware/k10-allinone/` (hardware only). T-shaped back leaf
   on a 2 mm steel pin: kickstand (55° hard stop, 30° lean), spring-clip tongue a strap slides
   under, 13 MagSafe-pattern 4 × 2 disc pairs; 8 steel washers in the shell lock the leaf against

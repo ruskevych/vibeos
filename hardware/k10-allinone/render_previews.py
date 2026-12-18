@@ -523,21 +523,22 @@ def s_tunnel():
 
 SHOTS = {"hero": s_hero, "xray": s_back_xray, "side": s_stand_side, "back": s_back_closed, "clip": s_clip, "carabiner": s_carabiner, "exploded": s_exploded, "keys": s_keys, "tunnel": s_tunnel}
 
-result = {"stl": export_stls()}
-if os.environ.get("AIO_SKIP_RENDER") != "1":
-    os.makedirs(os.path.join(HERE, "previews"), exist_ok=True)
-    setup_render(int(os.environ.get("AIO_SAMPLES", "128")))
-    materials()
-    names = [s for s in os.environ.get("AIO_SHOTS", ",".join(SHOTS)).split(",") if s]
-    for s in names:
-        SHOTS[s]()
-        for ob in list(studio_col().objects):
-            if ob.name in ("AIO_Carabiner", "AIO_Hook", "AIO_Strap"):
-                me = ob.data
-                bpy.data.objects.remove(ob, do_unlink=True)
-                bpy.data.meshes.remove(me)
-    pose(Matrix.Identity(4), 0.0)
-if bpy.app.background:
-    import json
+if __name__ == "__main__":
+    result = {"stl": export_stls()}
+    if os.environ.get("AIO_SKIP_RENDER") != "1":
+        os.makedirs(os.path.join(HERE, "previews"), exist_ok=True)
+        setup_render(int(os.environ.get("AIO_SAMPLES", "128")))
+        materials()
+        names = [s for s in os.environ.get("AIO_SHOTS", ",".join(SHOTS)).split(",") if s]
+        for s in names:
+            SHOTS[s]()
+            for ob in list(studio_col().objects):
+                if ob.name in ("AIO_Carabiner", "AIO_Hook", "AIO_Strap"):
+                    me = ob.data
+                    bpy.data.objects.remove(ob, do_unlink=True)
+                    bpy.data.meshes.remove(me)
+        pose(Matrix.Identity(4), 0.0)
+    if bpy.app.background:
+        import json
 
-    print("AIO_EXPORT " + json.dumps(result))
+        print("AIO_EXPORT " + json.dumps(result))

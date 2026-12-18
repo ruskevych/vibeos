@@ -3,7 +3,8 @@
 **Status:** MVP vertical slice works (Claude Code hooks → server → SQLite → dashboard + K10 API).
 Codex hooks adapter built (VOS-013). Agent orchestration, confirmed actions, tasks, Slack
 (read-only) and the voice gateway (VOS-040..047) are on `main`. Open-source prep: public README +
-renders (VOS-059), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); public on GitHub since VOS-060.
+renders (VOS-059/073), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); public on GitHub since VOS-060.
+The [all-in-one case](../hardware/k10-allinone/README.md) (VOS-071) has passed Blender checks only.
 The v0.2.0 pre-release ships Beacon in the K10 ZIP. Landing page in `site/` (VOS-064), deployed by
 `.github/workflows/pages.yml` once merged and Pages is enabled (not yet).
 
