@@ -114,6 +114,25 @@ class RobotViewTest(unittest.TestCase):
         a, b = self.regions(nav, 0), self.regions(nav, ui.LOOK_MS)
         self.assertIn("face", [n for n in a if a[n] != b[n]])
 
+    def test_idle_blinks_at_varied_intervals(self):
+        """VOS-065: about one blink per BLINK_EVERY_MS, but not on a metronome."""
+        starts, prev = [], None
+        for t in range(0, 60000, 10):
+            face = ui.anim("idle", t)[0]
+            if face == "blink" and prev != "blink":
+                starts.append(t)
+            prev = face
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        self.assertLessEqual(abs(len(starts) - 60000 / ui.BLINK_EVERY_MS), 1)
+        self.assertGreater(len(set(gaps)), 2)
+        self.assertGreaterEqual(min(gaps), 2000)  # never a nervous double blink
+
+    def test_thinking_eyes_pass_through_the_middle(self):
+        looks = [ui.anim("thinking", t)[1] for t in range(0, 2 * ui.LOOK_MS, 10)]
+        steps = [b for a, b in zip(looks, looks[1:]) if a != b]
+        self.assertEqual(steps, [0, 1, 0])  # from -1: middle, right, middle (then -1 again)
+        self.assertEqual(ui.anim("thinking", 2 * ui.LOOK_MS)[1], -1)
+
     def test_anim_frames_are_throttled(self):
         for mood in faces.FACES:
             changes = 0

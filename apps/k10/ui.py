@@ -201,8 +201,14 @@ def session_mood(it):
 # Robot animation: the dashboard's CSS animations as a few discrete frames (ADR-024 budget:
 # at most ~4 robot frames per second, and only the face or lamp region is redrawn).
 LAMP_HALF_MS = {"thinking": 450, "asking": 300, "alert": 250}  # dashboard: 0.9s, 0.6s, 0.35s
-BLINK_EVERY_MS, BLINK_MS = 4200, 160  # idle blink (robot.js)
+BLINK_EVERY_MS, BLINK_MS = 4200, 160  # idle blink (robot.js): one per 4.2 s on average
+# Where in each 4.2 s window the blink falls (VOS-065): a metronome blink reads as mechanical, so
+# the gap between blinks varies (2.4 to 6.8 s) while staying a pure function of t.
+BLINK_AT_MS = (1800, 0, 2600, 900)
 LOOK_MS = 1300  # thinking: eyes look left/right (CSS "look", 2.6 s)
+# CSS "look" eases in and out: the eyes rest at each side and pass through the middle (VOS-065;
+# a jump from -1 to 1 skipped two cells). (until ms in the 2.6 s cycle, look)
+LOOK_STEPS = ((900, -1), (LOOK_MS, 0), (LOOK_MS + 900, 1), (2 * LOOK_MS, 0))
 ZZZ_MS = 1200  # sleepy: the "zzz" blinks (CSS 2.4 s)
 
 
@@ -210,10 +216,16 @@ def anim(mood, t):
     """(face, look, lamp_on, accent_on) at time t ms: which face to draw, its horizontal shift in
     cells (-1, 0, 1), and whether the antenna lamp / accent cells are lit. Pure function of t."""
     face, look, lamp, acc = mood, 0, True, True
-    if mood == "idle" and t % BLINK_EVERY_MS < BLINK_MS:
-        face = "blink"
+    if mood == "idle":
+        at = BLINK_AT_MS[(t // BLINK_EVERY_MS) % len(BLINK_AT_MS)]
+        if at <= t % BLINK_EVERY_MS < at + BLINK_MS:
+            face = "blink"
     if mood == "thinking":
-        look = -1 if (t // LOOK_MS) % 2 == 0 else 1
+        phase = t % (2 * LOOK_MS)
+        for until, step in LOOK_STEPS:
+            if phase < until:
+                look = step
+                break
     half = LAMP_HALF_MS.get(mood)
     if half:
         lamp = (t // half) % 2 == 0

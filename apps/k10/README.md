@@ -72,8 +72,8 @@ a progress bar that fills while you hold.
 - **System**: online state, server, device, Wi-Fi, voice, touch; Mute / Focus / Back.
 
 **Robot.** Mood follows the dashboard's order (`ui.mood_of`, ADR-022) and is drawn with
-rectangles: the head, a 16×10 pixel face, the antenna lamp. Idle blinks every 4.2 s, thinking looks
-left/right, the lamp blinks when thinking/asking/alert, sleepy's "zzz" blinks. After an answer or
+rectangles: the head, a 16×10 pixel face, the antenna lamp. Idle blinks about every 4.2 s (the gap
+varies, 2.4–6.8 s), thinking looks left, middle, right, middle, the lamp blinks when thinking/asking/alert, sleepy's "zzz" blinks. After an answer or
 a confirm it shows happy (or sad) for 3 s.
 
 **LEDs.** Red = failed session, yellow = attention or a pending action, blue = agents working,
