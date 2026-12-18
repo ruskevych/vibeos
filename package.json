@@ -5,6 +5,14 @@
   "type": "module",
   "description": "Local-first command center for AI coding agents (Claude Code, Codex) with a UNIHIKER K10 hardware client.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ruskevych/vibeos.git"
+  },
+  "homepage": "https://github.com/ruskevych/vibeos#readme",
+  "bugs": {
+    "url": "https://github.com/ruskevych/vibeos/issues"
+  },
   "packageManager": "pnpm@10.27.0",
   "engines": {
     "node": ">=24"
