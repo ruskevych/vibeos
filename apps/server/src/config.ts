@@ -11,7 +11,13 @@ export interface Config {
   deviceToken: string | null;
   /** If set, raw Claude hook payloads are appended here as JSONL (debugging only). */
   captureDir: string | null;
+  /** How long an agent question is held open for an answer from the K10/dashboard (ADR-015). */
+  answerWindowSeconds: number;
 }
+
+export const DEFAULT_ANSWER_WINDOW_SECONDS = 60;
+/** Must stay below the installed answer-hook timeout (300 s). */
+export const MAX_ANSWER_WINDOW_SECONDS = 280;
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 
@@ -43,5 +49,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ? rawCapture
       : join(REPO_ROOT, rawCapture)
     : null;
-  return { host, port, dbPath, deviceToken, captureDir };
+  const rawWindow = env.VIBEOS_ANSWER_WINDOW_SECONDS?.trim();
+  const window = rawWindow ? Number(rawWindow) : DEFAULT_ANSWER_WINDOW_SECONDS;
+  if (!Number.isFinite(window) || window < 0)
+    throw new Error('invalid VIBEOS_ANSWER_WINDOW_SECONDS');
+  const answerWindowSeconds = Math.min(window, MAX_ANSWER_WINDOW_SECONDS);
+  return { host, port, dbPath, deviceToken, captureDir, answerWindowSeconds };
 }

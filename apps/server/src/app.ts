@@ -4,19 +4,28 @@ import Fastify, { LogController } from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
 import type { AgentEvent, Session, StoredEvent } from '@vibeos/core';
-import { agentEventSchema, attentionQueue, deviceSummary, overview } from '@vibeos/core';
-import { normalizeHook } from '@vibeos/claude-code';
+import {
+  agentEventSchema,
+  answerSubmissionSchema,
+  attentionQueue,
+  deviceSummary,
+  overview,
+  sessionKey,
+} from '@vibeos/core';
+import { askHookAnswer, normalizeHook, parseAskUserQuestion } from '@vibeos/claude-code';
 import { normalizeCodexHook } from '@vibeos/codex';
 import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
 import type { Config } from './config.ts';
-import { VERSION } from './config.ts';
+import { DEFAULT_ANSWER_WINDOW_SECONDS, VERSION } from './config.ts';
 import type { IngestResult, Store } from './db/store.ts';
 import { requireLocal, requireLocalOrToken } from './auth.ts';
 import { registerDashboard } from './dashboard.ts';
+import type { QuestionView } from './questions.ts';
+import { QuestionBroker } from './questions.ts';
 
 export interface AppDeps {
   store: Store;
-  config: Pick<Config, 'deviceToken'> & Partial<Pick<Config, 'captureDir'>>;
+  config: Pick<Config, 'deviceToken'> & Partial<Pick<Config, 'captureDir' | 'answerWindowSeconds'>>;
   logger?: boolean;
   now?: () => Date;
 }
@@ -31,7 +40,8 @@ interface DeviceInfo {
 export type ServerMessage =
   | { type: 'hello'; version: string; serverTime: string }
   | { type: 'event'; event: StoredEvent; session: Session }
-  | { type: 'session'; session: Session };
+  | { type: 'session'; session: Session }
+  | { type: 'questions'; questions: QuestionView[] };
 
 export async function buildApp({ store, config, logger = false, now = () => new Date() }: AppDeps) {
   const app = Fastify({
@@ -48,6 +58,14 @@ export async function buildApp({ store, config, logger = false, now = () => new 
     const data = JSON.stringify(msg);
     for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
   }
+
+  const questions = new QuestionBroker({
+    now: () => now().getTime(),
+    onChange: () => broadcast({ type: 'questions', questions: questions.list() }),
+  });
+  const answerWindowMs = (config.answerWindowSeconds ?? DEFAULT_ANSWER_WINDOW_SECONDS) * 1000;
+  // Held answer requests must not delay shutdown; releasing them replies "no decision".
+  app.addHook('preClose', async () => questions.releaseAll('shutdown'));
 
   function ingest(event: AgentEvent): IngestResult {
     const result = store.ingest(event, now());
@@ -77,10 +95,17 @@ export async function buildApp({ store, config, logger = false, now = () => new 
       .send(result.duplicate ? { duplicate: true } : { duplicate: false, seq: result.event.seq });
   });
 
+  function capture(agent: string, body: unknown): void {
+    if (!config.captureDir) return;
+    // Debug aid for mapping work. Raw payloads are unredacted: keep local.
+    mkdirSync(config.captureDir, { recursive: true });
+    appendFileSync(join(config.captureDir, `${agent}.jsonl`), `${JSON.stringify(body)}\n`);
+  }
+
   /**
-   * Agent hook targets (loopback only). Always answer 204 with an empty body so a hook can never
-   * block or alter the agent (Claude reads a JSON body as a hook decision; Codex's curl forwarder
-   * discards output anyway).
+   * Agent observation hook targets (loopback only). Always answer 204 with an empty body so these
+   * hooks can never block or alter the agent (Claude reads a JSON body as a hook decision; Codex's
+   * curl forwarder discards output anyway). The only endpoint that may answer is `/ask` below.
    */
   const hookRoute = (
     agent: string,
@@ -88,14 +113,7 @@ export async function buildApp({ store, config, logger = false, now = () => new 
   ) =>
     app.post(`/hooks/${agent}`, { preHandler: requireLocal() }, async (req, reply) => {
       try {
-        if (config.captureDir) {
-          // Debug aid for mapping work. Raw payloads are unredacted: keep local.
-          mkdirSync(config.captureDir, { recursive: true });
-          appendFileSync(
-            join(config.captureDir, `${agent}.jsonl`),
-            `${JSON.stringify(req.body)}\n`,
-          );
-        }
+        capture(agent, req.body);
         const event = normalize(req.body, now());
         if (event) ingest(event);
         else req.log.warn(`ignored ${agent} hook payload`);
@@ -106,6 +124,50 @@ export async function buildApp({ store, config, logger = false, now = () => new 
     });
   hookRoute('claude-code', normalizeHook);
   hookRoute('codex', normalizeCodexHook);
+
+  /**
+   * Claude Code AskUserQuestion answer hook (ADR-015, opt-in via `hooks:install --answers`).
+   * Holds the request while the question is offered on the K10/dashboard. Replies 200 with the
+   * documented PreToolUse `allow` + `updatedInput.answers` body ONLY after a person answered;
+   * every other outcome (window expired, "answer in terminal", hook connection closed, shutdown,
+   * any other tool or payload) replies 204 = no decision, and Claude shows its own dialog.
+   */
+  app.post('/hooks/claude-code/ask', { preHandler: requireLocal() }, async (req, reply) => {
+    let ask = null;
+    try {
+      capture('claude-code', req.body);
+      // Same id as the observation hook's event for this tool call, so whichever lands first wins.
+      const event = normalizeHook(req.body, now());
+      if (event) ingest(event);
+      ask = parseAskUserQuestion(req.body);
+    } catch (err) {
+      req.log.error(err, 'failed to read AskUserQuestion hook');
+    }
+    if (!ask || answerWindowMs <= 0) return reply.code(204).send();
+
+    const key = sessionKey('claude-code', ask.sessionId);
+    const { id, outcome } = questions.open(
+      {
+        sessionKey: key,
+        agent: 'claude-code',
+        sessionId: ask.sessionId,
+        project: ask.project,
+        questions: ask.questions,
+      },
+      answerWindowMs,
+    );
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableEnded) questions.release(id, 'cancelled');
+    });
+    const result = await outcome;
+    if (result.kind !== 'answered') return reply.code(204).send();
+    try {
+      return reply.code(200).send(askHookAnswer(ask, result.answers));
+    } catch (err) {
+      req.log.error(err, 'failed to build AskUserQuestion answer');
+      return reply.code(204).send();
+    }
+  });
 
   // --- Read APIs -----------------------------------------------------------------------------
 
@@ -163,8 +225,66 @@ export async function buildApp({ store, config, logger = false, now = () => new 
   app.get('/api/device/summary', { preHandler: authed }, async (req) => {
     const id = String(req.headers['x-device-id'] ?? 'unknown').slice(0, 64);
     devices.set(id, { id, ip: req.ip, lastSeen: now().toISOString() });
-    return deviceSummary(store.listSessions(), now());
+    const summary = deviceSummary(store.listSessions(), now());
+    // `q`: id of a question the device can answer for that session (ADR-015).
+    return {
+      ...summary,
+      questions: questions.list().length,
+      sessions: summary.sessions.map((s) => ({ ...s, q: questions.forSession(s.k) })),
+    };
   });
+
+  // --- Agent questions (ADR-015) -------------------------------------------------------------
+
+  app.get('/api/questions', { preHandler: authed }, async () => questions.list());
+
+  app.get<{ Params: { id: string } }>(
+    '/api/questions/:id',
+    { preHandler: authed },
+    async (req, reply) => {
+      const view = questions.get(req.params.id);
+      return view ?? reply.code(404).send({ error: 'unknown or closed question' });
+    },
+  );
+
+  /** Deliver a person's answer. First valid answer wins; an identical resend is a no-op. */
+  app.post<{ Params: { id: string } }>(
+    '/api/questions/:id/answer',
+    { preHandler: authed },
+    async (req, reply) => {
+      const parsed = answerSubmissionSchema.safeParse(req.body);
+      if (!parsed.success)
+        return reply.code(400).send({ error: 'invalid answer', issues: parsed.error.issues });
+      const source = parsed.data.source ?? 'dashboard';
+      const res = questions.answer(req.params.id, parsed.data.answers, source);
+      if (!res.ok) return reply.code(res.code).send({ error: res.error });
+      if (res.duplicate) return { status: 'answered', duplicate: true };
+      const ctx = res.context;
+      // Audit trail without the answer text (ADR-012).
+      ingest({
+        id: `vibeos:question:${req.params.id}:answered`,
+        agent: ctx.agent,
+        sessionId: ctx.sessionId,
+        project: ctx.project,
+        eventType: 'notification',
+        timestamp: now().toISOString(),
+        payload: { kind: 'question.answered', summary: `Answered from ${source}`, source },
+      });
+      return { status: 'answered', duplicate: false };
+    },
+  );
+
+  /** Give the question back to the agent's own UI (e.g. the Claude terminal dialog). */
+  app.post<{ Params: { id: string } }>(
+    '/api/questions/:id/release',
+    { preHandler: authed },
+    async (req, reply) => {
+      if (questions.release(req.params.id, 'terminal')) return { status: 'released' };
+      const state = questions.state(req.params.id);
+      if (state === 'unknown') return reply.code(404).send({ error: 'unknown question' });
+      return reply.code(409).send({ error: `question already ${state}` });
+    },
+  );
 
   app.get('/api/system', { preHandler: authed }, async () => ({
     version: VERSION,

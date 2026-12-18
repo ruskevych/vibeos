@@ -92,3 +92,49 @@ lifecycle hooks (`~/.codex/hooks.json`) that run inside the user's own Codex pro
 an async command hook that forwards stdin to `POST /hooks/codex` on loopback (VOS-013); the
 app-server client is secondary, for threads VibeOS starts and for `thread/list` discovery
 (VOS-014). Neither channel ever answers approval requests.
+
+### ADR-015 Answer agent questions from the K10 and dashboard (2026-12-18)
+
+Supersedes the "always answer `204` with no body" rule of ADR-006 **for one new endpoint only**
+(`POST /hooks/claude-code/ask`). Research: `docs/integrations/claude-code.md` and `codex.md`.
+
+- **Scope: questions, not permissions.** VibeOS may deliver the user's answer to a question the
+  agent asked with suggested options: Claude Code `AskUserQuestion` now; Codex
+  `item/tool/requestUserInput` later, only for VibeOS-run app-server threads (VOS-033, after
+  VOS-014). An answer gives information. It does not grant a capability. Tool permissions
+  (Claude `PermissionRequest`, Codex approvals) are **out of scope** and stay terminal-only
+  (ADR-014 unchanged); VOS-030 owns that design. The hook returns `permissionDecision: "allow"`,
+  but only for the `AskUserQuestion` tool. Claude's docs require it to deliver `answers`, and
+  the tool has no side effect. The server checks `tool_name` itself and never trusts the matcher.
+- **Never auto-answered.** The server only relays an answer a person gave on a trusted surface.
+  There is no default answer, and a timeout never picks one.
+- **Trusted surfaces / auth.** The dashboard (loopback) and devices holding the bearer token
+  (ADR-010). Same `requireLocalOrToken` guard. The hook endpoint stays loopback-only.
+- **Confirmation.** K10: choose an option with B, then a confirm screen shows the choice, and
+  **holding B (≥ 0.8 s)** sends it. A short press of B cancels. Dashboard: an explicit Send click
+  per question set.
+- **Timeout and fallback (fail-open).** The server holds the hook request for at most
+  `VIBEOS_ANSWER_WINDOW_SECONDS` (default 60, max 280; 0 = never hold). The installed hook
+  timeout is 300 s. The question can be answered only while its request is held, and the
+  pending state lives only in memory. Any of these replies `204` (no decision), so Claude shows
+  its normal terminal dialog: window expiry, "answer in terminal" (K10 or dashboard), the hook
+  connection closing, or server shutdown. Server down = connection refused = non-blocking
+  per Claude's docs. Opt-in: only `pnpm hooks:install --answers` adds the hook.
+- **Known cost.** While the request is held, the terminal very likely cannot show the dialog
+  (not documented; to verify in VOS-034). That is why the window is short and configurable, and
+  why "answer in terminal" exists.
+- **Idempotency.** Server-generated question id. The first valid answer wins. Resending the
+  identical answer returns `200 {duplicate: true}`. A different answer, or any answer after
+  release/expiry, returns `409`. Recently resolved ids are kept 10 min for this. A terminal
+  answer cannot race a hook answer, because the terminal dialog only appears after release.
+- **Custom answers: dashboard text field.** Two buttons and a 240×320 screen make text entry
+  impractical. Generic presets ("yes", "you decide") add little over "answer in terminal". On-device
+  speech recognition is blocked (VOS-023). So the K10 offers the agent's options plus "answer in
+  terminal", and free text comes from the dashboard. Claude's docs say custom text goes in
+  `answers`. Voice can later feed the same endpoint with `{text}`. K10 multi-select questions
+  accept one option (a valid subset); the dashboard supports several.
+- **Audit and minimization.** Answering records a `notification` event ("Answered from k10")
+  without the answer text. Question texts are truncated and kept only in memory.
+- **New core concept.** `packages/core/src/questions.ts` holds the agent-neutral question shape
+  and answer validation, shared by Claude now and Codex later. Agent-specific parsing and the hook
+  response live in `packages/integrations/claude-code/src/ask.ts`.
