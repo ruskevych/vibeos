@@ -7,12 +7,14 @@ import type { VoiceIntent } from './intents.ts';
  * must emit the same VoiceIntent schema (see docs/integrations/voice.md).
  */
 export function parseIntent(transcript: string): VoiceIntent | null {
-  const t = transcript
-    .toLowerCase()
+  // `o` keeps the speaker's casing for free-text slots (prompts, task titles: "getUserID");
+  // `t` is the lowercased form used for keyword matching. Punctuation is dropped in both.
+  const o = transcript
     .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^(hey |ok |okay )?vibe(os)?\s*/, '');
+    .replace(/^(hey |ok |okay )?vibe(os)?\s*/i, '');
+  const t = o.toLowerCase();
   if (!t) return null;
 
   if (/^(cancel( that| it)?|stop( it| that| talking)?|never ?mind|abort|forget it)$/.test(t))
@@ -21,31 +23,31 @@ export function parseIntent(transcript: string): VoiceIntent | null {
     return { intent: 'CONFIRM', slots: {} };
 
   const start =
-    /^start (claude|codex)(?: (?:in|on|for) (?:the )?([\w-]+?)(?: project)?)?(?: (?:to|and))? (.+)$/.exec(
-      t,
+    /^start (claude|codex)(?: (?:in|on|for) (?:the )?([\w-]+?)(?: project)?)?(?: (?:to|and))? (.+)$/i.exec(
+      o,
     );
   if (start) {
     return {
       intent: 'SEND_AGENT_INSTRUCTION',
       slots: {
-        target: start[1],
+        target: start[1]!.toLowerCase(),
         instruction: start[3],
         newSession: true,
-        ...(start[2] ? { project: start[2] } : {}),
+        ...(start[2] ? { project: start[2].toLowerCase() } : {}),
       },
     };
   }
   const instruct =
-    /^(?:tell|ask|instruct|have) (claude|codex)(?: (?:in|on|for) (?:the )?([\w-]+?)(?: project)?)?(?: to)? (.+)$/.exec(
-      t,
+    /^(?:tell|ask|instruct|have) (claude|codex)(?: (?:in|on|for) (?:the )?([\w-]+?)(?: project)?)?(?: to)? (.+)$/i.exec(
+      o,
     );
   if (instruct) {
     return {
       intent: 'SEND_AGENT_INSTRUCTION',
       slots: {
-        target: instruct[1],
+        target: instruct[1]!.toLowerCase(),
         instruction: instruct[3],
-        ...(instruct[2] ? { project: instruct[2] } : {}),
+        ...(instruct[2] ? { project: instruct[2].toLowerCase() } : {}),
       },
     };
   }
@@ -55,8 +57,8 @@ export function parseIntent(transcript: string): VoiceIntent | null {
     );
   if (handoff)
     return { intent: 'HANDOFF_SESSION', slots: { target: handoff[1], agent: handoff[2] } };
-  const task = /^(?:create|add|make|new) (?:a )?task(?: to| for)? (.+)$|^remind me to (.+)$/.exec(
-    t,
+  const task = /^(?:create|add|make|new) (?:a )?task(?: to| for)? (.+)$|^remind me to (.+)$/i.exec(
+    o,
   );
   if (task) return { intent: 'CREATE_TASK', slots: { instruction: (task[1] ?? task[2])! } };
   if (/\bslack\b/.test(t) && /\b(check|read|scan|latest|new|messages|anything|what)\b/.test(t))

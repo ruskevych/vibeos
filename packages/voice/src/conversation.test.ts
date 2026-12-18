@@ -55,6 +55,16 @@ describe('new intents', () => {
     });
   });
 
+  it('keeps the speaker casing in prompts and task titles, not in targets', () => {
+    expect(parseIntent('Tell Claude in VibeOS to rename getUserID')).toEqual({
+      intent: 'SEND_AGENT_INSTRUCTION',
+      slots: { target: 'claude', project: 'vibeos', instruction: 'rename getUserID' },
+    });
+    expect(parseIntent('Create a task to bump TypeScript')?.slots.instruction).toBe(
+      'bump TypeScript',
+    );
+  });
+
   it('respond() never treats a spoken yes as confirmation and stops speech on cancel', () => {
     expect(respond({ intent: 'CONFIRM', slots: {} }, [], now).speech).toBe(
       'Press A on the device to confirm.',
