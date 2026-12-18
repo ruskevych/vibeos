@@ -2,7 +2,8 @@ import unittest
 
 import ui
 import voice
-from tests.test_ui import SUMMARY
+import view
+from tests.test_ui import SUMMARY, texts
 
 
 class VoiceTest(unittest.TestCase):
@@ -42,10 +43,10 @@ class VoiceTest(unittest.TestCase):
             {"speech": "Showing Claude on vibeos.", "deviceAction": {"type": "select_session", "key": "claude-code:s1"}},
             self.nav,
         )
-        self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("detail", "claude-code:s1"))
+        self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("session", "claude-code:s1"))
         self.assertEqual(self.nav.message, "Showing Claude on vibeos.")
-        voice.handle_command(1, self.nav)  # next session while in detail shows the next one
-        self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("detail", "claude-code:s2"))
+        voice.handle_command(1, self.nav)  # next session while on a session shows the next one
+        self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("session", "claude-code:s2"))
         voice.apply_response({"speech": "Focus mode on.", "deviceAction": {"type": "focus", "on": True}}, self.nav)
         self.assertTrue(self.nav.focus)
         voice.apply_response(None, self.nav)
@@ -64,23 +65,23 @@ class ConfirmFlowTest(unittest.TestCase):
 
     def response(self):
         return {
-            "speech": "Send to Claude (api): run tests. Press A to confirm.",
+            "speech": "Send to Claude (api): run tests. Hold B on the device to confirm.",
             "deviceAction": {"type": "confirm_action", "actionId": "act-1", "preview": 'Send to Claude (api): "run tests"'},
         }
 
-    def test_confirm_screen_then_a_confirms(self):
+    def test_confirm_screen_then_hold_b_confirms(self):
         voice.apply_response(self.response(), self.nav)
-        title, lines, _ = ui.render(self.nav)
-        self.assertEqual(title, "CONFIRM ACTION")
-        self.assertIn(("A confirm  B cancel", ui.YELLOW), lines)
-        self.assertEqual(self.nav.press_a(), ("confirm", "act-1"))
+        self.assertEqual(view.frame(self.nav)[0], "confirm")
+        self.assertIn("Hold B to confirm.", texts(self.nav))
+        self.assertIsNone(self.nav.press_b())  # a short press never confirms (ADR-024)
+        self.assertEqual(self.nav.long_b(), ("confirm", "act-1"))
         self.assertIsNone(self.nav.pending)
         self.assertIsNone(self.nav.press_a())  # back to normal navigation (moves the cursor)
         self.assertEqual(self.nav.cursor, 1)
 
-    def test_b_cancels_and_stop_speech_clears_message(self):
+    def test_a_cancels_and_stop_speech_clears_message(self):
         voice.apply_response(self.response(), self.nav)
-        self.assertEqual(self.nav.press_b(), ("cancel", "act-1"))
+        self.assertEqual(self.nav.press_a(), ("cancel", "act-1"))
         self.nav.say("long answer")
         voice.apply_response({"speech": "", "deviceAction": {"type": "stop_speech"}}, self.nav)
         self.assertEqual(self.nav.message, "")

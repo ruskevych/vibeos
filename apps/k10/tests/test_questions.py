@@ -1,7 +1,8 @@
 import unittest
 
 import ui
-from tests.test_ui import fits
+import view
+from tests.test_ui import texts
 
 SUMMARY = {
     "v": 1,
@@ -42,13 +43,13 @@ class QuestionTest(unittest.TestCase):
 
     def test_question_sessions_come_first(self):
         self.assertEqual(self.nav.selected()["k"], "claude-code:s1")
-        _, lines, _ = ui.render(self.nav)
-        self.assertEqual(lines[1][0], ">? demo        question")  # below the robot band
+        self.assertIn("demo", texts(self.nav))  # the card title
+        self.assertEqual(self.nav.keys()[1], ("answer", "", False))
 
     def test_session_without_question_opens_detail(self):
         self.nav.press_a()
         self.assertIsNone(self.nav.press_b())
-        self.assertEqual(self.nav.screen, "detail")
+        self.assertEqual(self.nav.screen, "session")
 
     def test_pick_confirm_and_hold_to_send(self):
         self.open()
@@ -58,10 +59,11 @@ class QuestionTest(unittest.TestCase):
         self.assertEqual(self.nav.qi, 1)
         self.nav.press_b()  # Tests (multi-select: one option on the K10)
         self.assertTrue(self.nav.confirming)
-        title, lines, hint = ui.render(self.nav)
-        self.assertEqual(title, "SEND ANSWER?")
-        self.assertEqual([t for t, _ in lines[1:3]], ["Framework: Vue", "Extras: Tests"])
-        self.assertIn(("hold B  send", ui.YELLOW), lines)
+        shown = texts(self.nav)
+        self.assertEqual(view.frame(self.nav)[0], "send")
+        for part in ("Framework:", "Vue", "Extras:", "Tests", "Hold B to send."):
+            self.assertIn(part, shown)
+        self.assertEqual(self.nav.keys()[1], ("send", "hold", True))
         self.assertEqual(self.nav.long_b(), ("answer", "q_abc", [{"option": 1}, {"option": 0}]))
         self.nav.close_question(ui.answer_message(200, {"status": "answered", "duplicate": False}))
         self.assertEqual(self.nav.screen, "home")
@@ -93,14 +95,15 @@ class QuestionTest(unittest.TestCase):
         self.assertEqual(self.nav.screen, "home")
         self.assertIsNone(self.nav.question)
 
-    def test_answer_from_detail_returns_to_detail(self):
+    def test_answer_from_session_returns_to_session(self):
         self.nav.select_key("claude-code:s1")
-        self.assertEqual([e[0] for e in self.nav.detail_entries()], ["answer", "dismiss", "back"])
+        self.assertEqual(self.nav.keys(), (("back", ""), ("answer", "", False)))
+        self.assertIsNone(self.nav.long_b())  # a question session is answered, not dismissed
         self.assertEqual(self.nav.press_b(), ("open", "q_abc"))
         self.nav.open_question(VIEW)
         self.nav.qcur = 3
         self.nav.press_b()  # Back
-        self.assertEqual(self.nav.screen, "detail")
+        self.assertEqual(self.nav.screen, "session")
 
     def test_closed_when_question_disappears(self):
         self.open()
@@ -109,22 +112,18 @@ class QuestionTest(unittest.TestCase):
         self.assertEqual(self.nav.screen, "home")
         self.assertEqual(self.nav.message, "Question closed.")
 
-    def test_render_fits_screen(self):
+    def test_question_screen_shows_card_and_next_entries(self):
         self.open()
-        title, lines, hint = ui.render(self.nav)
-        self.assertEqual(title, "? Framework 1/2")
-        self.assertTrue(fits((title, lines, hint)))
-        self.assertEqual(lines[0][0], "Which framework?")
-        self.assertEqual(lines[2], ("> 1. React", ui.SELECT))
-        self.assertEqual(lines[4][0], "  3. Answer in terminal")
+        shown = texts(self.nav)
+        for part in ("question 1/2", "Framework", "Which framework?", "1. React", "2. Vue", "3. Answer in terminal"):
+            self.assertIn(part, shown)
         long_view = dict(VIEW, questions=[dict(VIEW["questions"][0], question="word " * 40,
                                                options=[{"label": "option %d" % i} for i in range(9)])])
         self.nav.open_question(long_view)
         for _ in range(10):
             self.nav.press_a()
-        rendered = ui.render(self.nav)
-        self.assertTrue(fits(rendered))
-        self.assertTrue(any(t.startswith("> 11. Back") for t, _ in rendered[1]))
+        self.assertIn("11. Back", texts(self.nav))
+        self.assertEqual(self.nav.keys()[1], ("back", "", False))
 
     def test_answer_messages(self):
         self.assertEqual(ui.answer_message(200, {"duplicate": True}), "Already sent.")
