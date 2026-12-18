@@ -1,0 +1,178 @@
+import Fastify, { LogController } from 'fastify';
+import websocket from '@fastify/websocket';
+import type { WebSocket } from 'ws';
+import type { AgentEvent, Session, StoredEvent } from '@vibeos/core';
+import { agentEventSchema, attentionQueue, deviceSummary, overview } from '@vibeos/core';
+import { normalizeHook } from '@vibeos/claude-code';
+import type { Config } from './config.ts';
+import { VERSION } from './config.ts';
+import type { IngestResult, Store } from './db/store.ts';
+import { requireLocal, requireLocalOrToken } from './auth.ts';
+import { registerDashboard } from './dashboard.ts';
+
+export interface AppDeps {
+  store: Store;
+  config: Pick<Config, 'deviceToken'>;
+  logger?: boolean;
+  now?: () => Date;
+}
+
+interface DeviceInfo {
+  id: string;
+  ip: string;
+  lastSeen: string;
+}
+
+/** Messages pushed over /ws. Clients resync via GET /api/overview on (re)connect. */
+export type ServerMessage =
+  | { type: 'hello'; version: string; serverTime: string }
+  | { type: 'event'; event: StoredEvent; session: Session }
+  | { type: 'session'; session: Session };
+
+export async function buildApp({ store, config, logger = false, now = () => new Date() }: AppDeps) {
+  const app = Fastify({
+    logger,
+    logController: new LogController({ disableRequestLogging: true }),
+    bodyLimit: 256 * 1024,
+  });
+  const startedAt = now();
+  const sockets = new Set<WebSocket>();
+  const devices = new Map<string, DeviceInfo>();
+  const authed = requireLocalOrToken(config.deviceToken);
+
+  function broadcast(msg: ServerMessage): void {
+    const data = JSON.stringify(msg);
+    for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
+  }
+
+  function ingest(event: AgentEvent): IngestResult {
+    const result = store.ingest(event, now());
+    if (!result.duplicate)
+      broadcast({ type: 'event', event: result.event, session: result.session });
+    return result;
+  }
+
+  await app.register(websocket);
+
+  app.get('/health', async () => ({
+    status: store.ping() ? 'ok' : 'degraded',
+    version: VERSION,
+    uptimeSeconds: Math.round((now().getTime() - startedAt.getTime()) / 1000),
+  }));
+
+  // --- Ingestion -----------------------------------------------------------------------------
+
+  /** Generic ingestion of already-normalized events (adapters, scripts, tests). */
+  app.post('/api/events', { preHandler: authed }, async (req, reply) => {
+    const parsed = agentEventSchema.safeParse(req.body);
+    if (!parsed.success)
+      return reply.code(400).send({ error: 'invalid event', issues: parsed.error.issues });
+    const result = ingest(parsed.data);
+    return reply
+      .code(202)
+      .send(result.duplicate ? { duplicate: true } : { duplicate: false, seq: result.event.seq });
+  });
+
+  /**
+   * Claude Code HTTP hook target. Always answers 204 with an empty body so the hook can never
+   * block or alter Claude's behavior (a JSON body would be interpreted as a hook decision).
+   */
+  app.post('/hooks/claude-code', { preHandler: requireLocal() }, async (req, reply) => {
+    try {
+      const event = normalizeHook(req.body, now());
+      if (event) ingest(event);
+      else req.log.warn('ignored invalid claude-code hook payload');
+    } catch (err) {
+      req.log.error(err, 'failed to ingest claude-code hook');
+    }
+    return reply.code(204).send();
+  });
+
+  // --- Read APIs -----------------------------------------------------------------------------
+
+  app.get('/api/overview', { preHandler: authed }, async () => {
+    const sessions = store.listSessions();
+    return {
+      overview: overview(sessions, now()),
+      attention: attentionQueue(sessions),
+      sessions,
+      recent: store.listEvents({ limit: 50 }),
+    };
+  });
+
+  app.get('/api/sessions', { preHandler: authed }, async () => store.listSessions());
+
+  app.get<{ Params: { key: string } }>(
+    '/api/sessions/:key',
+    { preHandler: authed },
+    async (req, reply) => {
+      const session = store.getSession(req.params.key);
+      if (!session) return reply.code(404).send({ error: 'not found' });
+      return { session, events: store.listEvents({ sessionKey: session.key, limit: 200 }) };
+    },
+  );
+
+  app.post<{ Params: { key: string } }>(
+    '/api/sessions/:key/dismiss',
+    { preHandler: authed },
+    async (req, reply) => {
+      const session = store.dismissAttention(req.params.key);
+      if (!session) return reply.code(404).send({ error: 'not found' });
+      broadcast({ type: 'session', session });
+      return { session };
+    },
+  );
+
+  app.get('/api/attention', { preHandler: authed }, async () =>
+    attentionQueue(store.listSessions()),
+  );
+
+  app.get<{ Querystring: { since?: string; limit?: string; session?: string } }>(
+    '/api/events',
+    { preHandler: authed },
+    async (req) => {
+      const since = req.query.since !== undefined ? Number(req.query.since) : undefined;
+      return store.listEvents({
+        sinceSeq: Number.isFinite(since) ? since : undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+        sessionKey: req.query.session,
+      });
+    },
+  );
+
+  /** Compact polling endpoint for the K10. `X-Device-Id` is recorded for connection health. */
+  app.get('/api/device/summary', { preHandler: authed }, async (req) => {
+    const id = String(req.headers['x-device-id'] ?? 'unknown').slice(0, 64);
+    devices.set(id, { id, ip: req.ip, lastSeen: now().toISOString() });
+    return deviceSummary(store.listSessions(), now());
+  });
+
+  app.get('/api/system', { preHandler: authed }, async () => ({
+    version: VERSION,
+    startedAt: startedAt.toISOString(),
+    db: store.stats(),
+    websocketClients: sockets.size,
+    devices: [...devices.values()],
+  }));
+
+  // --- Live updates --------------------------------------------------------------------------
+
+  app.get(
+    '/ws',
+    { websocket: true, preHandler: requireLocalOrToken(config.deviceToken, true) },
+    (socket) => {
+      sockets.add(socket);
+      socket.send(
+        JSON.stringify({
+          type: 'hello',
+          version: VERSION,
+          serverTime: now().toISOString(),
+        } satisfies ServerMessage),
+      );
+      socket.on('close', () => sockets.delete(socket));
+    },
+  );
+
+  registerDashboard(app);
+  return app;
+}

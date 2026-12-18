@@ -1,0 +1,62 @@
+[
+  {
+    "session_id": "11111111-2222-3333-4444-555555555555",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/11111111-2222-3333-4444-555555555555.jsonl",
+    "cwd": "/Users/dev/projects/demo",
+    "permission_mode": "default",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "Run the shell command: echo vibeos-hello . Then reply with just the word done."
+  },
+  {
+    "session_id": "11111111-2222-3333-4444-555555555555",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/11111111-2222-3333-4444-555555555555.jsonl",
+    "cwd": "/Users/dev/projects/demo",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo vibeos-hello",
+      "description": "Echo the string vibeos-hello"
+    },
+    "tool_use_id": "toolu_01TasP8x8HpATgviC746DjPQ"
+  },
+  {
+    "session_id": "11111111-2222-3333-4444-555555555555",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/11111111-2222-3333-4444-555555555555.jsonl",
+    "cwd": "/Users/dev/projects/demo",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo vibeos-hello",
+      "description": "Echo the string vibeos-hello"
+    },
+    "tool_response": {
+      "stdout": "vibeos-hello",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_use_id": "toolu_01TasP8x8HpATgviC746DjPQ",
+    "duration_ms": 571
+  },
+  {
+    "session_id": "11111111-2222-3333-4444-555555555555",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/11111111-2222-3333-4444-555555555555.jsonl",
+    "cwd": "/Users/dev/projects/demo",
+    "permission_mode": "default",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false,
+    "last_assistant_message": "done",
+    "background_tasks": [],
+    "session_crons": []
+  },
+  {
+    "session_id": "11111111-2222-3333-4444-555555555555",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/11111111-2222-3333-4444-555555555555.jsonl",
+    "cwd": "/Users/dev/projects/demo",
+    "hook_event_name": "SessionEnd",
+    "reason": "other"
+  }
+]

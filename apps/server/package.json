@@ -1,0 +1,16 @@
+{
+  "name": "@vibeos/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fastify/websocket": "^11.3.8",
+    "@vibeos/claude-code": "workspace:*",
+    "@vibeos/core": "workspace:*",
+    "fastify": "^5.12.10"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "ws": "^8.23.3"
+  }
+}

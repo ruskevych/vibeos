@@ -1,0 +1,40 @@
+{
+  "name": "vibeos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first command center for AI coding agents (Claude Code, Codex) with a UNIHIKER K10 hardware client.",
+  "packageManager": "pnpm@10.27.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "bootstrap": "node scripts/bootstrap.ts",
+    "dev": "node --watch-path=apps/server/src --watch-path=packages apps/server/src/main.ts",
+    "start": "node apps/server/src/main.ts",
+    "db:migrate": "node apps/server/src/db/migrate-cli.ts",
+    "hooks:install": "node scripts/install-claude-hooks.ts",
+    "hooks:uninstall": "node scripts/install-claude-hooks.ts --uninstall",
+    "demo": "node scripts/demo-events.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:k10": "python3 -m unittest discover -s apps/k10/tests -t apps/k10",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:k10"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@vibeos/claude-code": "workspace:*",
+    "@vibeos/core": "workspace:*"
+  }
+}

@@ -1,0 +1,16 @@
+node_modules/
+coverage/
+.DS_Store
+*.log
+
+# Local runtime data and configuration — never commit
+data/
+.env
+.env.*
+!.env.example
+apps/k10/config.py
+__pycache__/
+*.pyc
+
+# Claude Code local settings
+.claude/settings.local.json

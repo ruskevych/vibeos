@@ -1,0 +1,108 @@
+# AGENTS.md — VibeOS
+
+Canonical instructions for every coding agent (Claude Code, Codex, others). Keep this file short;
+details live in `docs/`. Developed exclusively by AI agents — leave the repo resumable after a
+context reset.
+
+## Start of every task
+
+1. Read this file and `docs/STATE.md` (current status, next task). Nothing else by default.
+2. Pick work from `docs/BACKLOG.md` (highest priority `todo` whose dependencies are `done`),
+   unless the user named a task.
+3. Read only the files relevant to that task. Use `docs/ARCHITECTURE.md` for the module map and
+   `docs/integrations/*.md` for agent payload mappings. Do not scan the whole repo.
+
+## Product in one paragraph
+
+VibeOS is a local-first command center for AI coding agents. Agents (Claude Code via HTTP hooks,
+Codex via its app-server) emit activity that the Mac server normalizes into `AgentEvent`s, stores
+in SQLite, reduces into per-session state, and pushes to clients: a web dashboard (debug UI) and
+a UNIHIKER K10 device (primary product UI). It answers: what are agents doing, who needs me,
+what next.
+
+## Layout
+
+```
+apps/server/        Fastify + node:sqlite + WebSocket. HTTP API, hook endpoint, serves dashboard
+apps/dashboard/     Static, dependency-free ES module UI (no build step), served by the server
+apps/k10/           MicroPython client for the K10 (polls /api/device/summary)
+packages/core/      Pure domain: event schema, statuses, reducer, attention, summaries. No I/O
+packages/integrations/claude-code/   Hook payload → AgentEvent; settings.json merge
+packages/integrations/codex/         app-server message → AgentEvent (client not built yet)
+scripts/            bootstrap, hook installer, demo events
+docs/               STATE, BACKLOG, ARCHITECTURE, DECISIONS, ROADMAP, SESSION_HANDOFF, integrations/
+```
+
+Dependency direction: `apps/*` → `integrations/*` → `core`. `core` imports nothing internal.
+Integrations never import the server. The core never knows agent-specific payload shapes.
+
+## Commands
+
+```bash
+pnpm install            # deps (Node >= 24, pnpm 10)
+pnpm bootstrap          # create .env with device token, migrate DB (idempotent)
+pnpm dev                # server + dashboard on http://localhost:7420, restarts on change
+pnpm demo               # post fake events to a running server
+pnpm test               # vitest (TS)        pnpm test:k10   # python unittest (K10 logic)
+pnpm typecheck          # tsc, no emit       pnpm lint       # eslint + prettier --check
+pnpm format             # prettier --write   pnpm check      # all of the above
+pnpm db:migrate         # apply SQL migrations in apps/server/migrations
+pnpm hooks:install      # add Claude Code hooks to ~/.claude/settings.json (backup first)
+```
+
+TypeScript runs directly via Node type stripping — no build step, no `dist/`. Import local files
+with the `.ts` extension. Only erasable syntax: no `enum`, no `namespace`, no parameter properties.
+
+## Conventions
+
+- TypeScript strict, ESM, `import type` for types. Small modules; pure functions where possible.
+- Validate all external input at the boundary (zod in core/integrations, never trust payloads).
+- New agent = new package in `packages/integrations/<agent>` exporting a pure `normalize*()`
+  function plus fixtures of **real** payloads. Map onto existing `EVENT_TYPES`; extending the
+  normalized model is an architecture change (see below).
+- Status/attention semantics live only in `packages/core/src/reducer.ts`.
+- DB changes: add `apps/server/migrations/NNN_name.sql`. Never edit an applied migration.
+- Dashboard: plain JS with `// @ts-check` + JSDoc types; build DOM with `h()`, never `innerHTML`.
+- K10: MicroPython-compatible Python only; keep hardware calls in `main.py`, logic in `ui.py`.
+
+## Testing
+
+- Every behavior change gets a test next to the code (`*.test.ts`) or in `apps/server/test/`.
+- Integration mappings are tested against captured real payloads in `fixtures/` (sanitize paths,
+  ids, prompts first). Payloads written from docs only must be labeled as such.
+- Run `pnpm check` (or the relevant subset) before declaring work done. Report per-stage results.
+  Never claim tests passed without running them. Say explicitly what was not verified
+  (e.g. "not tested on K10 hardware").
+
+## Security (non-negotiable)
+
+- Server binds `127.0.0.1` by default. Non-local requests need `Authorization: Bearer
+$VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checked (DNS rebinding).
+- Never expose shell execution or arbitrary commands through any API.
+- Never auto-approve agent actions. Approval/control features require an explicit design in
+  `docs/DECISIONS.md` first, with per-action user confirmation on a trusted surface.
+- The Claude hook endpoint must always reply `204` with an empty body (a JSON body is a decision).
+- Store minimal, truncated, redacted payloads. Never commit `.env`, `data/`, `apps/k10/config.py`,
+  tokens, API keys, personal data, or captured session contents.
+
+## Changing architecture
+
+- Do not silently change decisions recorded in `docs/DECISIONS.md`. To change one, add a new ADR
+  that supersedes it, and update `docs/ARCHITECTURE.md` in the same change.
+- No new runtime dependency without a concrete reason stated in the commit/ADR. Prefer Node
+  built-ins. No Docker, Redis, queues, microservices, ORMs, or frontend frameworks without an ADR.
+- No speculative abstractions: build the second adapter before generalizing the first.
+
+## Keeping docs current (part of "done")
+
+- `docs/BACKLOG.md`: update task status when you start/finish; add discovered tasks with IDs.
+- `docs/STATE.md`: update when a milestone or the "next task" changes. Keep it under ~60 lines.
+- `docs/SESSION_HANDOFF.md`: overwrite at the end of a significant session (what/changed/tested/
+  issues/exact next step).
+- Don't create new docs that duplicate existing ones; edit the existing file.
+
+## Git
+
+- Small, focused commits; subject ≤ 72 chars, imperative. One task (backlog ID) per commit when
+  practical, e.g. `VOS-012: add Codex app-server client`.
+- Never commit secrets or local data. Never force-push `main`.

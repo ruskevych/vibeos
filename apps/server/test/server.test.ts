@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { WebSocket } from 'ws';
+import type { AgentEvent } from '@vibeos/core';
+import { buildApp } from '../src/app.ts';
+import { loadConfig } from '../src/config.ts';
+import { Store } from '../src/db/store.ts';
+
+const TOKEN = 'test-token-0123456789abcdef';
+const fixture = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../../packages/integrations/claude-code/fixtures/headless-session.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+) as Record<string, unknown>[];
+
+function event(overrides: Partial<AgentEvent> = {}): AgentEvent {
+  return {
+    id: 'evt-1',
+    agent: 'codex',
+    sessionId: 'thr_1',
+    project: 'vibeos',
+    eventType: 'approval.requested',
+    timestamp: '2026-01-01T00:00:00.000Z',
+    payload: { summary: 'Run: rm -rf dist' },
+    ...overrides,
+  };
+}
+
+let store: Store;
+let app: Awaited<ReturnType<typeof buildApp>>;
+
+beforeEach(async () => {
+  store = new Store(':memory:');
+  app = await buildApp({ store, config: { deviceToken: TOKEN } });
+});
+afterEach(async () => {
+  await app.close();
+  store.close();
+});
+
+describe('server', () => {
+  it('reports health', async () => {
+    const res = await app.inject({ url: '/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'ok', version: '0.1.0' });
+  });
+
+  it('ingests, deduplicates and exposes normalized events', async () => {
+    const first = await app.inject({ method: 'POST', url: '/api/events', payload: event() });
+    expect(first.statusCode).toBe(202);
+    expect(first.json()).toEqual({ duplicate: false, seq: 1 });
+    const again = await app.inject({ method: 'POST', url: '/api/events', payload: event() });
+    expect(again.json()).toEqual({ duplicate: true });
+
+    const ov = (await app.inject({ url: '/api/overview' })).json();
+    expect(ov.overview).toMatchObject({ attentionCount: 1, indicator: 'attention' });
+    expect(ov.attention[0]).toMatchObject({ key: 'codex:thr_1', status: 'waiting_for_approval' });
+    expect(ov.recent).toHaveLength(1);
+
+    const detail = (await app.inject({ url: '/api/sessions/codex%3Athr_1' })).json();
+    expect(detail.events[0].seq).toBe(1);
+
+    const dismissed = await app.inject({
+      method: 'POST',
+      url: '/api/sessions/codex%3Athr_1/dismiss',
+    });
+    expect(dismissed.json().session.attention).toBeNull();
+    expect((await app.inject({ url: '/api/attention' })).json()).toEqual([]);
+  });
+
+  it('rejects invalid events', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/events',
+      payload: event({ eventType: 'nope' as never }),
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('accepts real Claude Code hook payloads with an empty 204 response', async () => {
+    for (const payload of fixture) {
+      const res = await app.inject({ method: 'POST', url: '/hooks/claude-code', payload });
+      expect(res.statusCode).toBe(204);
+      expect(res.body).toBe('');
+    }
+    // Garbage must never produce a non-2xx that Claude Code would surface as a hook error.
+    expect(
+      (await app.inject({ method: 'POST', url: '/hooks/claude-code', payload: { x: 1 } }))
+        .statusCode,
+    ).toBe(204);
+    const [session] = (await app.inject({ url: '/api/sessions' })).json();
+    expect(session).toMatchObject({
+      agent: 'claude-code',
+      project: 'demo',
+      status: 'completed',
+      eventCount: 5,
+    });
+  });
+
+  it('requires a token for non-local requests and blocks DNS rebinding', async () => {
+    const remote = { remoteAddress: '192.168.1.50' };
+    expect((await app.inject({ url: '/api/device/summary', ...remote })).statusCode).toBe(401);
+    const ok = await app.inject({
+      url: '/api/device/summary',
+      ...remote,
+      headers: { authorization: `Bearer ${TOKEN}`, 'x-device-id': 'k10-1' },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ v: 1, active: 0, indicator: 'idle' });
+    expect((await app.inject({ url: '/api/system' })).json().devices[0]).toMatchObject({
+      id: 'k10-1',
+    });
+
+    expect(
+      (await app.inject({ url: '/api/sessions', headers: { host: 'evil.example:7420' } }))
+        .statusCode,
+    ).toBe(401);
+    const hook = await app.inject({
+      method: 'POST',
+      url: '/hooks/claude-code',
+      payload: fixture[0],
+      ...remote,
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    expect(hook.statusCode).toBe(403);
+  });
+
+  it('pushes events over WebSocket', async () => {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = app.server.address() as { port: number };
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const messages: { type: string }[] = [];
+    const gotEvent = new Promise<void>((resolve) => {
+      ws.on('message', (data) => {
+        const msg = JSON.parse(String(data));
+        messages.push(msg);
+        if (msg.type === 'hello')
+          void app.inject({ method: 'POST', url: '/api/events', payload: event({ id: 'ws-1' }) });
+        if (msg.type === 'event') resolve();
+      });
+    });
+    await gotEvent;
+    ws.close();
+    expect(messages.map((m) => m.type)).toEqual(['hello', 'event']);
+    expect(messages[1]).toMatchObject({
+      event: { id: 'ws-1', seq: 1 },
+      session: { key: 'codex:thr_1' },
+    });
+  });
+});
+
+describe('config', () => {
+  it('refuses to bind a LAN interface without a strong token', () => {
+    expect(() => loadConfig({ VIBEOS_HOST: '0.0.0.0' })).toThrow(/VIBEOS_DEVICE_TOKEN/);
+    expect(() =>
+      loadConfig({ VIBEOS_HOST: '0.0.0.0', VIBEOS_DEVICE_TOKEN: 'change-me' }),
+    ).toThrow();
+    expect(loadConfig({ VIBEOS_HOST: '0.0.0.0', VIBEOS_DEVICE_TOKEN: TOKEN }).host).toBe('0.0.0.0');
+    expect(loadConfig({}).host).toBe('127.0.0.1');
+  });
+});

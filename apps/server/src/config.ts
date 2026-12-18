@@ -1,0 +1,39 @@
+import { existsSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
+
+export const REPO_ROOT = resolve(import.meta.dirname, '../../..');
+export const VERSION = '0.1.0';
+
+export interface Config {
+  host: string;
+  port: number;
+  dbPath: string;
+  deviceToken: string | null;
+}
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+
+export function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host);
+}
+
+/** Load `.env` from the repo root (if present) into process.env without overriding it. */
+export function loadDotEnv(path = join(REPO_ROOT, '.env')): void {
+  if (existsSync(path)) process.loadEnvFile(path);
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const host = env.VIBEOS_HOST || '127.0.0.1';
+  const port = Number(env.VIBEOS_PORT || 7420);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`invalid VIBEOS_PORT`);
+  const rawDb = env.VIBEOS_DB_PATH || 'data/vibeos.db';
+  const dbPath = rawDb === ':memory:' || isAbsolute(rawDb) ? rawDb : join(REPO_ROOT, rawDb);
+  const token = env.VIBEOS_DEVICE_TOKEN?.trim();
+  const deviceToken = token && token !== 'change-me' ? token : null;
+  if (!isLoopbackHost(host) && (!deviceToken || deviceToken.length < 24)) {
+    throw new Error(
+      `Refusing to bind ${host} without a strong VIBEOS_DEVICE_TOKEN (>= 24 chars). Run \`pnpm bootstrap\`.`,
+    );
+  }
+  return { host, port, dbPath, deviceToken };
+}

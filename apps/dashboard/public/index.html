@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VibeOS</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">VIBE<span>OS</span></div>
+      <div id="stats" class="stats"></div>
+      <div id="conn" class="conn" title="WebSocket connection">offline</div>
+    </header>
+    <main>
+      <section class="col">
+        <h2>Attention <span id="attention-count" class="count"></span></h2>
+        <div id="attention" class="list"></div>
+        <h2>Sessions</h2>
+        <div id="sessions" class="grid"></div>
+      </section>
+      <aside class="col">
+        <div id="detail" class="detail" hidden></div>
+        <h2>Activity</h2>
+        <ol id="timeline" class="timeline"></ol>
+      </aside>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,47 @@
+# Claude Code integration
+
+Source of truth: https://code.claude.com/docs/en/hooks (read 2026-12-18). Real payloads captured
+from Claude Code **2.1.170** (`claude -p`) are in `packages/integrations/claude-code/fixtures/`.
+
+## Transport
+
+`pnpm hooks:install` adds, for each event below, a matcher-less group with
+`{ "type": "http", "url": "http://127.0.0.1:7420/hooks/claude-code", "timeout": 2 }` to
+`~/.claude/settings.json` (or `--settings <file>`). Existing hooks are preserved; our handlers are
+identified by the `/hooks/claude-code` URL; a backup is written first. `pnpm hooks:uninstall`
+removes only ours. Claude Code POSTs the same JSON a command hook gets on stdin.
+
+Behavioral guarantees from the docs: non-2xx, connection refused, and non-JSON bodies are
+**non-blocking errors**; only `onFailure: "block"` or a 2xx JSON decision body can block. We set
+neither. HTTP hooks are synchronous, so the server must answer fast (it does: in-process SQLite).
+Settings `allowedHttpHookUrls` (if the user has it) must include the URL.
+
+## Mapping (`normalize.ts`)
+
+| Hook               | Key fields used                                 | → eventType                                                                                                | Notes                                                                                         |
+| ------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| SessionStart       | source, model, cwd                              | session.started                                                                                            | **Not observed** in `claude -p` on 2.1.170 — reducer tolerates sessions that start mid-stream |
+| SessionEnd         | reason                                          | session.ended                                                                                              | observed (`reason: "other"` in -p)                                                            |
+| UserPromptSubmit   | prompt                                          | prompt.submitted                                                                                           | `text` = truncated, redacted prompt → `currentTask`                                           |
+| PreToolUse         | tool_name, tool_input, tool_use_id              | tool.started                                                                                               | summary e.g. `Bash: pnpm test`                                                                |
+| PostToolUse        | tool_name, tool_input, tool_use_id, duration_ms | tool.completed                                                                                             | `tool_response` is never stored                                                               |
+| PostToolUseFailure | tool_name, error, is_interrupt                  | tool.failed / turn.interrupted                                                                             | not yet observed live                                                                         |
+| PermissionRequest  | tool_name, tool_input (no tool_use_id)          | approval.requested                                                                                         | not yet observed live (−p denies silently)                                                    |
+| Notification       | notification_type, message                      | input.requested for `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`; else notification | `permission_prompt` stays a notification (PermissionRequest covers it)                        |
+| Stop               | last_assistant_message                          | turn.completed (attention: review)                                                                         | observed                                                                                      |
+| StopFailure        | error (rate_limit, server_error, …)             | turn.failed (attention: error)                                                                             | not yet observed live                                                                         |
+| other              | —                                               | notification                                                                                               | defensive; not installed                                                                      |
+
+Common fields observed on every captured payload: `session_id`, `transcript_path`, `cwd`,
+`hook_event_name`; `permission_mode` on most. `prompt_id` (documented) was **absent** on 2.1.170.
+Project = `basename(cwd)`. Subagent tool calls share the parent `session_id` (docs; `agent_id` set).
+
+Ids: tool events `claude-code:<session>:<hook>:<tool_use_id>`; others hash the payload.
+
+## Known gaps
+
+- PermissionRequest / Notification / StopFailure / PostToolUseFailure mappings are tested against
+  documented shapes, not captured payloads — capture them from an interactive session (VOS-011).
+- After `Stop`, `SessionEnd` clears the review attention (user exited). In interactive use the
+  session stays open, so review attention persists until the next prompt or a dismissal.
+- Hooks fire only for sessions started after installation.

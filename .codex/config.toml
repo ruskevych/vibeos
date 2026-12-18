@@ -1,0 +1,7 @@
+# Project-scoped Codex configuration. Codex loads this only when the project is trusted
+# (projects."<path>".trust_level = "trusted" in ~/.codex/config.toml).
+# Instructions for agents live in AGENTS.md, which Codex reads as project docs.
+# Only documented keys are used here; model choice is left to the user's own config.
+
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
