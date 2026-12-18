@@ -23,22 +23,24 @@ Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 - AC: if `SessionStart` does not fire over http, document it and decide (ADR) whether to add a
   tiny `command` hook fallback.
 
-### VOS-012 · P1 · todo — Codex: verify app-server and choose the observation strategy
+### VOS-013 · P1 · todo — Codex hooks adapter (user's interactive sessions)
 
-Install Codex CLI; run `codex app-server generate-ts --out <tmp>`; check against
-`packages/integrations/codex/src/normalize.ts`. Answer: can a client observe threads owned by the
-interactive TUI? Evaluate options in `docs/integrations/codex.md`.
+Per ADR-014. `normalizeCodexHook()` in `packages/integrations/codex` (Claude-like stdin payload,
+see docs/integrations/codex.md), `POST /hooks/codex` (loopback only, always 2xx), and
+`pnpm codex-hooks:install` merging an async `curl --data-binary @-` forwarder into
+`~/.codex/hooks.json` with backup (ask the user before touching their real file).
 
-- AC: ADR recording the chosen strategy; mapper fixed against generated types; capability matrix
-  updated with verified/unverified marks. Do not commit generated schema dumps larger than needed.
+- AC: unit tests from docs-shaped payloads, then real payloads captured from an authenticated
+  interactive Codex session (user must install/log in and trust the hook via `/hooks`); confirm
+  the hook command runs through a shell and never blocks when the server is down.
 
-### VOS-013 · P1 · todo — Codex app-server client (read-only) · deps: VOS-012
+### VOS-014 · P2 · todo — Codex app-server client (VibeOS-run threads + discovery)
 
-Spawn/attach per ADR, `initialize`/`initialized`, track thread→cwd, feed `normalizeCodexMessage`
-into `store.ingest`. Never answer approval requests (leave them to the user's Codex UI).
+stdio JSON-RPC client: `initialize`/`initialized`, `thread/list` for discovery, feed
+`normalizeCodexMessage` into `store.ingest`, restart with backoff. Never answers approvals.
 
-- AC: e2e test against a real app-server (skipped with a clear message when `codex` is absent);
-  sessions appear on the dashboard; reconnect on process exit with backoff.
+- AC: e2e test against a real `codex app-server` (skipped with a message when absent), reusing the
+  isolated-`CODEX_HOME` technique; fixtures already in `packages/integrations/codex/fixtures/`.
 
 ### VOS-020 · P1 · todo — K10 hardware bring-up
 
@@ -136,5 +138,8 @@ destructive ops, audit log. Design only; implementation is separate tasks.
 - VOS-006 Codex mapper (docs-based) + capability doc.
 - VOS-007 Dashboard: overview, attention queue, session cards, detail + dismiss, live timeline.
 - VOS-008 K10 client draft (pure logic tested under CPython).
+- VOS-012 Codex verified (0.179.0): generated schema, live app-server capture, mapper fixed
+  (new request types, `idle` ignored, `systemError`, `emittedAtMs`, project from `thread.cwd`),
+  strategy ADR-014.
 - VOS-009 Voice foundation: `packages/voice` (intents, rules parser, responses),
   `POST /api/voice/intent`, K10 `voice.py` + focus/mute + button fallback, `tools/probe.py`.

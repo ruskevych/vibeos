@@ -1,33 +1,28 @@
-# Session handoff — 2026-12-18 (voice foundation, Claude Code)
+# Session handoff — 2026-12-18 (VOS-012 Codex verification, Claude Code)
 
 ## Implemented
 
-- Claude Code hooks installed globally (user-approved), raw capture on (`VIBEOS_CAPTURE_DIR`).
-- Voice (M8) foundation per user request: `packages/voice` (8 normalized intents, rules parser,
-  TTS-friendly responses), `POST /api/voice/intent`, K10 `voice.py` (offline command table +
-  dispatcher), focus/mute state, hold-A = previous session, hold-B mute/focus, on-screen
-  response line, focus-aware LEDs, `apps/k10/tools/probe.py`. CI actions bumped to Node 24 majors.
-
-## Key finding
-
-Official K10 docs document **no MicroPython speech recognition or TTS**. ASR is documented for
-Arduino and Mind+ only; TTS only as a Mind+ block. Nothing calls a speech API yet (ADR-013).
+- Installed Codex CLI 0.179.0 in the scratchpad only (not global, no login). Generated the
+  app-server TS/JSON schema; ran a live app-server in an isolated `CODEX_HOME`.
+- Mapper (`packages/integrations/codex/src/normalize.ts`) fixed against the real protocol: added
+  `item/permissions/requestApproval`, `item/tool/requestUserInput`, `mcpServer/elicitation/request`;
+  `waitingOnUserInput`; ignore `idle`/`notLoaded`; `emittedAtMs` timestamps; project from `thread.cwd`.
+- Real sanitized fixture: `packages/integrations/codex/fixtures/app-server-failed-turn.json`.
+- ADR-014: Codex hooks = primary channel for the user's sessions; app-server = VibeOS-run threads.
 
 ## Tested
 
-- `pnpm check`: typecheck, lint, vitest (voice parser/responses, voice endpoint incl. auth and
-  "never executes instructions"), K10 unittest (voice table, local commands, button fallback,
-  focus LEDs) — passing at commit time.
-- Live: K10 Python client (CPython) → running server: summary GET, voice intents, empty-body dismiss.
-- NOT tested: anything on K10 hardware; speech recognition/TTS (no API); Mode B audio.
+- `pnpm check` passing at commit time (incl. replay of the live fixture).
+- NOT verified: Codex hooks firing (none fired in unauthenticated app-server runs); approval and
+  user-input requests (schema only); anything needing a logged-in Codex.
 
 ## Outstanding
 
-- VOS-011 still waiting for interactive permission/notification/failure payloads (captures so far:
-  PreToolUse, PostToolUse, Stop, UserPromptSubmit only).
-- VOS-023 needs a user decision once the probe has run (Arduino vs MicroPython for voice).
+- VOS-011 still needs interactive Claude permission/notification/failure payloads.
+- The schema dump lives only in the scratchpad (regenerate with `codex app-server generate-ts`).
 
 ## Exact next step
 
-With the K10 on hand: VOS-020 bring-up and VOS-022 probe (same session). Without it: VOS-012
-(install Codex, generate app-server types).
+VOS-013: implement `normalizeCodexHook` + `POST /hooks/codex` + installer for `~/.codex/hooks.json`
+(dry-run by default). Live capture requires the user to install and log in to Codex and trust the
+hook via `/hooks`.

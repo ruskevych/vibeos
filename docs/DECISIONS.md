@@ -81,3 +81,14 @@ but never executed until a control ADR exists; (5) no hardware speech call is wr
 `apps/k10/tools/probe.py` verifies it on the device; until then responses are shown on screen and
 every voice command has a button equivalent. Whether to move the K10 client to Arduino for
 documented ASR is deferred to VOS-023 (user decision).
+
+### ADR-014 Codex: hooks for the user's sessions, app-server for VibeOS-run threads (2026-12-18)
+
+Supersedes the open question in ADR-011. Verified with Codex 0.179.0: app-server streams events
+only for threads loaded in its own process and has no method to subscribe to another process's
+thread, so it cannot observe the user's interactive Codex sessions. Codex has Claude-style
+lifecycle hooks (`~/.codex/hooks.json`) that run inside the user's own Codex process, but only
+`command` handlers (no HTTP) and only after the user trusts them. Decision: primary channel =
+an async command hook that forwards stdin to `POST /hooks/codex` on loopback (VOS-013); the
+app-server client is secondary, for threads VibeOS starts and for `thread/list` discovery
+(VOS-014). Neither channel ever answers approval requests.

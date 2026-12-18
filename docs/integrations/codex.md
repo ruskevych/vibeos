@@ -1,52 +1,78 @@
 # Codex integration
 
-Sources (read 2026-12-18): Codex app-server docs (developers.openai.com/codex/app-server, now
-served from learn.chatgpt.com/docs/app-server), `openai/codex` → `codex-rs/app-server/README.md`,
-Codex config reference. **Codex CLI is not installed on the dev machine; nothing below was run.**
+Verified 2026-12-18 with **Codex CLI 0.179.0** (`npm i @openai/codex`, installed in a scratch
+dir, not globally): `codex app-server generate-ts` / `generate-json-schema`, plus a live
+app-server run in an isolated `CODEX_HOME` **without authentication** (model calls fail with 401,
+everything else works). Docs: learn.chatgpt.com/docs/app-server, …/docs/hooks.
 
-## Mechanism
+## Observation strategy (ADR-014)
 
-`codex app-server` speaks JSON-RPC 2.0 (no `jsonrpc` field on the wire) over **stdio JSONL**
-(default; WebSocket/unix listeners exist, WebSocket marked experimental). Handshake: `initialize`
-(`clientInfo {name,title,version}`, optional `capabilities`) then `initialized` notification.
-Exact types for the installed version: `codex app-server generate-ts --out <dir>` — this is the
-required source of truth before building the client.
+| Channel                                                                    | Covers                                                                        | Status                                                               |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| **Codex hooks** (`~/.codex/hooks.json`, `command` handlers, `async: true`) | The user's own interactive Codex sessions (CLI, desktop app)                  | Chosen as primary. Config + payload **docs-verified only** (VOS-013) |
+| **app-server client** (stdio JSON-RPC)                                     | Threads VibeOS itself runs/resumes; `thread/list` discovery of stored threads | Protocol **verified live**; client not built (VOS-014)               |
 
-## Capability matrix
+Why: app-server streams events only for threads loaded in _that_ process (`thread/loaded/list`
+is per-process; no subscribe-to-foreign-thread method exists in the generated `ClientRequest`
+list). Hooks fire inside whatever Codex process the user runs, like Claude Code hooks.
 
-| Capability       | API (documented)                                                                                                                                                                                     | VibeOS status                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Thread discovery | `thread/list` (stored threads, filter by `sourceKinds`, `cwd`), `thread/loaded/list`                                                                                                                 | not built                                        |
-| Thread lifecycle | `thread/start`, `thread/resume`, `thread/read`, `thread/fork`, notifications `thread/started`, `thread/closed`, `thread/status/changed` (`idle`, `active`+`activeFlags`, `systemError`, `notLoaded`) | mapped                                           |
-| Turn lifecycle   | `turn/start`, `turn/steer`, `turn/interrupt`; `turn/started`, `turn/completed` (`completed`/`interrupted`/`failed`)                                                                                  | mapped                                           |
-| Item lifecycle   | `item/started`, `item/completed`; types `commandExecution`, `fileChange`, `mcpToolCall`, `agentMessage`, `reasoning`, … ; deltas `item/*/delta`                                                      | mapped (tool-like items only; deltas ignored)    |
-| Approvals        | server requests `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`; `serverRequest/resolved`                                                                                 | mapped read-only; **never answered**             |
-| Errors           | `error` notification (`willRetry`, `codexErrorInfo`)                                                                                                                                                 | mapped (`willRetry` → notification)              |
-| Token usage      | `thread/tokenUsage/updated` (payload unconfirmed)                                                                                                                                                    | not mapped                                       |
-| Resume           | `thread/resume`                                                                                                                                                                                      | not built                                        |
-| Interrupt        | `turn/interrupt {threadId, turnId}`                                                                                                                                                                  | not built — control is out of scope until an ADR |
+## app-server: verified facts
 
-## The open question (blocks the client design)
+- Transport: `codex app-server` = stdio JSONL (`--listen ws://|unix://` also exist). Handshake
+  `initialize {clientInfo:{name,title,version}, capabilities?}` → result `{userAgent, codexHome,
+platformFamily, platformOs}`; then `initialized` notification. Notifications carry `emittedAtMs`.
+- Live sequence for one turn (fixture `packages/integrations/codex/fixtures/app-server-failed-turn.json`):
+  `thread/started` → `thread/status/changed {active, activeFlags: []}` → `turn/started` →
+  `item/started|completed (userMessage)` → `error {willRetry: true}` ×N →
+  `thread/status/changed {systemError}` → `turn/completed {status: "failed", error}`.
+- `Thread` has `id`, `sessionId`, `cwd`, `preview`, `source` (e.g. `"vscode"` for app-server
+  threads), `status`, `parentThreadId` (subagents), `path` (rollout file).
+- `ThreadStatus`: `notLoaded | idle | systemError | active{activeFlags: waitingOnApproval|waitingOnUserInput}`.
+- `TurnStatus`: `completed | interrupted | failed | inProgress`. Item notifications carry
+  `threadId` and `turnId`.
+- Server requests (from generated types; not seen live): `item/commandExecution/requestApproval`,
+  `item/fileChange/requestApproval`, `item/permissions/requestApproval`,
+  `item/tool/requestUserInput` (experimental), `mcpServer/elicitation/request`, `item/tool/call`,
+  plus legacy `applyPatchApproval` / `execCommandApproval`. `serverRequest/resolved` notification.
+- Hooks configured in `CODEX_HOME/hooks.json` are **loaded** by app-server (it warns about timeout
+  clamping), but in our unauthenticated runs **no hook fired** (not even UserPromptSubmit), sync or
+  async, with `--dangerously-bypass-hook-trust` (scratch home only). Unknown whether hooks run in
+  app-server threads at all or only after a model call — verify in VOS-013 with an authenticated
+  interactive session.
 
-app-server emits events for threads **it** runs/resumes. The docs do not confirm that a separate
-client can subscribe to live events of a thread owned by another process (e.g. the user's
-interactive Codex TUI). Options to evaluate in VOS-012:
+## Mapping (`normalize.ts`)
 
-1. VibeOS-hosted sessions: the user starts Codex work through an app-server VibeOS spawns
-   (full live events, approvals visible). Changes the user's workflow.
-2. Discovery-only for external sessions: poll `thread/list` / `thread/read` for status
-   (coarse, but no workflow change).
-3. Codex hooks/`notify` (config docs mention project hooks for trusted projects) as a
-   Claude-like push channel — verify against Codex docs.
+| Message                                                                                                  | → eventType                                     | Notes                                                                                             |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| thread/started                                                                                           | session.started                                 | project = basename(`thread.cwd`) — live-verified                                                  |
+| thread/closed                                                                                            | session.ended                                   |                                                                                                   |
+| turn/started                                                                                             | turn.started                                    | live                                                                                              |
+| turn/completed                                                                                           | turn.completed / turn.interrupted / turn.failed | `failed` live-verified                                                                            |
+| item/started, item/completed                                                                             | tool.started / tool.completed / tool.failed     | commandExecution, fileChange, mcpToolCall, webSearch only                                         |
+| item/commandExecution/requestApproval, item/fileChange/requestApproval, item/permissions/requestApproval | approval.requested                              | schema only; **never answered** by VibeOS                                                         |
+| item/tool/requestUserInput, mcpServer/elicitation/request                                                | input.requested                                 | schema only                                                                                       |
+| serverRequest/resolved                                                                                   | approval.resolved                               |                                                                                                   |
+| thread/status/changed                                                                                    | status.changed                                  | `active` flags + `systemError` only; `idle`/`notLoaded` ignored (turn result carries the outcome) |
+| error                                                                                                    | notification if `willRetry`, else error         | live                                                                                              |
 
-Do not pick without verifying against an installed Codex. Record the outcome as an ADR.
+## Codex hooks: docs-verified facts (for VOS-013)
+
+- Files: `~/.codex/hooks.json` (user), `.codex/hooks.json` (trusted projects), or `[hooks]` in
+  `config.toml`. Shape mirrors Claude: `{"hooks": {"PostToolUse": [{"matcher": "...", "hooks":
+[{"type": "command", "command": "...", "async": true, "timeout": 5}]}]}}`.
+- Events (PascalCase): SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PermissionRequest,
+  PostToolUse, Stop, Interrupt, PreCompact, PostCompact, SubagentStart, SubagentStop,
+  PreModelRequest, PostModelRequest. Handler types: `command`, `mcpTool`, `prompt`, `agent` —
+  **no `http` type**, so a forwarder command (e.g. `curl --data-binary @-`) is needed.
+- stdin: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model`, `turn_id`,
+  `permission_mode`, plus per-event `tool_name`/`tool_input`/`tool_use_id`/`tool_response`,
+  `prompt`, `last_assistant_message`, `source`, `reason`.
+- `async: true` hooks cannot block or control anything. SessionEnd always runs synchronously
+  (timeout clamped to ≤ 3 s; confirmed by app-server warnings).
+- **Trust:** non-managed hooks are skipped until the user reviews and trusts them (`/hooks` in the
+  CLI, Settings › Hooks in the app); trust is tied to the hook's hash.
 
 ## Project config
 
 `.codex/config.toml` is honored only for trusted projects; ours sets only `approval_policy` and
 `sandbox_mode`. Codex reads `AGENTS.md` as project instructions.
-
-## Mapper
-
-`packages/integrations/codex/src/normalize.ts` — docs-based, tested with hand-written shapes in
-`codex.test.ts`. Replace those with fixtures generated/captured from a real app-server.

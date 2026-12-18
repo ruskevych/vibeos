@@ -1,11 +1,13 @@
 /**
  * Map Codex app-server JSON-RPC notifications / server requests to normalized events.
  *
- * STATUS: written against the public app-server docs (Dec 2026), NOT yet verified against
- * `codex app-server generate-ts` output or a live server. See docs/integrations/codex.md.
+ * STATUS: checked against `codex app-server generate-ts` from Codex 0.179.0 and against real
+ * messages captured from a live (unauthenticated) app-server — see fixtures/. Approval and
+ * user-input requests are mapped from the generated types only (not yet seen live).
  * Unknown or uninteresting messages return null (deltas, reasoning, agent messages).
  */
 import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
 import type { AgentEvent, EventType, SessionStatus } from '@vibeos/core';
 import { truncate } from '@vibeos/core';
 
@@ -15,11 +17,21 @@ export interface RpcMessage {
   id?: number | string;
   method: string;
   params?: unknown;
+  /** Present on app-server notifications (Unix ms). */
+  emittedAtMs?: number;
 }
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+
+interface Classified {
+  threadId?: string;
+  type: EventType;
+  payload: Obj;
+  key?: string;
+  cwd?: string;
+}
 
 function describeItem(item: Obj): string | null {
   switch (item.type) {
@@ -28,7 +40,7 @@ function describeItem(item: Obj): string | null {
     case 'fileChange':
       return 'Edit files';
     case 'mcpToolCall':
-      return truncate(`MCP: ${str(item.tool) ?? str(item.server) ?? 'tool'}`, 120);
+      return truncate(`MCP: ${str(item.server) ?? '?'}/${str(item.tool) ?? 'tool'}`, 120);
     case 'webSearch':
       return 'Web search';
     default:
@@ -36,22 +48,23 @@ function describeItem(item: Obj): string | null {
   }
 }
 
-/** Map app-server thread status objects onto normalized statuses. */
+/**
+ * Map ThreadStatus onto normalized statuses. `idle` and `notLoaded` return null on purpose: a
+ * thread goes idle after every turn, and turn/completed already carries completed/failed.
+ */
 export function mapThreadStatus(status: unknown): SessionStatus | null {
   const s = obj(status);
-  const type = str(s.type) ?? str(status);
-  if (type === 'idle') return 'idle';
-  if (type === 'systemError') return 'failed';
-  if (type === 'active') {
+  if (s.type === 'systemError') return 'failed';
+  if (s.type === 'active') {
     const flags = Array.isArray(s.activeFlags) ? s.activeFlags : [];
-    return flags.includes('waitingOnApproval') ? 'waiting_for_approval' : 'working';
+    if (flags.includes('waitingOnApproval')) return 'waiting_for_approval';
+    if (flags.includes('waitingOnUserInput')) return 'waiting_for_input';
+    return 'working';
   }
   return null;
 }
 
-function classify(
-  msg: RpcMessage,
-): { threadId?: string; type: EventType; payload: Obj; key?: string } | null {
+function classify(msg: RpcMessage): Classified | null {
   const p = obj(msg.params);
   const threadId = str(p.threadId);
   const turn = obj(p.turn);
@@ -63,6 +76,7 @@ function classify(
         threadId: str(thread.id),
         type: 'session.started',
         payload: { summary: str(thread.preview) },
+        cwd: str(thread.cwd),
       };
     }
     case 'thread/closed':
@@ -102,7 +116,7 @@ function classify(
           summary: truncate(`Run: ${str(p.command) ?? 'command'}`, 120),
           reason: str(p.reason),
         },
-        key: str(p.itemId),
+        key: str(p.approvalId) ?? str(p.itemId),
       };
     case 'item/fileChange/requestApproval':
       return {
@@ -110,6 +124,29 @@ function classify(
         type: 'approval.requested',
         payload: { summary: 'Apply file changes', reason: str(p.reason) },
         key: str(p.itemId),
+      };
+    case 'item/permissions/requestApproval':
+      return {
+        threadId,
+        type: 'approval.requested',
+        payload: { summary: 'Grant extra permissions', reason: str(p.reason) },
+        key: str(p.itemId),
+      };
+    case 'item/tool/requestUserInput': {
+      const questions = Array.isArray(p.questions) ? p.questions : [];
+      const first = str(obj(questions[0]).question) ?? 'Codex has a question';
+      return {
+        threadId,
+        type: 'input.requested',
+        payload: { summary: truncate(first, 120) },
+        key: str(p.itemId),
+      };
+    }
+    case 'mcpServer/elicitation/request':
+      return {
+        threadId,
+        type: 'input.requested',
+        payload: { summary: truncate(`MCP ${str(p.serverName) ?? 'server'} needs input`, 120) },
       };
     case 'serverRequest/resolved':
       return { threadId, type: 'approval.resolved', payload: {} };
@@ -131,7 +168,8 @@ function classify(
 }
 
 /**
- * @param projectFor resolves a thread id to a project name (the client tracks thread cwd).
+ * @param projectFor resolves a thread id to a project name; the client should remember the cwd
+ *   from thread/start or thread/started. thread/started itself carries `thread.cwd`.
  */
 export function normalizeCodexMessage(
   msg: RpcMessage,
@@ -146,13 +184,14 @@ export function normalizeCodexMessage(
       .update(JSON.stringify(msg.params ?? null))
       .digest('hex')
       .slice(0, 16);
+  const at = typeof msg.emittedAtMs === 'number' ? new Date(msg.emittedAtMs) : receivedAt;
   return {
     id: `${AGENT_ID}:${c.threadId}:${msg.method}:${suffix}`,
     agent: AGENT_ID,
     sessionId: c.threadId,
-    project: projectFor(c.threadId),
+    project: projectFor(c.threadId) || (c.cwd ? basename(c.cwd) : ''),
     eventType: c.type,
-    timestamp: receivedAt.toISOString(),
+    timestamp: at.toISOString(),
     payload: Object.fromEntries(
       Object.entries({ ...c.payload, method: msg.method }).filter(([, v]) => v !== undefined),
     ),

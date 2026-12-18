@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { Session } from '@vibeos/core';
 import { applyEvent } from '@vibeos/core';
 import type { RpcMessage } from './index.ts';
 import { mapThreadStatus, normalizeCodexMessage } from './index.ts';
 
-// Shapes follow the public app-server docs; replace with generated-schema fixtures (see BACKLOG).
+// Hand-written shapes follow the generated app-server types (Codex 0.179.0); the real-capture test
+// below replays messages recorded from a live app-server.
 const at = new Date('2026-01-01T00:00:00.000Z');
 const project = () => 'billing-api';
 
@@ -82,7 +84,10 @@ describe('normalizeCodexMessage', () => {
     expect(mapThreadStatus({ type: 'active', activeFlags: ['waitingOnApproval'] })).toBe(
       'waiting_for_approval',
     );
-    expect(mapThreadStatus({ type: 'idle' })).toBe('idle');
+    expect(mapThreadStatus({ type: 'active', activeFlags: ['waitingOnUserInput'] })).toBe(
+      'waiting_for_input',
+    );
+    expect(mapThreadStatus({ type: 'idle' })).toBeNull();
     expect(mapThreadStatus({ type: 'notLoaded' })).toBeNull();
   });
 
@@ -93,5 +98,68 @@ describe('normalizeCodexMessage', () => {
     expect(
       normalizeCodexMessage({ method: 'item/agentMessage/delta', params: { threadId: 't' } }, at),
     ).toBeNull();
+  });
+});
+
+describe('real app-server capture (Codex 0.179.0, unauthenticated → failed turn)', () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL('../fixtures/app-server-failed-turn.json', import.meta.url), 'utf8'),
+  ) as RpcMessage[];
+
+  it('maps the live lifecycle and ends failed', () => {
+    const events = fixture.map((m) => normalizeCodexMessage(m, at)).filter((e) => e !== null);
+    expect(events.map((e) => e.eventType)).toEqual([
+      'session.started',
+      'status.changed',
+      'turn.started',
+      'notification', // error with willRetry: true
+      'status.changed', // live: thread went systemError (not idle) after the failure
+      'turn.failed',
+    ]);
+    expect(events[0]).toMatchObject({ project: 'demo' });
+    expect(events[0]?.timestamp).not.toBe(at.toISOString()); // emittedAtMs used when present
+    const session = events.reduce<Session | undefined>(applyEvent, undefined)!;
+    expect(session).toMatchObject({ status: 'failed', attention: { kind: 'error' } });
+    expect(session.attention?.reason).toMatch(/401 Unauthorized/);
+  });
+});
+
+describe('server requests from the generated schema', () => {
+  it('maps user-input, permission and elicitation requests', () => {
+    const input = normalizeCodexMessage(
+      {
+        id: 1,
+        method: 'item/tool/requestUserInput',
+        params: {
+          threadId: 't',
+          turnId: 'u',
+          itemId: 'i',
+          isBlocking: true,
+          questions: [{ id: 'q', header: 'DB', question: 'Which database?' }],
+        },
+      },
+      at,
+    );
+    expect(input).toMatchObject({
+      eventType: 'input.requested',
+      payload: { summary: 'Which database?' },
+    });
+    const perm = normalizeCodexMessage(
+      { id: 2, method: 'item/permissions/requestApproval', params: { threadId: 't', itemId: 'i' } },
+      at,
+    );
+    expect(perm?.eventType).toBe('approval.requested');
+    const elicit = normalizeCodexMessage(
+      {
+        id: 3,
+        method: 'mcpServer/elicitation/request',
+        params: { threadId: 't', serverName: 'jira' },
+      },
+      at,
+    );
+    expect(elicit).toMatchObject({
+      eventType: 'input.requested',
+      payload: { summary: 'MCP jira needs input' },
+    });
   });
 });
