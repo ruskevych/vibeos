@@ -78,16 +78,16 @@ placeholder API key, `--dangerously-bypass-hook-trust` for that scratch run only
   signal; it fires once per attempt (12 here, retries included), each mapped to `error`.
 - No hook fired in app-server threads in the unauthenticated runs (see above); hooks do fire in exec.
 
-| Hook                      | → eventType                            | Verified |
-| ------------------------- | -------------------------------------- | -------- |
-| SessionStart              | session.started                        | live     |
-| UserPromptSubmit          | prompt.submitted (redacted, 200 chars) | live     |
-| PreToolUse / PostToolUse  | tool.started / tool.completed          | docs     |
-| PermissionRequest         | approval.requested (never answered)    | docs     |
-| Stop                      | turn.completed (+ review attention)    | docs     |
-| Interrupt                 | turn.interrupted                       | docs     |
-| PostModelRequest `failed` | error                                  | live     |
-| SessionEnd                | session.ended                          | live     |
+| Hook                      | → eventType                                     | Verified |
+| ------------------------- | ----------------------------------------------- | -------- |
+| SessionStart              | session.started                                 | live     |
+| UserPromptSubmit          | prompt.submitted (redacted, 200 chars, + `cwd`) | live     |
+| PreToolUse / PostToolUse  | tool.started / tool.completed                   | docs     |
+| PermissionRequest         | approval.requested (never answered)             | docs     |
+| Stop                      | turn.completed (+ review attention)             | docs     |
+| Interrupt                 | turn.interrupted                                | docs     |
+| PostModelRequest `failed` | error                                           | live     |
+| SessionEnd                | session.ended                                   | live     |
 
 Docs facts not yet observed: config may also live in `[hooks]` of `config.toml` (both load, with a
 warning); other events (PreCompact, SubagentStart/Stop, …) are not installed. The trust prompt

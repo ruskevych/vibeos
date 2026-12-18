@@ -381,6 +381,10 @@ code {
 .dhead {
   margin: 4px 0 8px;
 }
+.cmd {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
 .needs {
   border: 1px solid #4d4325;
   border-radius: 6px;

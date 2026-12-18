@@ -167,6 +167,10 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-053 Session detail "resume" row: copyable `cd <folder> && claude --resume <id>` (Codex:
+  `codex resume <id>`, syntax from the docs, not tried: Codex not installed). Claude/Codex
+  `prompt.submitted` now record `cwd`; sessions seen before that get the bare command plus "run it
+  in the <project> folder". VibeOS never runs it. Clipboard falls back to selecting the text.
 - VOS-052 Robot mascot (ADR-022). Original robot head modelled and rendered by a Blender script
   (`assets/robot/build_robot.py`), 9 pixel faces in `assets/robot/faces.json`. Dashboard: rendered
   head with a live SVG face in a "buddy" card above "needs you" (speech bubble with mood line or

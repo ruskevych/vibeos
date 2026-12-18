@@ -165,6 +165,76 @@ export function systemPane(sys, live) {
   ];
 }
 
+const SAFE_ID = /^[\w.:-]{1,128}$/;
+
+/** Single-quote a shell word unless it is plainly safe. @param {string} v */
+const shellWord = (v) => (/^[\w./-]+$/.test(v) ? v : `'${v.replaceAll("'", `'\\''`)}'`);
+
+/**
+ * Terminal command that reopens a session interactively, for the user to copy (VOS-053). Never
+ * run by VibeOS. The folder comes from the newest event that recorded one (prompt.submitted);
+ * without it the command has no `cd`, and Claude only finds the session from its project folder.
+ * @param {Session} s @param {StoredEvent[] | null} events
+ * @returns {{ command: string, cwd: string | null } | null}
+ */
+export function resumeCommand(s, events) {
+  if (!SAFE_ID.test(s.sessionId)) return null;
+  const run =
+    s.agent === 'claude-code'
+      ? `claude --resume ${s.sessionId}`
+      : s.agent === 'codex'
+        ? `codex resume ${s.sessionId}`
+        : null;
+  if (!run) return null;
+  const cwd =
+    (events ?? [])
+      .map((e) => e.payload?.cwd)
+      .findLast((c) => typeof c === 'string' && c.startsWith('/')) ?? null;
+  return { command: cwd ? `cd ${shellWord(String(cwd))} && ${run}` : run, cwd: cwd && String(cwd) };
+}
+
+/** Resume row: the command as selectable text plus a copy button. @param {Session} s @param {StoredEvent[]} events */
+function resumeRow(s, events) {
+  const r = resumeCommand(s, events);
+  if (!r) return null;
+  const copy = btn('copy', async () => {
+    const label = /** @type {Text} */ (copy.lastChild);
+    try {
+      await navigator.clipboard.writeText(r.command);
+      label.textContent = 'copied';
+    } catch {
+      // Clipboard API refused (e.g. an embedded browser): select the text, try the old way.
+      window.getSelection()?.selectAllChildren(code);
+      label.textContent = document.execCommand('copy') ? 'copied' : 'press ⌘C';
+    }
+    setTimeout(() => (label.textContent = 'copy'), 2500);
+  });
+  const code = h(
+    'code',
+    {
+      class: 'cmd',
+      title:
+        s.agent === 'codex'
+          ? 'Codex resume syntax from the docs, not yet tried with a real install'
+          : 'Paste into a terminal to continue this session there',
+    },
+    r.command,
+  );
+  return h(
+    'div',
+    { class: 'kv' },
+    h('span', { class: 'c-dim' }, 'resume'),
+    h(
+      'span',
+      {},
+      code,
+      ' ',
+      copy,
+      r.cwd ? null : h('div', { class: 'c-dim' }, `run it in the ${s.project || 'project'} folder`),
+    ),
+  );
+}
+
 /**
  * Session detail pane.
  * @param {Session} s @param {StoredEvent[] | null} events @param {string | null} questionId
@@ -209,6 +279,7 @@ export function detailPane(s, events, questionId, ctx) {
     kv('activity', `${ago(s.lastActivityAt)} ago · ${s.eventCount} events`),
     s.endedAt ? kv('ended', `${clock(s.endedAt)}`) : null,
     kv('session', h('span', { class: 'c-dim' }, s.sessionId)),
+    events ? resumeRow(s, events) : null,
     rule('events', events?.length ?? ''),
     ...(events === null
       ? [h('div', { class: 'empty' }, 'Loading…')]

@@ -113,6 +113,7 @@ describe('normalizeCodexHook (real codex exec capture, failed turn)', () => {
       'session.ended',
     ]);
     expect(events[1]).toMatchObject({ project: 'demo', payload: { text: 'Say hi' } });
+    expect(events[1]?.payload.cwd).toMatch(/\/demo$/);
     const mapped = events.filter((e) => e !== null);
     expect(new Set(mapped.map((e) => e.id)).size).toBe(mapped.length);
     const beforeEnd = mapped.slice(0, -1).reduce<Session | undefined>(applyEvent, undefined)!;

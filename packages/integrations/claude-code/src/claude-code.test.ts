@@ -35,6 +35,7 @@ describe('normalizeHook', () => {
       'session.ended',
     ]);
     expect(events[0]).toMatchObject({ agent: 'claude-code', project: 'demo' });
+    expect(events[0]?.payload.cwd).toMatch(/\/demo$/); // for the dashboard's resume command
     expect(events[1]?.payload.summary).toBe('Bash: echo vibeos-hello');
     expect(events[1]?.id).toContain('toolu_');
     expect(events[1]?.id).not.toBe(events[2]?.id);

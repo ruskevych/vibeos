@@ -41,7 +41,8 @@ function classify(h: Obj): { type: EventType; payload: Obj; key?: string } | nul
     case 'UserPromptSubmit':
       return {
         type: 'prompt.submitted',
-        payload: { text: truncate(redact(str(h.prompt) ?? ''), 200) },
+        // cwd: the dashboard's "resume in terminal" command needs the folder (VOS-053).
+        payload: { text: truncate(redact(str(h.prompt) ?? ''), 200), cwd: str(h.cwd) },
         key: str(h.turn_id),
       };
     case 'PreToolUse':

@@ -54,7 +54,8 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
     case 'UserPromptSubmit':
       return {
         type: 'prompt.submitted',
-        payload: { text: truncate(redact(s(h.prompt) ?? ''), 200) },
+        // cwd: the dashboard's "resume in terminal" command needs the folder (VOS-053).
+        payload: { text: truncate(redact(s(h.prompt) ?? ''), 200), cwd: h.cwd },
       };
     case 'PreToolUse':
       if (tool === 'AskUserQuestion') {
