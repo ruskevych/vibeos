@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Local-first command center for AI coding agents (Claude Code, Codex) with a UNIHIKER K10 hardware client.",
+  "license": "MIT",
   "packageManager": "pnpm@10.27.0",
   "engines": {
     "node": ">=24"

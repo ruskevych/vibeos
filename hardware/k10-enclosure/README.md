@@ -497,6 +497,9 @@ Other choices:
   Manifold boolean solver and writes to the `K10_Enclosure` scene only.
 - `render_previews.py`: renders `previews/*.png` and exports `stl/*.stl`. Set `K10_DIR` to this
   folder first.
+- `render_hero.py` and `k10_hero.blend`: the Cycles marketing renders in `docs/media/` (own scene
+  `VibeOS_Hero`; a stand-in board, not DFRobot's model). See
+  `docs/design/blender-render-notes.md`.
 
 ```python
 K10_DIR = "<repo>/hardware/k10-enclosure"

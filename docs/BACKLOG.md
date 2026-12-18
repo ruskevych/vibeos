@@ -180,8 +180,23 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
+### VOS-060 · P2 · todo — Make the repository public · deps: VOS-059, the user's go-ahead
+
+Pre-public audit (VOS-059) found no secrets in the tree or history. Before flipping visibility:
+
+- AC: `hardware/k10-enclosure/k10_enclosure.blend` re-saved without the absolute
+  `/Users/<name>/…` path it embeds (history keeps the old copy; rewriting it is the user's call).
+- AC: the real `tool_use_id` in `claude-code/fixtures/headless-session.json` replaced by a fake one.
+- AC: VOS-055 (K10 two-key UI) merged, so the README screen gallery matches `main`.
+
 ## Done
 
+- VOS-059 Public README + product renders. `README.md` rewritten for outside readers (pitch,
+  K10 screen gallery, features, quickstart, architecture, build the device, add your own agent,
+  security, contributing). Cycles renders (hero, lineup, kickstand, carabiner, flat lay,
+  turntable GIF) in `docs/media/` from `hardware/k10-enclosure/render_hero.py` + `k10_hero.blend`
+  (stand-in board, not DFRobot's model); screens rendered off-device from VOS-055's preview.
+  Techniques and sources: `docs/design/blender-render-notes.md`. MIT `LICENSE` added.
 - VOS-058 K10 alignment pass (visual only; no behaviour, key or safety change): one layout grid
   in `view.py` (`M`, `RIGHT`, `PAD`, `X_ICON`, `X_TEXT`, `X_TITLE`, `ROW_H`, `BOX_TOP/BOT`,
   `RADIUS`) used by all 12 preview screens; `rt()` right-aligns at one edge with a proportional
