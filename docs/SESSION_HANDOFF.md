@@ -1,28 +1,36 @@
-# Session handoff — 2026-12-18 (VOS-012 Codex verification, Claude Code)
+# Session handoff — 2026-12-18 (voice & agent orchestration, Claude Code)
 
-## Implemented
+Branch `worktree-voice-orchestration` (worktree `.claude/worktrees/voice-orchestration`), based
+on 1a94048. Another agent was editing VOS-013 in the main checkout at the same time.
 
-- Installed Codex CLI 0.179.0 in the scratchpad only (not global, no login). Generated the
-  app-server TS/JSON schema; ran a live app-server in an isolated `CODEX_HOME`.
-- Mapper (`packages/integrations/codex/src/normalize.ts`) fixed against the real protocol: added
-  `item/permissions/requestApproval`, `item/tool/requestUserInput`, `mcpServer/elicitation/request`;
-  `waitingOnUserInput`; ignore `idle`/`notLoaded`; `emittedAtMs` timestamps; project from `thread.cwd`.
-- Real sanitized fixture: `packages/integrations/codex/fixtures/app-server-failed-turn.json`.
-- ADR-014: Codex hooks = primary channel for the user's sessions; app-server = VibeOS-run threads.
+## Implemented (one commit per phase, VOS-040..047)
+
+- Core: permission levels Read/Prepare/Execute, `PendingAction` + `confirmError`, unified `Task`
+  with dedup. ADR-015 (orchestration), 016 (confirmed actions, supersedes ADR-013 pt 4),
+  017 (tasks), 018 (Slack MCP read-only), 019 (voice gateway).
+- `packages/orchestration`: `ProviderDriver`/`AgentProvider`, capability registry with JSON
+  schemas, project roots, handoff prompt.
+- Drivers: Claude (`claude -p` stream-json), Codex (`app-server` JSON-RPC, approvals relay).
+- `packages/integrations/slack`: MCP HTTP client, OAuth PKCE + 0600 token file, reader, extraction,
+  triage, capabilities.
+- Voice: new intents, conversation context/corrections, WAV helpers; server gateway, `say` TTS,
+  command-based STT.
+- Server: migration 002, `Orchestrator`, `routes/orchestration.ts`, Origin check on writes.
+- K10 confirm screen (A confirm / B cancel); dashboard panels (actions, tasks, Slack, voice box).
 
 ## Tested
 
-- `pnpm check` passing at commit time (incl. replay of the live fixture).
-- NOT verified: Codex hooks firing (none fired in unauthenticated app-server runs); approval and
-  user-input requests (schema only); anything needing a logged-in Codex.
+- `pnpm check` green: typecheck, eslint + prettier, vitest 110/110 (12 files), K10 unittest 13/13.
+- Live: provider probe (Claude 2.1.170, 9 skills), voice → pending action → dashboard confirm →
+  real `claude -p` run in a scratch project; `say` WAV output; dashboard panels in the browser.
+- NOT verified: Slack OAuth/tool results (no Slack app), Codex driver live (not installed), K10
+  hardware, any STT engine.
 
 ## Outstanding
 
-- VOS-011 still needs interactive Claude permission/notification/failure payloads.
-- The schema dump lives only in the scratchpad (regenerate with `codex app-server generate-ts`).
+- Merge with VOS-013 (see STATE.md for expected conflicts). New backlog: VOS-048..051.
 
 ## Exact next step
 
-VOS-013: implement `normalizeCodexHook` + `POST /hooks/codex` + installer for `~/.codex/hooks.json`
-(dry-run by default). Live capture requires the user to install and log in to Codex and trust the
-hook via `/hooks`.
+Merge `main` (with VOS-013) into this branch, resolve conflicts, rerun `pnpm check`; then set up
+the Slack app (VOS-049) and capture a real tool result (VOS-048).

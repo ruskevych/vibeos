@@ -34,9 +34,35 @@ see docs/integrations/codex.md), `POST /hooks/codex` (loopback only, always 2xx)
   interactive Codex session (user must install/log in and trust the hook via `/hooks`); confirm
   the hook command runs through a shell and never blocks when the server is down.
 
-### VOS-014 · P2 · todo — Codex app-server client (VibeOS-run threads + discovery)
+### VOS-048 · P1 · todo — Capture a real Slack MCP tool result · deps: VOS-049
 
-stdio JSON-RPC client: `initialize`/`initialized`, `thread/list` for discovery, feed
+Call `slack_read_channel` / `slack_search_public_and_private` once with a real token, save a
+sanitized fixture under `packages/integrations/slack/fixtures/`, and fix `parseMessages` if the
+format differs from the assumed JSON `{messages:[…]}` (it currently throws on non-JSON).
+
+- AC: tests run against the captured fixture; doc marks the result format verified.
+
+### VOS-049 · P1 · todo — Slack app setup + live OAuth verification
+
+Create the Slack app with the read-only user scopes in `docs/integrations/slack.md`, connect from
+the dashboard, verify token refresh and disconnect. Needs the user (workspace admin approval).
+
+### VOS-050 · P2 · todo — Verify the Codex driver live · deps: Codex installed + logged in
+
+Run `CodexAppServerDriver` against a real `codex app-server`: create/resume thread, turn,
+interrupt, one command-execution approval relayed via a confirmed `agent.resolve_approval`.
+Supersedes the client half of VOS-014; `thread/list` discovery remains.
+
+### VOS-051 · P2 · todo — Voice intent to interrupt an agent session
+
+"Stop Claude in api" → propose `agent.interrupt` (confirm on device). Capability and route exist;
+only the parser rule and gateway branch are missing.
+
+### VOS-014 · P2 · in-progress — Codex app-server client (VibeOS-run threads + discovery)
+
+Driver for start/resume/turn/interrupt/approvals is built (VOS-043, mocked tests only). Remaining:
+
+stdio JSON-RPC client: `thread/list` for discovery, feed
 `normalizeCodexMessage` into `store.ingest`, restart with backoff. Never answers approvals.
 
 - AC: e2e test against a real `codex app-server` (skipped with a message when absent), reusing the
@@ -70,17 +96,18 @@ size cap, WAV only) → STT → `parseIntent` → response.
 
 - AC: end-to-end on hardware; server rejects non-WAV/oversized bodies; audio not persisted.
 
-### VOS-025 · P2 · todo — Speech-to-text provider (Mac, local first)
+### VOS-025 · P2 · in-progress — Speech-to-text provider (Mac, local first)
 
-Configurable via `.env` (`VIBEOS_STT_PROVIDER`), default a local engine (evaluate whisper.cpp /
-macOS speech). No cloud default; cloud providers opt-in with keys only in `.env`.
+Interface + `/api/voice/audio` + `CommandStt` (`VIBEOS_STT_COMMAND`, any local CLI) are built
+(ADR-019). Remaining: pick and document a default engine (evaluate whisper.cpp / macOS speech),
+test with a real fixture WAV. No cloud default; cloud providers opt-in with keys only in `.env`.
 
 - AC: ADR with the choice; provider swap without touching intent code; test with a fixture WAV.
 
 ### VOS-026 · P3 · todo — Spoken responses without on-device TTS
 
-Evaluate synthesizing on the Mac (e.g. macOS `say` → stereo WAV) and having the K10 fetch and play
-it (`speaker.play_tf_music` needs a TF card and stereo WAV). Only after VOS-022/023.
+Mac side done: `POST /api/voice/tts` (macOS `say` → 16 kHz stereo WAV, verified). Remaining: K10
+fetches and plays it (`speaker.play_tf_music` needs a TF card and stereo WAV). After VOS-022/023.
 
 ### VOS-027 · P3 · todo — LLM intent parser (optional)
 
@@ -123,11 +150,6 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
-### VOS-030 · P3 · todo — ADR: safe agent control
-
-Design approve/deny/interrupt: trusted surfaces, per-action confirmation, never auto-approve
-destructive ops, audit log. Design only; implementation is separate tasks.
-
 ## Done
 
 - VOS-001 Monorepo, TypeScript (type stripping), ESLint/Prettier, CI workflow.
@@ -141,5 +163,14 @@ destructive ops, audit log. Design only; implementation is separate tasks.
 - VOS-012 Codex verified (0.179.0): generated schema, live app-server capture, mapper fixed
   (new request types, `idle` ignored, `systemError`, `emittedAtMs`, project from `thread.cwd`),
   strategy ADR-014.
+- VOS-030 Safe agent control designed: ADR-016 (levels, pending actions, trusted surfaces, audit).
+- VOS-040 Core permission levels, pending actions, unified task model + dedup; ADR-015..019.
+- VOS-041 `packages/orchestration`: `AgentProvider`, capability registry, project roots, handoff.
+- VOS-042 Claude Code driver (`claude -p` stream-json, verified live) + skill discovery.
+- VOS-043 Codex app-server driver + JSON-RPC (mocked tests; live check VOS-050).
+- VOS-044 Slack MCP client, OAuth PKCE + token file, reader, task extraction, triage (mocked).
+- VOS-045 Voice: orchestration intents, conversation context, corrections, STT/TTS interfaces.
+- VOS-046 Server: migration 002, orchestrator, confirmed actions, routes, voice gateway, say TTS.
+- VOS-047 K10 confirm screen (A/B) and dashboard panels for actions, tasks, Slack, voice.
 - VOS-009 Voice foundation: `packages/voice` (intents, rules parser, responses),
   `POST /api/voice/intent`, K10 `voice.py` + focus/mute + button fallback, `tools/probe.py`.

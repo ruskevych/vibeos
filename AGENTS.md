@@ -27,15 +27,20 @@ apps/server/        Fastify + node:sqlite + WebSocket. HTTP API, hook endpoint, 
 apps/dashboard/     Static, dependency-free ES module UI (no build step), served by the server
 apps/k10/           MicroPython client for the K10 (polls /api/device/summary)
 packages/core/      Pure domain: event schema, statuses, reducer, attention, summaries. No I/O
-packages/integrations/claude-code/   Hook payload → AgentEvent; settings.json merge
-packages/integrations/codex/         app-server message → AgentEvent (client not built yet)
-packages/voice/     Voice intents, rules parser, spoken responses (docs/integrations/voice.md)
+packages/core/src/permissions.ts, task.ts   Read/Prepare/Execute levels, pending actions, tasks
+packages/orchestration/  AgentProvider interface, capability registry, project roots, handoffs
+packages/integrations/claude-code/   Hook payload → AgentEvent; settings.json merge; `claude -p` driver
+packages/integrations/codex/         app-server message → AgentEvent; app-server JSON-RPC driver
+packages/integrations/slack/         Slack MCP client, OAuth (PKCE), reader, task extraction
+packages/voice/     Voice intents, rules parser, conversation context, spoken responses
 scripts/            bootstrap, hook installer, demo events
 docs/               STATE, BACKLOG, ARCHITECTURE, DECISIONS, ROADMAP, SESSION_HANDOFF, integrations/
 ```
 
-Dependency direction: `apps/*` → `integrations/*` → `core`. `core` imports nothing internal.
-Integrations never import the server. The core never knows agent-specific payload shapes.
+Dependency direction: `apps/*` → `integrations/*` → `orchestration` → `core`. `core` imports
+nothing internal. Integrations never import the server. The core never knows agent-specific
+payload shapes. Provider-specific logic lives only in its integration package (a driver); the
+server talks to agents through `AgentProvider` and capabilities through the registry.
 
 ## Commands
 
@@ -82,6 +87,14 @@ $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checke
 - Never expose shell execution or arbitrary commands through any API.
 - Never auto-approve agent actions. Approval/control features require an explicit design in
   `docs/DECISIONS.md` first, with per-action user confirmation on a trusted surface.
+- Execute-level capabilities (starting/messaging/interrupting agents, handoffs, approval
+  decisions) are only _proposed_; they run after confirmation on the local dashboard or the K10
+  button (ADR-016). A spoken "yes" never confirms. Resolve params at proposal time.
+- Agents only run inside `VIBEOS_PROJECT_ROOTS`. Agent processes never inherit `VIBEOS_*` or
+  `SLACK_*` env vars. Never allow `bypassPermissions`.
+- External integrations are read-only unless an ADR says otherwise (Slack: ADR-018). Never send
+  messages or create external items automatically. OAuth tokens stay in `data/secrets/` (0600)
+  and are never returned by any API or sent to the K10.
 - The Claude hook endpoint must always reply `204` with an empty body (a JSON body is a decision).
 - Store minimal, truncated, redacted payloads. Never commit `.env`, `data/`, `apps/k10/config.py`,
   tokens, API keys, personal data, or captured session contents.

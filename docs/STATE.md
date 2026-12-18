@@ -1,33 +1,36 @@
 # State — 2026-12-18
 
-**Status:** MVP vertical slice works: Claude Code hooks → server → SQLite → dashboard (live WS)
-and K10 summary API. Verified end to end with a real `claude -p` session.
+**Status:** MVP vertical slice works (Claude Code hooks → server → SQLite → dashboard + K10 API).
+Branch `worktree-voice-orchestration` adds agent orchestration, confirmed actions, tasks, Slack
+(read-only) and the voice gateway (VOS-040..047). Not yet merged with VOS-013 work on `main`.
 
-**Milestones:** M0 ✅ · M1 ✅ · M2 ≈ (interactive payloads pending) · M3 in progress (verified mapper, ADR-014) ·
-M4 basic ✅ · M5 drafted, not on hardware · M8 voice started. See `docs/ROADMAP.md`.
-
-**Current milestone:** M3 Codex (VOS-013 hooks adapter); M2 closes with VOS-011. M8 voice foundation done.
+**Milestones:** M0 ✅ · M1 ✅ · M2 ≈ (interactive payloads pending) · M3 in progress ·
+M4 ✅ basic · M5 drafted, not on hardware · M7 built (partly verified) · M8 server side built.
 
 **Works today**
 
 - `pnpm dev` → http://localhost:7420 dashboard; `pnpm demo` fills it with fake sessions.
 - `pnpm hooks:install` connects Claude Code (all new sessions).
 - K10 endpoint `GET /api/device/summary` with bearer token.
-- Voice: `POST /api/voice/intent` answers normalized intents or transcripts (read-only).
+- Agent control (set `VIBEOS_PROJECT_ROOTS`): propose start/message/interrupt/handoff/approval →
+  confirm on dashboard or K10 A button → runs. Verified live once with `claude -p`.
+- Tasks: create (dedup), approve/reject; Slack triage → proposed tasks with permalinks.
+- Voice: `/api/voice/converse` (context, follow-ups, corrections), `/audio` (needs
+  `VIBEOS_STT_COMMAND`), `/tts` (macOS `say`). Dashboard has a text box for it.
 
 **Known limitations**
 
+- Slack: never connected live; tool-result format assumed (fails loudly) — VOS-048/049.
+- Codex driver: mocked tests only; Codex not installed here — VOS-050.
 - `SessionStart` did not fire for http hooks in headless mode (Claude Code 2.1.170).
 - PermissionRequest/Notification/StopFailure mappings not yet checked against live payloads.
-- Codex: mapper verified against Codex 0.179.0 schema + live app-server; no client/hook adapter
-  yet; Codex hooks behavior docs-verified only (needs an authenticated session).
-- K10 code never run on a device; K10 API details partly inferred from examples.
-- Voice: official K10 docs have no MicroPython ASR/TTS API, so on-device voice is not wired
-  (VOS-022 probe → VOS-023 platform decision). Responses show on screen; buttons cover all commands.
+- K10 code never run on a device; no documented MicroPython ASR/TTS/audio upload (VOS-022).
+- Claude permission prompts can't be answered from VibeOS (`-p` reports denials).
 - No event retention; sessions without SessionEnd go inactive only after 2h.
 
-**Blockers:** VOS-011 in progress — hooks installed, raw capture on, waiting for real permission/notification/failure payloads.
-VOS-013 live verification needs Codex installed + logged in on this Mac. VOS-020 needs the physical K10.
+**Blockers:** VOS-011 waits for real permission/notification payloads. VOS-013/050 need Codex
+installed + logged in. VOS-049 needs a Slack app. VOS-020 needs the physical K10.
 
-**Next recommended task:** VOS-013 — Codex hooks adapter (code + tests now; live capture once
-Codex is installed and logged in).
+**Next recommended task:** merge this branch with the VOS-013 work (expect conflicts in
+`apps/server/src/app.ts`, `packages/integrations/codex/*`, `pnpm-lock.yaml`,
+`apps/server/test/server.test.ts`; swap Slack's local `redact` for core's), then VOS-049 → VOS-048.

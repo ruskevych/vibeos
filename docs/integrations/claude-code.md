@@ -51,3 +51,21 @@ Set `VIBEOS_CAPTURE_DIR=data/captures` in `.env` and restart: raw hook bodies ar
 - After `Stop`, `SessionEnd` clears the review attention (user exited). In interactive use the
   session stays open, so review attention persists until the next prompt or a dismissal.
 - Hooks fire only for sessions started after installation.
+
+## Programmatic control (`driver.ts`, ADR-015)
+
+Verified live with Claude Code 2.1.170: `claude -p --output-format stream-json --verbose
+--permission-mode <mode> (--session-id <uuid> | --resume <id>)`, prompt on stdin. The first line
+is `system/init` (`cwd`, `session_id`, `permissionMode`, `skills`); the last is `result`
+(`subtype`, `is_error`, `permission_denials`). Fixture: `fixtures/stream-json-run.jsonl` (real
+shape, sanitized values).
+
+- Spawned without a shell, `cwd` inside `VIBEOS_PROJECT_ROOTS`, env without `VIBEOS_*`/`SLACK_*`.
+- Emits `session.started` (from init), `turn.failed`, a `notification` for permission denials,
+  `turn.interrupted` (SIGINT). Hooks still report the rest of the run if installed.
+- Permission modes: `default` | `acceptEdits` | `plan`; `bypassPermissions` is refused. In `-p`
+  mode Claude cannot ask for approval, so denied tools are reported, not prompted.
+- Skills: `skills.ts` reads `SKILL.md` frontmatter from `~/.claude/skills` and the project's
+  `.claude/skills` for the capability registry (not the same system as Codex skills).
+- Verified end to end once (2026-12-18): voice → pending action → dashboard confirm → real
+  `claude -p` run in a scratch project; session appeared via the driver's events.

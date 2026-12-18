@@ -14,18 +14,43 @@ Dashboard (browser) ◀── WS /ws (push: event+session) ◀──────
 K10 (MicroPython)  ◀── GET /api/device/summary (poll, bearer token) ◀──────────┘
 ```
 
+### Control path (ADR-015/016): propose → confirm → execute
+
+```
+voice (K10 text/WAV, dashboard box) ─▶ VoiceGateway (per-device context) ─┐
+dashboard / API POST /api/agents/…, /api/handoffs, /api/approvals/resolve ─┤
+                                                                           ▼
+                     Orchestrator.propose(capability, params)  — resolves cwd/prompt/target now,
+                       registry.parseInput (zod)                 checks project roots + provider
+                                  │ level read/prepare → run now (tasks, Slack reads)
+                                  │ level execute      → PendingAction (status pending, TTL 2 min)
+                                  ▼
+       confirm on a trusted surface: loopback dashboard ('dashboard') or token device ('device-button')
+                                  ▼
+       AgentProvider (createAgentProvider(driver, reader)) ─▶ ClaudeCodeDriver (`claude -p` stream-json)
+                                                          └─▶ CodexAppServerDriver (JSON-RPC stdio)
+       driver output ─▶ AgentEvent ─▶ same ingest path as hooks (store, reducer, WS)
+```
+
+Slack: `SlackReader` ─HTTP (MCP streamable)─▶ mcp.slack.com, user OAuth token from
+`data/secrets/slack.json`. `runSlackTriage` reads channels → `extractTasks` → `TaskRepo.create`
+(dedup) → tasks with `approvalStatus: proposed` for review. Nothing is ever posted to Slack.
+
 ## Modules
 
-| Path                                | Responsibility                                                   | Key files                                                                                                                                              |
-| ----------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/core`                     | Normalized model and pure logic. No I/O, no agent specifics.     | `model.ts` (schema, statuses, event types), `reducer.ts` (status/attention rules), `summary.ts` (attention queue, overview, indicator, device summary) |
-| `packages/integrations/claude-code` | Hook payload → `AgentEvent`; settings.json merge                 | `normalize.ts`, `settings.ts`, `fixtures/` (real payloads)                                                                                             |
-| `packages/voice`                    | Voice intents, rules parser, spoken responses (pure)             | `intents.ts`, `parse.ts`, `respond.ts`                                                                                                                 |
-| `packages/integrations/codex`       | app-server message → `AgentEvent` (docs-based, unverified)       | `normalize.ts`                                                                                                                                         |
-| `apps/server`                       | Fastify app, auth, SQLite store, WS broadcast, dashboard hosting | `app.ts` (all routes), `db/store.ts`, `auth.ts`, `config.ts`, `migrations/`                                                                            |
-| `apps/dashboard/public`             | Static debug UI (vanilla JS, no build)                           | `app.js`                                                                                                                                               |
-| `apps/k10`                          | MicroPython device client                                        | `main.py` (hardware), `ui.py` (pure logic)                                                                                                             |
-| `scripts`                           | bootstrap, hook installer, demo events                           |                                                                                                                                                        |
+| Path                                | Responsibility                                                                          | Key files                                                                                                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`                     | Normalized model and pure logic. No I/O, no agent specifics.                            | `model.ts` (schema, statuses, event types), `reducer.ts` (status/attention rules), `summary.ts` (attention queue, overview, indicator, device summary)      |
+| `packages/core` (control)           | Permission levels, pending actions, unified tasks, dedup                                | `permissions.ts`, `task.ts`                                                                                                                                 |
+| `packages/orchestration`            | Provider-neutral agent control and capability registry                                  | `provider.ts` (`ProviderDriver`, `AgentProvider`), `registry.ts` (`BUILTIN_CAPABILITIES`), `projects.ts`, `handoff.ts`                                      |
+| `packages/integrations/claude-code` | Hook payload → `AgentEvent`; settings.json merge; `claude -p` driver; skill discovery   | `normalize.ts`, `settings.ts`, `driver.ts`, `skills.ts`, `fixtures/` (real payloads)                                                                        |
+| `packages/voice`                    | Voice intents, rules parser, conversation context, spoken responses, WAV helpers (pure) | `intents.ts`, `parse.ts`, `respond.ts`, `conversation.ts`, `speech.ts`                                                                                      |
+| `packages/integrations/codex`       | app-server message → `AgentEvent`; JSON-RPC app-server driver                           | `normalize.ts`, `rpc.ts`, `app-server.ts`                                                                                                                   |
+| `packages/integrations/slack`       | Slack MCP client, OAuth PKCE + token file, reader, task extraction, triage              | `mcp-client.ts`, `oauth.ts`, `reader.ts`, `extract.ts`, `triage.ts`, `capabilities.ts`                                                                      |
+| `apps/server`                       | Fastify app, auth, SQLite store, WS broadcast, dashboard hosting, orchestration wiring  | `app.ts`, `routes/orchestration.ts`, `orchestrator.ts`, `voice-gateway.ts`, `speech.ts`, `db/store.ts`, `db/work.ts`, `auth.ts`, `config.ts`, `migrations/` |
+| `apps/dashboard/public`             | Static debug UI (vanilla JS, no build)                                                  | `app.js`                                                                                                                                                    |
+| `apps/k10`                          | MicroPython device client                                                               | `main.py` (hardware), `ui.py` (pure logic)                                                                                                                  |
+| `scripts`                           | bootstrap, hook installer, demo events                                                  |                                                                                                                                                             |
 
 ## Normalized model (`packages/core/src/model.ts`)
 
@@ -48,21 +73,32 @@ cleared by subsequent agent activity, by session end, or by user dismissal (`POS
 
 ## HTTP API (apps/server/src/app.ts)
 
-| Method | Path                                  | Auth                       | Purpose                                                                                                |
-| ------ | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| GET    | `/health`                             | none                       | liveness + DB ping                                                                                     |
-| POST   | `/hooks/claude-code`                  | loopback only              | Claude hook target; always `204`, empty body                                                           |
-| POST   | `/api/events`                         | local or token             | ingest a normalized event (`202 {seq}` / `{duplicate}`)                                                |
-| GET    | `/api/overview`                       | local or token             | overview + attention + sessions + 50 recent events                                                     |
-| GET    | `/api/sessions`, `/api/sessions/:key` | local or token             | sessions; one session + its events                                                                     |
-| POST   | `/api/sessions/:key/dismiss`          | local or token             | clear attention flag                                                                                   |
-| GET    | `/api/attention`                      | local or token             | attention queue                                                                                        |
-| GET    | `/api/events?since=&limit=&session=`  | local or token             | event log (cursor = `seq`)                                                                             |
-| GET    | `/api/device/summary`                 | local or token             | compact K10 snapshot; records `X-Device-Id`                                                            |
-| POST   | `/api/voice/intent`                   | local or token             | `{intent, slots}` or `{text}` → `{speech, deviceAction?, supported, requiresConfirmation}` (read-only) |
-| GET    | `/api/system`                         | local or token             | db stats, WS clients, devices last seen                                                                |
-| WS     | `/ws`                                 | local or token (`?token=`) | `hello`, then `{type:'event', event, session}` / `{type:'session'}`                                    |
-| GET    | `/`, `/app.js`, `/styles.css`         | none                       | dashboard files (no data)                                                                              |
+| Method   | Path                                                                                                          | Auth                        | Purpose                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| GET      | `/health`                                                                                                     | none                        | liveness + DB ping                                                                                               |
+| POST     | `/hooks/claude-code`                                                                                          | loopback only               | Claude hook target; always `204`, empty body                                                                     |
+| POST     | `/api/events`                                                                                                 | local or token              | ingest a normalized event (`202 {seq}` / `{duplicate}`)                                                          |
+| GET      | `/api/overview`                                                                                               | local or token              | overview + attention + sessions + 50 recent events                                                               |
+| GET      | `/api/sessions`, `/api/sessions/:key`                                                                         | local or token              | sessions; one session + its events                                                                               |
+| POST     | `/api/sessions/:key/dismiss`                                                                                  | local or token              | clear attention flag                                                                                             |
+| GET      | `/api/attention`                                                                                              | local or token              | attention queue                                                                                                  |
+| GET      | `/api/events?since=&limit=&session=`                                                                          | local or token              | event log (cursor = `seq`)                                                                                       |
+| GET      | `/api/device/summary`                                                                                         | local or token              | compact K10 snapshot; records `X-Device-Id`                                                                      |
+| POST     | `/api/voice/intent`                                                                                           | local or token              | `{intent, slots}` or `{text}` → `{speech, deviceAction?, supported, requiresConfirmation}` (read-only)           |
+| GET      | `/api/system`                                                                                                 | local or token              | db stats, WS clients, devices last seen                                                                          |
+| GET      | `/api/capabilities`, `/api/providers`, `/api/projects`                                                        | local or token              | registry (with JSON schemas, levels, required permissions), provider capabilities + skills, projects under roots |
+| GET      | `/api/agents/:agent/sessions[/:id]`                                                                           | local or token              | sessions and events for one provider                                                                             |
+| POST     | `/api/agents/:agent/sessions`, `…/:id/messages`, `…/:id/interrupt`, `/api/handoffs`, `/api/approvals/resolve` | local or token, same-origin | **propose** an execute action → `202` PendingAction (nothing runs)                                               |
+| GET      | `/api/actions[/:id]`                                                                                          | local or token              | pending/finished actions; `:id` includes the audit log                                                           |
+| POST     | `/api/actions/:id/confirm`, `/cancel`                                                                         | local or token, same-origin | confirm (surface derived from the connection) runs the stored request once; cancel                               |
+| GET/POST | `/api/tasks`, POST `/api/tasks/:id/review`                                                                    | local or token, same-origin | unified tasks (dedup on create); approve/reject                                                                  |
+| GET      | `/api/integrations`                                                                                           | local or token              | Slack configured/connected/team/channel count (never tokens)                                                     |
+| GET/POST | `/api/integrations/slack/connect`, `/callback`, `/disconnect`                                                 | **loopback only**           | OAuth connection management                                                                                      |
+| POST     | `/api/integrations/slack/search`, `/thread`, `/triage`                                                        | local or token, same-origin | read-only Slack search/thread; triage → proposed tasks                                                           |
+| POST     | `/api/voice/converse`                                                                                         | local or token              | `{text}` / `{intent}` / `{interrupt}` with per-device context → `{kind, speech, deviceAction?, pendingAction?}`  |
+| POST     | `/api/voice/audio`, `/api/voice/tts`                                                                          | local or token              | WAV (≤ 2 MB, ≤ 30 s) → STT → converse; text → WAV (16 kHz stereo)                                                |
+| WS       | `/ws`                                                                                                         | local or token (`?token=`)  | `hello`, then `{type:'event', event, session}` / `{type:'session'}` / `{type:'action'}` / `{type:'task'}`        |
+| GET      | `/`, `/app.js`, `/styles.css`                                                                                 | none                        | dashboard files (no data)                                                                                        |
 
 Clients resync with `GET /api/overview` on every (re)connect; `seq` lets them detect gaps.
 The K10 polls a full snapshot, so it cannot miss state while disconnected.
@@ -71,7 +107,8 @@ The K10 polls a full snapshot, so it cannot miss state while disconnected.
 
 SQLite via `node:sqlite` (built into Node ≥ 22.13), WAL mode, file at `VIBEOS_DB_PATH`
 (default `data/vibeos.db`, gitignored). Tables: `events` (append-only log), `sessions` (JSON of
-the reduced `Session`), `schema_migrations`. Ingest = one transaction: insert event, re-reduce
+the reduced `Session`), `tasks`, `actions` (pending actions with resolved params), `action_log`
+(audit trail of every transition and actor), `kv` (e.g. last Slack check), `schema_migrations`. Ingest = one transaction: insert event, re-reduce
 session, upsert. No retention policy yet (BACKLOG).
 
 ## Security model
@@ -82,11 +119,20 @@ session, upsert. No retention policy yet (BACKLOG).
 - The server refuses to bind a non-loopback host without a token of ≥ 24 chars.
 - The Claude hook endpoint is loopback-only and can never influence Claude (always empty `204`;
   HTTP hook failures are non-blocking per Claude Code docs; timeout 2s).
-- No endpoint executes commands or controls agents. `dismiss` only changes VibeOS display state.
+- No endpoint executes arbitrary commands. Agent control is limited to the registry's execute
+  capabilities, which are only proposed by an API call and run after confirmation on the local
+  dashboard or a token-authenticated device button (ADR-016). A spoken "yes" never confirms;
+  actions expire after 2 minutes; params (cwd, prompt, target) are fixed at proposal time.
+- Agents run only inside `VIBEOS_PROJECT_ROOTS` (`/` and the home dir are refused), with a
+  scrubbed environment (no `VIBEOS_*`/`SLACK_*`), never with `bypassPermissions`.
+- Write routes reject cross-site browser requests (`Origin` must match the Host).
+- Slack: read-only user scopes; token file `data/secrets/slack.json` (0600); connect/disconnect
+  are loopback-only; no API returns tokens; the K10 only ever sees speech and action previews.
 - Data minimization: prompts/messages truncated (≤ 200 chars), obvious `NAME=secret` redacted,
   tool output never stored.
-- Future agent control (approve/deny, interrupt) requires an ADR; destructive operations are never
-  auto-approved.
+- Codex approval requests are relayed only as a confirmed `agent.resolve_approval` action; nothing
+  is auto-approved. Claude permission prompts are not answerable from VibeOS (`-p` mode reports
+  denials instead).
 
 ## Integration boundaries
 

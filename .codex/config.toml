@@ -5,3 +5,7 @@
 
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
+
+# VibeOS itself may start Codex via `codex app-server` (VIBEOS_CODEX_APP_SERVER=1). Approval
+# requests from such runs are only answered after the user confirms on the dashboard or the
+# K10 button (docs/DECISIONS.md ADR-016); never change approval_policy to "never" for that.

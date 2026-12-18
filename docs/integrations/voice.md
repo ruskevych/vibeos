@@ -64,26 +64,52 @@ Wake word is not configurable in any documented MicroPython API; Mind+ uses "Hi 
 
 ## Intents
 
-| Intent                 | Slots                      | Behavior                                                                                                     |
-| ---------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| GET_AGENT_STATUS       | —                          | working count + attention summary                                                                            |
-| GET_SESSION_DETAILS    | target?                    | agent, project, status, task; selects it on the device                                                       |
-| GET_ATTENTION_QUEUE    | —                          | count + most urgent item; shows Attention screen                                                             |
-| SWITCH_SESSION         | target: next/previous/name | device navigation                                                                                            |
-| SUMMARIZE_ACTIVITY     | —                          | last-hour counts from session state                                                                          |
-| SEND_AGENT_INSTRUCTION | target, instruction        | **recognized, never executed**: `supported:false, requiresConfirmation:true` until the control ADR (VOS-030) |
-| MUTE_NOTIFICATIONS     | on?                        | device toggle                                                                                                |
-| ENABLE_FOCUS_MODE      | on?                        | device toggle; LED stays green for review-only attention                                                     |
+| Intent                 | Slots                                      | Behavior                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET_AGENT_STATUS       | —                                          | working count + attention summary                                                                                                                                                                |
+| GET_SESSION_DETAILS    | target?                                    | agent, project, status, task; selects it on the device                                                                                                                                           |
+| GET_ATTENTION_QUEUE    | —                                          | count + most urgent item; shows Attention screen                                                                                                                                                 |
+| SWITCH_SESSION         | target: next/previous/name                 | device navigation                                                                                                                                                                                |
+| SUMMARIZE_ACTIVITY     | —                                          | last-hour counts from session state                                                                                                                                                              |
+| SEND_AGENT_INSTRUCTION | target, instruction, project?, newSession? | via `/api/voice/converse`: proposes `agent.send_message` (existing session) or `agent.create_session` (asks "Which project?" if missing) → `confirm_action`. `/api/voice/intent` stays read-only |
+| HANDOFF_SESSION        | target, agent                              | proposes `agent.handoff` → `confirm_action`                                                                                                                                                      |
+| CHECK_SLACK            | —                                          | runs Slack triage (read-only) and speaks the count + first proposed task                                                                                                                         |
+| CREATE_TASK            | instruction                                | creates a task with `approvalStatus: proposed`, source `voice`                                                                                                                                   |
+| LIST_TASKS             | —                                          | counts of proposed/approved tasks                                                                                                                                                                |
+| CONFIRM                | —                                          | **never confirms**: answers "Press A to confirm…"                                                                                                                                                |
+| CANCEL                 | —                                          | cancels this device's pending action, `stop_speech`                                                                                                                                              |
+| MUTE_NOTIFICATIONS     | on?                                        | device toggle                                                                                                                                                                                    |
+| ENABLE_FOCUS_MODE      | on?                                        | device toggle; LED stays green for review-only attention                                                                                                                                         |
+
+## Voice gateway (ADR-019, `apps/server/src/voice-gateway.ts`)
+
+```
+K10 / dashboard text ─▶ POST /api/voice/converse {text | intent | interrupt}
+K10 WAV recording   ─▶ POST /api/voice/audio (audio/wav) ─▶ SpeechToText ─▶ converse
+                         resolveUtterance(text, context)  — follow-ups ("and web?"),
+                         corrections ("no, I meant codex"), answers to "Which project?"
+                         ─▶ {kind: command|question|conversation|confirm|correction|interrupt|unknown,
+                             speech, deviceAction?, pendingAction?}
+POST /api/voice/tts {text} ─▶ TextToSpeech ─▶ WAV (16 kHz, 16-bit, stereo: K10 TF playback is stereo-only)
+```
+
+- Context is per device (`X-Device-Id`), last 6 turns, expires after 5 minutes.
+- Interruption: `{interrupt: true}` or "stop"/"cancel" returns `stop_speech`; cancel also cancels
+  the device's pending action.
+- STT: `VIBEOS_STT_COMMAND` (local engine, e.g. whisper.cpp; run without a shell). Not configured
+  → `/api/voice/audio` answers 503. TTS: macOS `say` (verified output format) or none.
+- Device actions added: `stop_speech`, `confirm_action {actionId, preview}`. The K10 shows a
+  CONFIRM screen; A confirms (POST `/api/actions/:id/confirm` with the device token), B cancels.
 
 ## Safety
 
-Voice never approves operations, runs commands, or bypasses agent permissions. No intent changes
-agent state today. Any future state-changing intent must require explicit confirmation on the
-device and go through the control ADR.
+Voice never approves operations, runs commands, or bypasses agent permissions. State-changing
+intents only create pending actions; a spoken "yes" never confirms — only the K10 A button or the
+local dashboard does (ADR-016). Agent approval prompts are not answerable by voice.
 
-## Mode B (natural language) — not built
+## Mode B (natural language) — server side built, device side open
 
-Needs: (1) a verified way to get audio off the K10 (record WAV then read and upload it — read
-access unverified), (2) a Mac-side speech-to-text provider (local first, e.g. whisper.cpp or
-macOS speech; configurable), (3) optionally an LLM intent parser behind the same schema.
-Responses without device TTS are shown on screen. See VOS-024..026.
+Built: Mac-side STT hook, TTS, conversation context, `/api/voice/audio` + `/api/voice/tts`.
+Still needed: a verified way to get audio off the K10 (record WAV, read and upload it — read
+access unverified) and to play a downloaded WAV (VOS-024..026). An LLM intent parser may be added
+behind the same schema; none is wired.

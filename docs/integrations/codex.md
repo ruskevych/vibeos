@@ -7,10 +7,10 @@ everything else works). Docs: learn.chatgpt.com/docs/app-server, …/docs/hooks.
 
 ## Observation strategy (ADR-014)
 
-| Channel                                                                    | Covers                                                                        | Status                                                               |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| **Codex hooks** (`~/.codex/hooks.json`, `command` handlers, `async: true`) | The user's own interactive Codex sessions (CLI, desktop app)                  | Chosen as primary. Config + payload **docs-verified only** (VOS-013) |
-| **app-server client** (stdio JSON-RPC)                                     | Threads VibeOS itself runs/resumes; `thread/list` discovery of stored threads | Protocol **verified live**; client not built (VOS-014)               |
+| Channel                                                                    | Covers                                                                        | Status                                                                                            |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Codex hooks** (`~/.codex/hooks.json`, `command` handlers, `async: true`) | The user's own interactive Codex sessions (CLI, desktop app)                  | Chosen as primary. Config + payload **docs-verified only** (VOS-013)                              |
+| **app-server client** (stdio JSON-RPC)                                     | Threads VibeOS itself runs/resumes; `thread/list` discovery of stored threads | Protocol **verified live**; driver built against the generated schema, **not run live** (VOS-043) |
 
 Why: app-server streams events only for threads loaded in _that_ process (`thread/loaded/list`
 is per-process; no subscribe-to-foreign-thread method exists in the generated `ClientRequest`
@@ -76,3 +76,17 @@ platformFamily, platformOs}`; then `initialized` notification. Notifications car
 
 `.codex/config.toml` is honored only for trusted projects; ours sets only `approval_policy` and
 `sandbox_mode`. Codex reads `AGENTS.md` as project instructions.
+
+## Driver (`rpc.ts`, `app-server.ts`, ADR-015)
+
+`CodexAppServerDriver` spawns `codex app-server` (only with `VIBEOS_CODEX_APP_SERVER=1`), runs
+`initialize`/`initialized`, then `thread/start {cwd}` or `thread/resume {threadId, cwd}`,
+`turn/start {threadId, input:[{type:'text', text, text_elements:[]}]}`, `turn/interrupt`, and
+`skills/list {cwds}`. Messages carry no `jsonrpc` field (matches 0.179.0).
+
+- Server-initiated approval requests (command execution, file change) are held and surfaced as
+  `approval.requested` events with `requestId`/`decidable`; they are answered only through a
+  confirmed `agent.resolve_approval` action (`accept` | `acceptForSession` | `decline` |
+  `cancel`). Other requests (e.g. `item/tool/call`) are refused.
+- Tested with a mocked app-server process only (`app-server.test.ts`). Codex is not installed on
+  the dev Mac; live verification is VOS-050.
