@@ -3,6 +3,15 @@
 (window.VIBEOS_CONTENT ??= {}).news = [
   {
     date: '2026-12-18',
+    title: 'VibeOS 0.2.0 brings Beacon to the K10',
+    text: 'The K10 ZIP and `pnpm k10:install` now include Beacon by default. Run `pnpm k10:preview` to compare Beacon and the classic interface across 15 scenarios.',
+    link: {
+      label: 'Release notes',
+      href: 'https://github.com/ruskevych/vibeos/releases/tag/v0.2.0',
+    },
+  },
+  {
+    date: '2026-12-18',
     title: 'VibeOS 0.1.0 pre-release',
     text: 'First tagged release. It ships the K10 client as `vibeos-k10-v0.1.0.zip`, plus `pnpm k10:install`, which puts the client on a K10 over USB. The K10 client has not run on real hardware yet.',
     link: {
