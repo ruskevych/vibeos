@@ -4,6 +4,8 @@
  *   pnpm hooks:install                       # ~/.claude/settings.json (all projects)
  *   pnpm hooks:install --settings ./.claude/settings.local.json
  *   pnpm hooks:install --dry-run             # print the result, write nothing
+ *   pnpm hooks:install --answers             # also answer AskUserQuestion from K10/dashboard
+ *                                            # (opt-in, ADR-015; omit it to remove that hook)
  *   pnpm hooks:uninstall                     # remove only VibeOS handlers
  *
  * A timestamped backup is written next to the settings file before any change.
@@ -20,6 +22,7 @@ const { values } = parseArgs({
     settings: { type: 'string' },
     port: { type: 'string' },
     uninstall: { type: 'boolean', default: false },
+    answers: { type: 'boolean', default: false },
     'dry-run': { type: 'boolean', default: false },
   },
 });
@@ -39,7 +42,9 @@ if (existsSync(settingsPath)) {
   }
 }
 
-const next = values.uninstall ? uninstallHooks(current) : installHooks(current, url);
+const next = values.uninstall
+  ? uninstallHooks(current)
+  : installHooks(current, url, { answers: values.answers });
 const before = JSON.stringify(current);
 const after = JSON.stringify(next);
 
@@ -63,5 +68,8 @@ console.log(
   values.uninstall
     ? `Removed VibeOS hooks from ${settingsPath}`
     : `Installed VibeOS hooks (${HOOK_EVENTS.length} events -> ${url}) in ${settingsPath}\n` +
+        (values.answers
+          ? `AskUserQuestion answer hook -> ${url}/ask (answer window: VIBEOS_ANSWER_WINDOW_SECONDS)\n`
+          : '') +
         'New Claude Code sessions pick this up; running sessions may need a restart.',
 );

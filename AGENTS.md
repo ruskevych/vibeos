@@ -96,7 +96,9 @@ $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checke
 - External integrations are read-only unless an ADR says otherwise (Slack: ADR-019). Never send
   messages or create external items automatically. OAuth tokens stay in `data/secrets/` (0600)
   and are never returned by any API or sent to the K10.
-- The Claude hook endpoint must always reply `204` with an empty body (a JSON body is a decision).
+- Observation hook endpoints (`/hooks/claude-code`, `/hooks/codex`) must always reply `204` with
+  an empty body (a JSON body is a decision). Only `/hooks/claude-code/ask` may return a body: the
+  `AskUserQuestion` answer a person gave on the K10/dashboard (ADR-015). Never a permission.
 - Store minimal, truncated, redacted payloads. Never commit `.env`, `data/`, `apps/k10/config.py`,
   tokens, API keys, personal data, or captured session contents.
 

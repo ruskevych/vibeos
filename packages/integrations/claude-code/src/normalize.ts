@@ -57,6 +57,15 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
         payload: { text: truncate(redact(s(h.prompt) ?? ''), 200) },
       };
     case 'PreToolUse':
+      if (tool === 'AskUserQuestion') {
+        // Claude is about to show a question dialog: the user is needed (ADR-015).
+        const first = (h.tool_input as { questions?: { question?: unknown }[] } | undefined)
+          ?.questions?.[0]?.question;
+        return {
+          type: 'input.requested',
+          payload: { tool, summary: truncate(redact(`Question: ${s(first) ?? 'input'}`), 120) },
+        };
+      }
       return { type: 'tool.started', payload: { tool, summary: describeTool(tool, h.tool_input) } };
     case 'PostToolUse':
       return {

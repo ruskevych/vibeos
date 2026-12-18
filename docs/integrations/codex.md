@@ -93,6 +93,32 @@ Docs facts not yet observed: config may also live in `[hooks]` of `config.toml` 
 warning); other events (PreCompact, SubagentStart/Stop, …) are not installed. The trust prompt
 (hash-based) has not been exercised — that needs the user's real Codex (VOS-028).
 
+## Answering questions (ADR-015)
+
+Researched 2026-12-18: learn.chatgpt.com/docs/hooks and /docs/app-server, the app-server README,
+and `codex app-server generate-ts` from Codex 0.179.0 (scratch dir, no login, no `~/.codex`).
+
+- **Hooks cannot answer questions.** No hook event fires for `request_user_input`.
+  `PermissionRequest` only returns `decision.behavior` allow/deny (+ `message` on deny);
+  `updatedInput`/`updatedPermissions`/`interrupt` "fail closed". Our hooks are `async: true`, and
+  "background hooks cannot block, approve, or rewrite operations". Default hook timeout 600 s.
+  Whether a pending sync hook delays the approval prompt: not documented.
+- **app-server can**, but only for threads VibeOS itself runs (ADR-014). Generated types:
+  - `item/tool/requestUserInput` (EXPERIMENTAL; needs `initialize.capabilities.experimentalApi`)
+    params `{threadId, turnId, itemId, questions[], isBlocking, autoResolutionMs (deprecated)}`;
+    question `{id, header, question, isOther, isSecret, options: [{label, description}] | null}`.
+    Response `{answers: {[questionId]: {answers: string[]}}}`.
+  - Approvals: `CommandExecutionApprovalDecision` = `accept | acceptForSession | decline |
+cancel | {acceptWithExecpolicyAmendment} | {applyNetworkPolicyAmendment}`; file changes
+    `accept | acceptForSession | decline | cancel`.
+  - `mcpServer/elicitation/request` → `{action: accept|decline|cancel, content}`.
+  - `serverRequest/resolved {threadId, requestId}` fires when a request is answered or cleared
+    (turn start/complete/interrupt). Multi-client semantics: not documented.
+  - When Codex chooses to call `request_user_input` (plan/collaboration mode?): not documented.
+- **Consequence:** nothing is answerable for the user's own Codex sessions. Answering
+  `requestUserInput` for VibeOS-run threads is VOS-033 (after the VOS-014 client). Approval
+  decisions stay out of scope (ADR-014, ADR-015).
+
 ## Project config
 
 `.codex/config.toml` is honored only for trusted projects; ours sets only `approval_policy` and

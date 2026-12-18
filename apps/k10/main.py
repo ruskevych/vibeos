@@ -1,4 +1,5 @@
-# VibeOS K10 client (MicroPython, UNIHIKER K10). Read-only: polls the Mac server and displays state.
+# VibeOS K10 client (MicroPython, UNIHIKER K10). Polls the Mac server and displays state. Its only
+# writes: dismiss attention, and answer an agent question after a hold-to-confirm (ADR-015).
 # Hardware API from the official K10 MicroPython examples (unihiker_k10 / k10_base).
 # NOT yet verified on a physical device — see docs/STATE.md.
 import time
@@ -121,6 +122,25 @@ def decide(result):
             nav.say((body or {}).get("error") or "HTTP %d" % status)
     except OSError:
         nav.say("Server offline.")
+def run_question_action(act):
+    """Network side of the question screen (ADR-015). Never retries an answer automatically."""
+    kind, qid = act[0], act[1]
+    try:
+        if kind == "open":
+            status, body = api("GET", "/api/questions/" + qid)
+            if status == 200 and body:
+                nav.open_question(body)
+            else:
+                nav.say("Question closed.")
+        elif kind == "answer":
+            status, body = api("POST", "/api/questions/%s/answer" % qid, {"answers": act[2], "source": "k10"})
+            nav.close_question(ui.answer_message(status, body))
+        elif kind == "release":
+            status, _ = api("POST", "/api/questions/%s/release" % qid)
+            nav.close_question("Answer in terminal." if status == 200 else "Question closed.")
+    except OSError:
+        nav.close_question("Network error: check terminal.")
+    poll()
 
 
 def handle(action):
@@ -130,12 +150,18 @@ def handle(action):
     elif action == "a_long":
         nav.long_a()
     elif action == "b":
-        decide(nav.press_b())
+        act = nav.press_b()
+        if act and act[0] in ("confirm", "cancel"):
+            decide(act)
+        elif act:
+            run_question_action(act)
     elif action == "b_long":
-        key = nav.long_b()
-        if key:
+        result = nav.long_b()
+        if isinstance(result, tuple):
+            run_question_action(result)
+        elif result:
             try:
-                api("POST", "/api/sessions/%s/dismiss" % key.replace(":", "%3A"))
+                api("POST", "/api/sessions/%s/dismiss" % result.replace(":", "%3A"))
             except OSError:
                 pass
             poll()

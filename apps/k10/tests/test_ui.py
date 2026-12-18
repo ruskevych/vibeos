@@ -64,5 +64,25 @@ class NavTest(unittest.TestCase):
         self.assertEqual(parse_response(b"HTTP/1.1 401 Unauthorized\r\n\r\nnope"), (401, None))
 
 
+class PendingOverQuestionTest(unittest.TestCase):
+    """Merge rule: a pending action's confirm screen wins over an open question."""
+
+    def setUp(self):
+        self.nav = ui.Nav()
+        view = {"id": "q1", "questions": [{"question": "DB?", "options": [{"label": "pg"}], "multiSelect": False}]}
+        self.nav.open_question(view)
+        self.nav.set_pending("act1", "Start claude in demo?")
+
+    def test_a_confirms_the_action_not_the_question(self):
+        self.assertEqual(self.nav.press_a(), ("confirm", "act1"))
+        self.assertEqual(self.nav.screen, "question")
+        self.assertIsNone(self.nav.pending)
+
+    def test_b_cancels_and_hold_b_is_ignored(self):
+        self.assertIsNone(self.nav.long_b())
+        self.assertEqual(self.nav.press_b(), ("cancel", "act1"))
+        self.assertEqual(self.nav.screen, "question")
+
+
 if __name__ == "__main__":
     unittest.main()

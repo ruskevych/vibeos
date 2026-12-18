@@ -22,6 +22,14 @@ export const HOOK_EVENTS = [
 /** Seconds. HTTP hooks are synchronous, so keep this short; failures never block Claude. */
 export const HOOK_TIMEOUT_SECONDS = 2;
 
+/**
+ * Opt-in answer hook (ADR-015): PreToolUse for AskUserQuestion only. The server holds it for at
+ * most its answer window (≤ 280 s), so this timeout is only a backstop; a timeout is non-blocking.
+ */
+export const ASK_HOOK_PATH = `${HOOK_PATH}/ask`;
+export const ASK_HOOK_MATCHER = 'AskUserQuestion';
+export const ASK_HOOK_TIMEOUT_SECONDS = 300;
+
 type Json = Record<string, unknown>;
 interface Group {
   matcher?: string;
@@ -53,14 +61,27 @@ function strip(settings: Json): Json {
   return out;
 }
 
-export function installHooks(settings: Json, url: string): Json {
-  if (!url.includes(HOOK_PATH)) throw new Error(`hook url must contain ${HOOK_PATH}`);
+/**
+ * `url` is the observation endpoint (`…/hooks/claude-code`). With `answers`, also add the
+ * AskUserQuestion answer hook at `${url}/ask`; without it, any previous answer hook is removed.
+ */
+export function installHooks(settings: Json, url: string, opts: { answers?: boolean } = {}): Json {
+  if (!url.endsWith(HOOK_PATH)) throw new Error(`hook url must end with ${HOOK_PATH}`);
   const out = strip(settings);
   const hooks = { ...((out.hooks ?? {}) as Record<string, Group[]>) };
   for (const event of HOOK_EVENTS) {
     hooks[event] = [
       ...(hooks[event] ?? []),
       { hooks: [{ type: 'http', url, timeout: HOOK_TIMEOUT_SECONDS }] },
+    ];
+  }
+  if (opts.answers) {
+    hooks.PreToolUse = [
+      ...(hooks.PreToolUse ?? []),
+      {
+        matcher: ASK_HOOK_MATCHER,
+        hooks: [{ type: 'http', url: `${url}/ask`, timeout: ASK_HOOK_TIMEOUT_SECONDS }],
+      },
     ];
   }
   return { ...out, hooks };

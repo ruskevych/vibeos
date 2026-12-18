@@ -23,6 +23,23 @@ Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 - AC: if `SessionStart` does not fire over http, document it and decide (ADR) whether to add a
   tiny `command` hook fallback.
 
+### VOS-034 · P1 · todo — Answer hook in an interactive terminal (needs user)
+
+The user runs `claude --settings <temp file from hooks:install --settings … --answers>`
+interactively against the dev server and asks Claude to use AskUserQuestion. Record what the
+terminal shows while the hook is held (dialog or spinner?), whether Esc cancels it (server should
+log `cancelled`), and how release/expiry behave. Capture the real PreToolUse payload
+(`VIBEOS_CAPTURE_DIR`) to replace `fixtures/ask-user-question.from-docs.json`.
+
+- AC: claude-code.md "not documented" items resolved; window default revisited (ADR-015 cost).
+
+### VOS-033 · P2 · todo — Answer Codex `requestUserInput` (VibeOS-run threads) · deps: VOS-014
+
+In the app-server client, open a `QuestionBroker` entry for `item/tool/requestUserInput` and
+reply `{answers: {[id]: {answers: [label|text]}}}`. Needs `experimentalApi`. `isSecret` questions
+are never shown on the K10 (dashboard only). On `serverRequest/resolved`, release the entry.
+Approvals stay unanswered (ADR-014/015).
+
 ### VOS-028 · P1 · todo — Codex hooks on the real install (needs user)
 
 User: install Codex, log in, run `pnpm codex-hooks:install`, trust the hooks via `/hooks`, use
@@ -71,6 +88,7 @@ Flash firmware, upload `apps/k10`, verify against `apps/k10/README.md` "API assu
 
 - AC: device shows Overview/Sessions/Detail/Attention/System from a live server over Wi-Fi with
   token auth; buttons and LEDs behave as documented; README corrected with verified facts.
+- Also check the question screen (VOS-032): open, pick, hold-B confirm, release, close on expiry.
 
 ### VOS-022 · P1 · todo — Probe K10 firmware for speech APIs · deps: device on hand
 
@@ -148,6 +166,12 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
 ## Done
+
+- VOS-031 Answer Claude `AskUserQuestion` from VibeOS (ADR-015): opt-in `hooks:install --answers`,
+  `POST /hooks/claude-code/ask` (held ≤ `VIBEOS_ANSWER_WINDOW_SECONDS`, fail-open 204),
+  `QuestionBroker`, `/api/questions*`, core `questions.ts`. Live-verified with `claude -p` 2.1.170.
+- VOS-032 K10 question screen (A move, B pick, hold-B confirm, "Answer in terminal") and dashboard
+  answer box with free text. K10 logic unit-tested only; not run on hardware.
 
 - VOS-001 Monorepo, TypeScript (type stripping), ESLint/Prettier, CI workflow.
 - VOS-002 AI-native docs: AGENTS.md, CLAUDE.md, .codex/config.toml, docs/*.

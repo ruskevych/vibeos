@@ -19,6 +19,10 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - Tasks: create (dedup), approve/reject; Slack triage → proposed tasks with permalinks.
 - Voice: `/api/voice/converse` (context, follow-ups, corrections), `/audio` (needs
   `VIBEOS_STT_COMMAND`), `/tts` (macOS `say`); `/api/voice/intent` stays read-only.
+- Agent questions (ADR-015, opt-in `pnpm hooks:install --answers`): Claude `AskUserQuestion` can be
+  answered from the K10 (options, hold-B confirm) or the dashboard (options + free text); no
+  answer within `VIBEOS_ANSWER_WINDOW_SECONDS` → Claude asks in the terminal. Live-verified via
+  `claude -p`. Codex questions are not answerable (no hook can; app-server path is VOS-033).
 
 **Known limitations**
 
@@ -29,10 +33,12 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - Claude PermissionRequest/Notification/StopFailure mappings not checked against live payloads.
 - Claude permission prompts can't be answered from VibeOS (`-p` reports denials).
 - K10 code never run on a device; no documented MicroPython ASR/TTS/audio upload (VOS-022).
+- Answer hook not yet tried in an interactive terminal: the terminal likely waits while the hook
+  is held (VOS-034). Codex questions are not answerable via hooks (app-server path: VOS-033).
 - No event retention; sessions without SessionEnd go inactive only after 2h.
 
 **Blockers:** VOS-011 waits for real Claude permission/notification payloads. VOS-028/050 need
 Codex installed + logged in. VOS-049 needs a Slack app. VOS-020 needs the physical K10.
 
-**Next recommended task:** merge this branch into `main`; then VOS-049 → VOS-048 (Slack, with
-the user) or VOS-028 (real Codex install, with the user). Without the user: VOS-051.
+**Next recommended task:** with the user: VOS-034 (interactive answer hook), VOS-049 → VOS-048
+(Slack) or VOS-028 (real Codex install). Without the user: VOS-051.

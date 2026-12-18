@@ -26,7 +26,13 @@ export interface Config {
   };
   stt: { command: string | null };
   tts: { provider: 'say' | 'none'; voice: string | null };
+  /** How long an agent question is held open for an answer from the K10/dashboard (ADR-015). */
+  answerWindowSeconds: number;
 }
+
+export const DEFAULT_ANSWER_WINDOW_SECONDS = 60;
+/** Must stay below the installed answer-hook timeout (300 s). */
+export const MAX_ANSWER_WINDOW_SECONDS = 280;
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 const PERMISSION_MODES = ['default', 'acceptEdits', 'plan'] as const;
@@ -80,12 +86,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = dbPath === ':memory:' ? join(REPO_ROOT, 'data') : dirname(dbPath);
   const tts = env.VIBEOS_TTS || (process.platform === 'darwin' ? 'say' : 'none');
 
+  const rawWindow = env.VIBEOS_ANSWER_WINDOW_SECONDS?.trim();
+  const window = rawWindow ? Number(rawWindow) : DEFAULT_ANSWER_WINDOW_SECONDS;
+  if (!Number.isFinite(window) || window < 0)
+    throw new Error('invalid VIBEOS_ANSWER_WINDOW_SECONDS');
+  const answerWindowSeconds = Math.min(window, MAX_ANSWER_WINDOW_SECONDS);
+
   return {
     host,
     port,
     dbPath,
     deviceToken,
     captureDir,
+    answerWindowSeconds,
     projectRoots,
     claude: {
       enabled: env.VIBEOS_CLAUDE_CONTROL !== '0',

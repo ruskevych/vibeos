@@ -1,0 +1,32 @@
+{
+  "_source": "Written from https://code.claude.com/docs/en/hooks (AskUserQuestion tool_input) — NOT a captured payload; the tool_input shape was confirmed live (2.1.170 -p) but envelope fields are copied from the headless fixture.",
+  "session_id": "11111111-2222-3333-4444-555555555555",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/11111111-2222-3333-4444-555555555555.jsonl",
+  "cwd": "/Users/dev/projects/demo",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "AskUserQuestion",
+  "tool_use_id": "toolu_01AskFromDocs000000000000",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Which framework?",
+        "header": "Framework",
+        "options": [
+          { "label": "React", "description": "Component library" },
+          { "label": "Vue", "description": "Progressive framework" }
+        ],
+        "multiSelect": false
+      },
+      {
+        "question": "Which extras?",
+        "header": "Extras",
+        "options": [
+          { "label": "Tests", "description": "Add vitest" },
+          { "label": "Lint", "description": "Add eslint" }
+        ],
+        "multiSelect": true
+      }
+    ]
+  }
+}

@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import type { Session } from '@vibeos/core';
 import { applyEvent } from '@vibeos/core';
 import {
+  askHookAnswer,
   describeTool,
+  parseAskUserQuestion,
   hasHooks,
   installHooks,
   normalizeHook,
@@ -17,6 +19,10 @@ const fixture = JSON.parse(
   readFileSync(new URL('../fixtures/headless-session.json', import.meta.url), 'utf8'),
 ) as Record<string, unknown>[];
 const at = new Date('2026-01-01T00:00:00.000Z');
+/** Docs-shaped AskUserQuestion PreToolUse payload (not captured live). */
+const askFixture = JSON.parse(
+  readFileSync(new URL('../fixtures/ask-user-question.from-docs.json', import.meta.url), 'utf8'),
+) as Record<string, unknown>;
 
 describe('normalizeHook', () => {
   it('maps a real headless session end to end', () => {
@@ -108,6 +114,59 @@ describe('normalizeHook', () => {
   });
 });
 
+describe('AskUserQuestion (docs-shaped)', () => {
+  it('maps the question to input attention, not tool activity', () => {
+    const ev = normalizeHook(askFixture, at)!;
+    expect(ev).toMatchObject({
+      eventType: 'input.requested',
+      payload: { tool: 'AskUserQuestion', summary: 'Question: Which framework?' },
+    });
+    expect(ev.id).toBe(
+      'claude-code:11111111-2222-3333-4444-555555555555:PreToolUse:toolu_01AskFromDocs000000000000',
+    );
+  });
+
+  it('parses questions and builds the documented allow + updatedInput answer', () => {
+    const req = parseAskUserQuestion(askFixture)!;
+    expect(req.project).toBe('demo');
+    expect(req.questions.map((q) => [q.id, q.multiSelect, q.options.length])).toEqual([
+      ['q0', false, 2],
+      ['q1', true, 2],
+    ]);
+    const body = askHookAnswer(req, [
+      { questionId: 'q0', labels: ['Vue'], text: null },
+      { questionId: 'q1', labels: ['Tests', 'Lint'], text: null },
+    ]);
+    expect(body.hookSpecificOutput).toMatchObject({
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'allow',
+    });
+    const input = body.hookSpecificOutput.updatedInput as Record<string, unknown>;
+    // updatedInput replaces the whole input: original questions must be echoed unchanged.
+    expect(input.questions).toEqual((askFixture.tool_input as { questions: unknown }).questions);
+    expect(input.answers).toEqual({ 'Which framework?': 'Vue', 'Which extras?': 'Tests, Lint' });
+    const custom = askHookAnswer(req, [
+      { questionId: 'q0', labels: [], text: 'Svelte' },
+      { questionId: 'q1', labels: ['Lint'], text: null },
+    ]);
+    expect(custom.hookSpecificOutput.updatedInput.answers).toEqual({
+      'Which framework?': 'Svelte',
+      'Which extras?': 'Lint',
+    });
+    expect(() => askHookAnswer(req, [])).toThrow();
+  });
+
+  it('ignores other tools and ambiguous question sets', () => {
+    expect(parseAskUserQuestion(fixture[1])).toBeNull();
+    expect(parseAskUserQuestion({ ...askFixture, hook_event_name: 'PostToolUse' })).toBeNull();
+    const dup = structuredClone(askFixture) as {
+      tool_input: { questions: { question: string }[] };
+    };
+    dup.tool_input.questions[1]!.question = 'Which framework?';
+    expect(parseAskUserQuestion(dup)).toBeNull();
+  });
+});
+
 describe('settings merge', () => {
   const url = 'http://127.0.0.1:7420/hooks/claude-code';
   const existing = {
@@ -138,5 +197,19 @@ describe('settings merge', () => {
     expect(uninstallHooks(moved)).toEqual(existing);
     expect(uninstallHooks(installHooks({}, url))).toEqual({});
     expect(hasHooks(existing)).toBe(false);
+  });
+
+  it('adds the AskUserQuestion answer hook only when asked, and removes it otherwise', () => {
+    const withAsk = installHooks(existing, url, { answers: true });
+    const pre = (withAsk.hooks as Record<string, { matcher?: string; hooks: unknown[] }[]>)
+      .PreToolUse!;
+    expect(pre).toHaveLength(3);
+    expect(pre[2]).toEqual({
+      matcher: 'AskUserQuestion',
+      hooks: [{ type: 'http', url: `${url}/ask`, timeout: 300 }],
+    });
+    expect(installHooks(withAsk, url)).toEqual(installHooks(existing, url));
+    expect(uninstallHooks(withAsk)).toEqual(existing);
+    expect(() => installHooks({}, `${url}/ask`)).toThrow();
   });
 });

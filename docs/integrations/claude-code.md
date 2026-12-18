@@ -39,6 +39,57 @@ Project = `basename(cwd)`. Subagent tool calls share the parent `session_id` (do
 
 Ids: tool events `claude-code:<session>:<hook>:<tool_use_id>`; others hash the payload.
 
+## Answering questions (ADR-015, VOS-031)
+
+Researched 2026-12-18 from https://code.claude.com/docs/en/hooks and
+https://code.claude.com/docs/en/agent-sdk/user-input (no version stamp on the pages).
+
+**Documented (verified in docs):**
+
+- `AskUserQuestion` input: `questions[]` of `{question, header (≤12 chars), options[{label,
+description}], multiSelect?}`; 1–4 questions, 2–4 options each (SDK page). Optional `answers`
+  object, which "Claude doesn't set".
+- A **PreToolUse** hook can answer it: `hookSpecificOutput {hookEventName: "PreToolUse",
+permissionDecision: "allow", updatedInput: {questions, answers}}`. The docs say
+  `AskUserQuestion` needs `updatedInput` paired with `"allow"`; `allow` alone is not enough.
+  `updatedInput` replaces the whole input, so the original `questions` must be echoed.
+- `answers` maps question text → option label. Multi-select: labels joined with commas (hooks
+  page) or `", "` / an array (SDK page). Free text ("Other"): use the user's text as the value
+  (SDK page). Whether the hook path validates values against labels: **not documented**.
+- HTTP hooks: body = same JSON as command-hook output; 2xx + empty body = no decision; non-2xx,
+  connection failure, or a non-JSON body = non-blocking error. Default timeout **600 s**; on
+  timeout Claude cancels the hook and discards its output, and for PreToolUse "a timed-out …
+  hook doesn't block the tool call" — the call continues through the normal permission flow.
+- Matching hooks for one event run in parallel.
+- `PermissionRequest` returns `decision {behavior: allow|deny, updatedInput?, updatedPermissions?,
+message?, interrupt?}`. Whether `AskUserQuestion` fires it: **not documented**.
+- `Elicitation` / `ElicitationResult` hooks exist (MCP elicitation): `action` accept (+`content`)
+  / decline / cancel. Out of scope here (MCP forms, not agent questions).
+- `-p` mode: AskUserQuestion is offered only when the run has a permission host; a PreToolUse
+  hook that returns `allow` + answers satisfies that.
+- `AskUserQuestion` is not available in subagents (SDK page).
+
+**Live-verified 2026-12-18** (Claude Code 2.1.170, `claude -p --model haiku --setting-sources
+local --settings <temp>` against a scratch server; no user settings touched): the matcher hook
+fires, the held request is answered, Claude accepts the body, and the tool result reads
+`"Which color do you prefer?"="Blue"`. A free-text answer (`Forest green`) is accepted the same
+way. The live `tool_input` shape matches the docs fixture. (Both runs then ended with a synthetic
+"Prompt is too long" on the next model turn. That is unrelated to the hook: the tool result was
+already recorded.)
+
+**Not documented (unverified):** whether the terminal shows the question dialog while a PreToolUse
+hook is still pending (assumed: no, hooks run "before processing the tool call", so the terminal
+waits); what happens to a late hook answer if the user already answered (assumed impossible for
+the same reason); the SDK-only `response` field via hooks.
+
+**What VibeOS does:** `pnpm hooks:install --answers` adds one extra group, `PreToolUse` with
+`matcher: "AskUserQuestion"` → `http://127.0.0.1:7420/hooks/claude-code/ask`, `timeout: 300`.
+The server holds that request for at most `VIBEOS_ANSWER_WINDOW_SECONDS` (default 60, max 280)
+while the question is shown on the K10 and dashboard. An answer → `200` with the JSON above. No
+answer, "answer in terminal", the hook connection closing, or server shutdown → `204` (no
+decision), so Claude shows its own dialog as usual. The observation hook maps
+`PreToolUse(AskUserQuestion)` to `input.requested`, so the question shows as attention either way.
+
 ## Debug capture
 
 Set `VIBEOS_CAPTURE_DIR=data/captures` in `.env` and restart: raw hook bodies are appended to
@@ -46,6 +97,8 @@ Set `VIBEOS_CAPTURE_DIR=data/captures` in `.env` and restart: raw hook bodies ar
 
 ## Known gaps
 
+- Answer hook in an **interactive** terminal session: does the dialog wait for the held hook, and
+  what does the user see meanwhile (VOS-034)?
 - PermissionRequest / Notification / StopFailure / PostToolUseFailure mappings are tested against
   documented shapes, not captured payloads — capture them from an interactive session (VOS-011).
 - After `Stop`, `SessionEnd` clears the review attention (user exited). In interactive use the
