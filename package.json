@@ -26,6 +26,7 @@
     "hooks:uninstall": "node scripts/install-claude-hooks.ts --uninstall",
     "codex-hooks:install": "node scripts/install-codex-hooks.ts",
     "codex-hooks:uninstall": "node scripts/install-codex-hooks.ts --uninstall",
+    "k10:preview": "python3 apps/k10-alt/tools/preview.py",
     "k10:install": "node scripts/k10-install.ts",
     "k10:bundle": "node scripts/k10-bundle.ts",
     "demo": "node scripts/demo-events.ts",
@@ -33,9 +34,10 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:k10": "python3 -m unittest discover -s apps/k10/tests -t apps/k10",
+    "test:k10": "pnpm test:k10-alt && pnpm test:k10-classic",
+    "test:k10-classic": "python3 -m unittest discover -s apps/k10/tests -t apps/k10",
     "test:k10-alt": "python3 -m unittest discover -s apps/k10-alt/tests -t apps/k10-alt",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:k10 && pnpm test:k10-alt"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:k10"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

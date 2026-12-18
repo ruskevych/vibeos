@@ -10,15 +10,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../apps/server/src/config.ts';
-import { K10_DEVICE_FILES, type ZipEntry, makeZip } from './lib/k10.ts';
+import { K10_DIR, K10_DEVICE_FILES, type ZipEntry, makeZip } from './lib/k10.ts';
 
 const { version } = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
   version: string;
 };
 const name = `vibeos-k10-v${version}`;
-const k10 = join(REPO_ROOT, 'apps', 'k10');
+const k10 = join(REPO_ROOT, K10_DIR);
 
-const INSTALL = `VibeOS ${version} for the UNIHIKER K10
+const INSTALL = `VibeOS ${version} · Beacon for the UNIHIKER K10
 ${'='.repeat(32 + version.length)}
 
 Full guide (server, Claude Code / Codex hooks, K10):

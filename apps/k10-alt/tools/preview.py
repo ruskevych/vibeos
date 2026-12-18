@@ -182,10 +182,10 @@ def main(folder):
             links.append('<a href="#%s">%s</a>' % (name, name))
             compare.append('<section id="%s"><h2>%s</h2><div class="pair">%s%s</div>'
                            '<a href="#top">Back to scenarios</a></section>' %
-                           (name, name, figure("Current", "current/" + name, old, True), figure("Beacon", name, nav)))
-    (folder / "index.html").write_text(page("Beacon / K10", '<a href="compare.html">Compare with current</a>',
+                           (name, name, figure("Classic", "current/" + name, old, True), figure("Beacon (default)", name, nav)))
+    (folder / "index.html").write_text(page("Beacon / K10", '<a href="compare.html">Compare with classic</a>',
                                             "<main>" + "".join(gallery) + "</main>"))
-    (folder / "compare.html").write_text(page("K10 / Current and Beacon", '<a href="index.html">All Beacon screens</a>',
+    (folder / "compare.html").write_text(page("K10 / Classic and Beacon", '<a href="index.html">All Beacon screens</a>',
                                               "<nav>" + "".join(links) + "</nav>" + "".join(compare)))
     chime(folder / "beacon.wav")
     print("Wrote %d screens and %d pairs to %s" % (len(gallery), len(compare), folder))

@@ -2,13 +2,13 @@
  * Put VibeOS on a UNIHIKER K10 over USB (VOS-063). Needs DFRobot's MicroPython firmware already
  * flashed and `mpremote` (brew install mpremote, pipx install mpremote, or uv).
  *
- *   pnpm k10:install                         # ask for Wi-Fi, write apps/k10/config.py, upload, reset
+ *   pnpm k10:install                         # ask for Wi-Fi, write apps/k10-alt/config.py, upload, reset
  *   pnpm k10:install --device /dev/cu.usbmodem1101
- *   pnpm k10:install --reconfigure           # ignore an existing apps/k10/config.py
+ *   pnpm k10:install --reconfigure           # ignore an existing apps/k10-alt/config.py
  *   pnpm k10:install --host 192.168.1.20     # the Mac address the K10 should use
  *   pnpm k10:install --dry-run               # show what would happen, write and upload nothing
  *
- * The token and port come from .env. apps/k10/config.py (gitignored, 0600) is kept for next time.
+ * The token and port come from .env. apps/k10-alt/config.py (gitignored, 0600) is kept for next time.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,6 +18,7 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { REPO_ROOT, loadDotEnv } from '../apps/server/src/config.ts';
 import {
+  K10_DIR,
   K10_DEVICE_FILES,
   type K10Config,
   mpremoteArgs,
@@ -43,8 +44,15 @@ function fail(msg: string): never {
 }
 
 loadDotEnv();
-const k10Dir = join(REPO_ROOT, 'apps', 'k10');
-const configPath = join(k10Dir, 'config.py');
+const k10Dir = join(REPO_ROOT, K10_DIR);
+// Existing installations can reuse Wi-Fi and token settings without copying secrets.
+const legacy =
+  !values.reconfigure &&
+  !existsSync(join(k10Dir, 'config.py')) &&
+  existsSync(join(REPO_ROOT, 'apps/k10/config.py'));
+const configFile = legacy ? '../k10/config.py' : 'config.py';
+const configPath = join(k10Dir, configFile);
+const configLabel = legacy ? 'apps/k10/config.py' : `${K10_DIR}/config.py`;
 const bindHost = process.env.VIBEOS_HOST || '127.0.0.1';
 const port = Number(process.env.VIBEOS_PORT || 7420);
 const token = process.env.VIBEOS_DEVICE_TOKEN?.trim() ?? '';
@@ -127,20 +135,20 @@ if (existsSync(configPath) && !values.reconfigure) {
   const existing = readFileSync(configPath, 'utf8');
   if (token && !existing.includes(JSON.stringify(token)) && !existing.includes(`'${token}'`)) {
     fail(
-      'apps/k10/config.py has a different DEVICE_TOKEN than .env. Run with --reconfigure to\n' +
+      `${configLabel} has a different DEVICE_TOKEN than .env. Run with --reconfigure to\n` +
         'write a new one, or fix the token in it by hand.',
     );
   }
-  configNote = 'using the existing apps/k10/config.py (--reconfigure to replace it)';
+  configNote = `using the existing ${configLabel} (--reconfigure to write Beacon settings)`;
 } else {
   const config = await askConfig();
   const problems = validateK10Config(config);
   if (problems.length) fail(`Cannot write config.py:\n- ${problems.join('\n- ')}`);
   if (dryRun) {
-    configNote = `would write apps/k10/config.py for ${config.wifiSsid} → ${config.serverHost}:${port}`;
+    configNote = `would write apps/k10-alt/config.py for ${config.wifiSsid} → ${config.serverHost}:${port}`;
   } else {
     writeFileSync(configPath, renderK10Config(config), { mode: 0o600 });
-    configNote = `wrote apps/k10/config.py (Wi-Fi ${config.wifiSsid} → ${config.serverHost}:${port})`;
+    configNote = `wrote apps/k10-alt/config.py (Wi-Fi ${config.wifiSsid} → ${config.serverHost}:${port})`;
   }
 }
 console.log(`\n${configNote}`);
@@ -153,14 +161,14 @@ if (!mpremote) {
       'or install uv (then this script uses `uvx mpremote`).',
   );
 }
-const files = [...K10_DEVICE_FILES.slice(0, -1), 'config.py', K10_DEVICE_FILES.at(-1) as string];
+const files = [...K10_DEVICE_FILES.slice(0, -1), configFile, K10_DEVICE_FILES.at(-1) as string];
 const args = mpremoteArgs(files, values.device);
-console.log(`upload: ${[...mpremote, ...args].join(' ')}   (in apps/k10)`);
+console.log(`Beacon upload: ${[...mpremote, ...args].join(' ')}   (in ${K10_DIR})`);
 if (dryRun) {
   console.log('\n--dry-run: nothing written or uploaded.');
   process.exit(0);
 }
-if (!existsSync(configPath)) fail('apps/k10/config.py is missing.');
+if (!existsSync(configPath)) fail(`${configLabel} is missing.`);
 
 console.log('\nConnect the K10 by USB-C. Close Thonny if it is open (it holds the port).');
 try {

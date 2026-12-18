@@ -304,3 +304,19 @@ VOS-055. Hardware facts and sources: `apps/k10/README.md` "API assumptions" (DFR
   `.rule` lines, `.line.sel` as an outlined card, `.key` chips, the robot head with the shared
   `faces.json` moods and the dashboard's animations as discrete frames. The font is a proportional
   1-bit chip font (sizes 16 = 12 px glyphs, 24); widths are budgets and every string is clipped.
+
+### ADR-025 Beacon is the default K10 client (2026-12-18)
+
+Supersedes ADR-024's default layout and controls. The owner selected Beacon after the
+side-by-side comparison. Keep the two source trees independent so the original client
+and its fixtures remain available. Install and bundle from `apps/k10-alt/`. Prefer its
+config and fall back to the original config on upgrade without rewriting it.
+
+- Use the [Beacon I/O map](k10-alt-ui.md). Home shows one request or session below vibo.
+  A advances or switches decisions, B opens or picks, and hold A exits without sending.
+  Touch remains exclusive to the classic client.
+- Retain ADR-015/017 safeguards. Every POST requires a fresh B hold of at least 0.8 seconds
+  with visible progress, including cancel, terminal release and audio upload. A+B on Home
+  records locally when enabled. Speech can open a review and cannot authorize an action.
+- Keep the existing summary poll, question-detail read, POST routes and rendering limits.
+  Run both clients' tests and use the same scenarios to compare their screens.

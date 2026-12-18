@@ -5,12 +5,13 @@
  */
 import { crc32, deflateRawSync } from 'node:zlib';
 
+export const K10_DIR = 'apps/k10-alt';
+
 /** Files `main.py` needs on the device, in upload order (main.py last: it runs on boot). */
 export const K10_DEVICE_FILES = [
   'faces.py',
   'ui.py',
   'view.py',
-  'voice.py',
   'vibeos_client.py',
   'main.py',
 ] as const;
@@ -50,7 +51,7 @@ function py(s: string): string {
   return JSON.stringify(s);
 }
 
-/** `config.py` for the device, same keys and defaults as `apps/k10/config.example.py`. */
+/** `config.py` for the device, same keys and defaults as `apps/k10-alt/config.example.py`. */
 export function renderK10Config(c: K10Config): string {
   return `# Written by \`pnpm k10:install\`. Holds your Wi-Fi password and device token: keep it private.
 WIFI_SSID = ${py(c.wifiSsid)}
@@ -62,12 +63,10 @@ SERVER_PORT = ${c.serverPort}
 DEVICE_TOKEN = ${py(c.deviceToken)}
 DEVICE_ID = ${py(c.deviceId)}
 
-POLL_SECONDS = 3
-
 VOICE = False
 VOICE_SECONDS = 4
-
-TOUCH = False
+SHAKE = False
+CHIME = False
 `;
 }
 

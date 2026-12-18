@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
+  K10_DIR,
   K10_DEVICE_FILES,
   type K10Config,
   makeZip,
@@ -24,9 +25,22 @@ const good: K10Config = {
 };
 
 describe('K10 device files', () => {
+  it('ships Beacon with its voice handling built into main.py', () => {
+    expect(K10_DIR).toBe('apps/k10-alt');
+    expect(K10_DEVICE_FILES).toEqual([
+      'faces.py',
+      'ui.py',
+      'view.py',
+      'vibeos_client.py',
+      'main.py',
+    ]);
+    for (const file of K10_DEVICE_FILES)
+      expect(readFileSync(join(REPO, K10_DIR, file)).length).toBeGreaterThan(0);
+  });
+
   it('lists every module main.py imports, main.py last', () => {
-    const main = readFileSync(join(REPO, 'apps/k10/main.py'), 'utf8');
-    for (const mod of ['ui', 'view', 'voice', 'vibeos_client']) {
+    const main = readFileSync(join(REPO, K10_DIR, 'main.py'), 'utf8');
+    for (const mod of ['ui', 'view', 'vibeos_client']) {
       expect(main).toMatch(new RegExp(`^(import ${mod}|from ${mod} import)`, 'm'));
       expect(K10_DEVICE_FILES).toContain(`${mod}.py`);
     }
@@ -38,7 +52,7 @@ describe('K10 device files', () => {
 describe('renderK10Config', () => {
   it('has the same keys as config.example.py', () => {
     const keys = (src: string) => [...src.matchAll(/^([A-Z_]+) =/gm)].map((m) => m[1]).sort();
-    const example = readFileSync(join(REPO, 'apps/k10/config.example.py'), 'utf8');
+    const example = readFileSync(join(REPO, K10_DIR, 'config.example.py'), 'utf8');
     expect(keys(renderK10Config(good))).toEqual(keys(example));
   });
 
