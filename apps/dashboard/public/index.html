@@ -21,6 +21,17 @@
       </section>
       <aside class="col">
         <div id="detail" class="detail" hidden></div>
+        <h2>Pending actions <span id="actions-count" class="count"></span></h2>
+        <div id="actions" class="list"></div>
+        <h2>Tasks <span id="tasks-count" class="count"></span></h2>
+        <div id="slack" class="meta"></div>
+        <div id="tasks" class="list"></div>
+        <h2>Voice</h2>
+        <form id="voice" class="row">
+          <input id="voice-text" placeholder="e.g. what needs my attention?" autocomplete="off" />
+          <button type="submit">Say</button>
+        </form>
+        <div id="voice-reply" class="task"></div>
         <h2>Activity</h2>
         <ol id="timeline" class="timeline"></ol>
       </aside>

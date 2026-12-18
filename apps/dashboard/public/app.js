@@ -1,11 +1,21 @@
 // @ts-check
-// VibeOS dashboard — dependency-free ES module, no build step. Read-only except "dismiss".
+// VibeOS dashboard — dependency-free ES module, no build step. The dashboard is a trusted
+// confirmation surface (ADR-016): it confirms/cancels pending actions and reviews tasks.
 /** @typedef {import('../../../packages/core/src/model.ts').Session} Session */
 /** @typedef {import('../../../packages/core/src/model.ts').StoredEvent} StoredEvent */
 /** @typedef {import('../../../packages/core/src/summary.ts').Overview} Overview */
+/** @typedef {import('../../../packages/core/src/permissions.ts').PendingAction} PendingAction */
+/** @typedef {import('../../../packages/core/src/task.ts').Task} Task */
 
-/** @type {{ sessions: Map<string, Session>, events: StoredEvent[], overview: Overview | null, selected: string | null }} */
-const state = { sessions: new Map(), events: [], overview: null, selected: null };
+/** @type {{ sessions: Map<string, Session>, events: StoredEvent[], overview: Overview | null, selected: string | null, actions: Map<string, PendingAction>, tasks: Map<string, Task> }} */
+const state = {
+  sessions: new Map(),
+  events: [],
+  overview: null,
+  selected: null,
+  actions: new Map(),
+  tasks: new Map(),
+};
 const ATTENTION_ORDER = { approval: 1, input: 2, error: 3, review: 4 };
 const MAX_EVENTS = 200;
 
@@ -115,7 +125,163 @@ function render() {
       ),
   );
   renderDetail();
+  renderWork();
 }
+
+/** @param {string} url @param {unknown} [body] */
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { ok: res.ok, data: await res.json().catch(() => null) };
+}
+
+/** @param {string} label @param {() => Promise<void>} onClick */
+function button(label, onClick) {
+  const b = h('button', {}, label);
+  b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    void onClick();
+  });
+  return b;
+}
+
+/** Pending actions and tasks (the right-hand work column). */
+function renderWork() {
+  const now = Date.now();
+  const pending = [...state.actions.values()]
+    .filter((a) => a.status === 'pending' && Date.parse(a.expiresAt) > now)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  $('actions-count').textContent = pending.length ? String(pending.length) : '';
+  $('actions').replaceChildren(
+    ...(pending.length
+      ? pending.map((a) =>
+          h(
+            'div',
+            { class: 'card st-waiting_for_approval' },
+            h('div', { class: 'task' }, a.preview),
+            h(
+              'div',
+              { class: 'meta' },
+              `${a.capability} · by ${a.requestedBy} · expires in ${Math.max(0, Math.round((Date.parse(a.expiresAt) - now) / 1000))}s`,
+            ),
+            h(
+              'div',
+              { class: 'row' },
+              button('Confirm', async () => {
+                const r = await post(`/api/actions/${a.id}/confirm`);
+                if (r.data?.id) state.actions.set(a.id, r.data);
+                else alert(r.data?.error ?? 'failed');
+                renderWork();
+              }),
+              button('Cancel', async () => {
+                const r = await post(`/api/actions/${a.id}/cancel`);
+                if (r.data?.id) state.actions.set(a.id, r.data);
+                renderWork();
+              }),
+            ),
+          ),
+        )
+      : [h('div', { class: 'empty' }, 'No actions waiting for confirmation.')]),
+  );
+
+  const open = [...state.tasks.values()]
+    .filter((t) => t.approvalStatus !== 'rejected' && t.executionStatus !== 'done')
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  $('tasks-count').textContent = open.length ? String(open.length) : '';
+  $('tasks').replaceChildren(
+    ...(open.length
+      ? open.map((t) => {
+          const source = t.source.url
+            ? h(
+                'a',
+                { href: t.source.url, target: '_blank', rel: 'noopener' },
+                t.source.integration,
+              )
+            : t.source.integration;
+          const review = /** @param {'approved' | 'rejected'} decision */ (decision) =>
+            async () => {
+              const r = await post(`/api/tasks/${t.id}/review`, { decision });
+              if (r.data?.id) state.tasks.set(t.id, r.data);
+              renderWork();
+            };
+          return h(
+            'div',
+            { class: `card${t.priority === 'high' ? ' st-failed' : ''}` },
+            h(
+              'div',
+              { class: 'row' },
+              h('span', { class: 'agent' }, `${t.priority} · ${t.approvalStatus}`),
+              h('span', { class: 'meta' }, source, t.source.channel ? ` #${t.source.channel}` : ''),
+            ),
+            h('div', { class: 'task' }, t.title),
+            t.source.excerpt ? h('div', { class: 'meta' }, t.source.excerpt) : null,
+            t.suggestedAction
+              ? h(
+                  'div',
+                  { class: 'meta' },
+                  `${t.suggestedAction}${t.suggestedAgent ? ` · ${t.suggestedAgent}` : ''}${t.project ? ` · ${t.project}` : ''}`,
+                )
+              : null,
+            t.approvalStatus === 'proposed'
+              ? h(
+                  'div',
+                  { class: 'row' },
+                  button('Approve', review('approved')),
+                  button('Reject', review('rejected')),
+                )
+              : null,
+          );
+        })
+      : [h('div', { class: 'empty' }, 'No open tasks.')]),
+  );
+}
+
+async function loadWork() {
+  const [actions, tasks, integrations] = await Promise.all(
+    ['/api/actions', '/api/tasks', '/api/integrations'].map((u) => fetch(u).then((r) => r.json())),
+  );
+  state.actions = new Map(actions.map((/** @type {PendingAction} */ a) => [a.id, a]));
+  state.tasks = new Map(tasks.map((/** @type {Task} */ t) => [t.id, t]));
+  const slack = integrations.slack;
+  const check = button('Check Slack', async () => {
+    $('voice-reply').textContent = 'Checking Slack…';
+    const r = await post('/api/integrations/slack/triage', {});
+    $('voice-reply').textContent = r.ok
+      ? `Slack: ${r.data.proposed.length} new, ${r.data.duplicates.length} duplicates, ${r.data.scannedMessages} messages scanned.`
+      : `Slack: ${r.data?.error ?? 'failed'}`;
+    await loadWork();
+  });
+  $('slack').replaceChildren(
+    !slack.configured
+      ? 'Slack: not configured (SLACK_CLIENT_ID / SLACK_CLIENT_SECRET in .env)'
+      : slack.connected
+        ? h(
+            'span',
+            {},
+            `Slack: connected${slack.teamName ? ` to ${slack.teamName}` : ''} · ${slack.channels} channels `,
+            check,
+          )
+        : h(
+            'span',
+            {},
+            'Slack: not connected · ',
+            h('a', { href: '/api/integrations/slack/connect' }, 'Connect'),
+          ),
+  );
+  renderWork();
+}
+
+$('voice').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const input = /** @type {HTMLInputElement} */ ($('voice-text'));
+  const r = await post('/api/voice/converse', { text: input.value });
+  $('voice-reply').textContent = r.data?.speech ?? r.data?.error ?? 'No answer.';
+  input.value = '';
+  await loadWork();
+});
 
 async function renderDetail() {
   const box = $('detail');
@@ -169,6 +335,7 @@ async function resync() {
   state.sessions = new Map(data.sessions.map((/** @type {Session} */ s) => [s.key, s]));
   state.events = data.recent;
   render();
+  await loadWork();
 }
 
 let backoff = 500;
@@ -190,6 +357,14 @@ function connect() {
       upsert(m.session);
     }
     if (m.type === 'session') upsert(m.session);
+    if (m.type === 'action') {
+      state.actions.set(m.action.id, m.action);
+      renderWork();
+    }
+    if (m.type === 'task') {
+      state.tasks.set(m.task.id, m.task);
+      renderWork();
+    }
   };
   ws.onclose = () => {
     $('conn').textContent = 'offline';

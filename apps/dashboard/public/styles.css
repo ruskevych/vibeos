@@ -200,3 +200,22 @@ button {
   padding: 4px 10px;
   cursor: pointer;
 }
+#voice input {
+  flex: 1;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: 12px var(--mono);
+  padding: 4px 8px;
+}
+.card .row + .row,
+.card .meta + .row,
+.card .task + .row {
+  margin-top: 8px;
+  justify-content: flex-start;
+  gap: 8px;
+}
+a {
+  color: var(--accent);
+}
