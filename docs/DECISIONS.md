@@ -92,3 +92,66 @@ lifecycle hooks (`~/.codex/hooks.json`) that run inside the user's own Codex pro
 an async command hook that forwards stdin to `POST /hooks/codex` on loopback (VOS-013); the
 app-server client is secondary, for threads VibeOS starts and for `thread/list` discovery
 (VOS-014). Neither channel ever answers approval requests.
+
+### ADR-015 Agent orchestration: one provider interface, shared reads, per-agent drivers (2026-12-18)
+
+VibeOS gains a control layer (`@vibeos/orchestration`). Every agent is exposed through one
+`AgentProvider` interface (`listSessions`, `getSession`, `getSessionEvents`, `createSession`,
+`sendMessage`, `interruptSession`, `getCapabilities`). Reads are implemented once, from the
+normalized store, because all agents already feed the same event log. Only the state-changing half
+is agent-specific: a `ProviderDriver` in `packages/integrations/<agent>`. Claude Code: `claude -p
+--output-format stream-json` (headless CLI; `--session-id` for new sessions, `--resume` for
+existing ones; prompt over stdin; no shell; `bypassPermissions` not allowed). Codex: `codex
+app-server` stdio JSON-RPC (`thread/start|resume`, `turn/start|interrupt`, `skills/list`), per
+ADR-014 only for threads VibeOS runs. Differences are explicit capability flags (e.g. Claude cannot
+answer approvals because hooks must never return a decision, ADR-006; interrupt only works for runs
+VibeOS started). Agents only start inside `VIBEOS_PROJECT_ROOTS`. Agent processes never receive
+`VIBEOS_*`/`SLACK_*` variables. No new runtime dependency (Agent SDK not needed: the CLI is the
+supported programmatic interface and is already installed).
+
+### ADR-016 Permission levels and confirmed actions (2026-12-18)
+
+Supersedes ADR-013 point (4) and fulfils the design part of VOS-030. Every capability declares a
+level: **read** (no side effects), **prepare** (VibeOS-local drafts: proposed tasks, pending
+actions), **execute** (changes agent or external state). Execute never runs directly: the request
+becomes a `PendingAction` (capability, validated params, one-line preview, requester, 2-minute
+expiry) stored in the `actions` table with an append-only `action_log`. It runs only after
+`POST /api/actions/:id/confirm` from a trusted surface — the local dashboard (loopback) or a
+physical K10 button press (bearer token). A spoken "yes" never confirms (misrecognition risk): the
+device asks the user to press A. Agent approval requests are never answered automatically; relaying
+a user decision (Codex, VibeOS-run threads only) is itself an execute action. External write actions
+(e.g. sending Slack messages) are not registered at all in this phase. Secrets stay in `.env` /
+`data/secrets/` (mode 0600) on the Mac; no API returns them and nothing secret is sent to the K10.
+
+### ADR-017 Unified task model (2026-12-18)
+
+Tasks from Slack, voice, the dashboard or agents share one model (`packages/core/src/task.ts`):
+title, description, priority, source {integration, ref, url, author, channel, excerpt}, project,
+suggested agent/action, approval status (proposed/approved/rejected) and execution status. Tasks are
+always created `proposed`; approving does not run anything — running a task with an agent is a
+separate execute action. Duplicates: same source ref (e.g. Slack channel + thread ts) or title token
+Jaccard ≥ 0.7 against open tasks; rejected tasks still block exact-source duplicates. Stored in the
+`tasks` table (migration 002).
+
+### ADR-018 Slack via the official Slack MCP server, read-only (2026-12-18)
+
+Slack is an external integration reached through the official Slack MCP server (remote, Streamable
+HTTP) rather than the Web API, so VibeOS uses the same tools and scopes the user already grants to
+MCP clients. A small built-in MCP client (JSON-RPC `initialize` + `tools/call`, JSON or SSE
+responses) avoids a dependency; OAuth follows the MCP authorization spec (protected-resource and
+authorization-server metadata discovery, authorization code + PKCE) with the client id/secret in
+`.env` and tokens in `data/secrets/slack.json` (0600). Connect/callback routes are loopback-only.
+Only read tools are used (search, channel history, thread, channel search); permalinks come from
+results or are built from the workspace URL. Task extraction is rule-based and pure (an LLM extractor
+may be added behind the same interface). Unverified until a real connection: the MCP URL, its OAuth
+metadata, and the text format of tool results (parser accepts structured JSON and text).
+
+### ADR-019 Voice gateway: conversation context, provider-neutral speech (2026-12-18)
+
+`/api/voice/converse` adds a short per-device context (last 6 turns, 2-minute TTL, in memory) on
+top of the stateless intent layer (ADR-013 points 1–3 stand). Utterances are classified as command,
+question, conversation, confirm, cancel or correction; follow-ups ("and Codex?") and corrections
+("no, the web one") reuse the previous intent with a new target. Interrupt/cancel stops speech on the
+device and cancels the device's pending action. Speech-to-text and text-to-speech sit behind provider
+interfaces configured only in `.env`: TTS defaults to macOS `say` (built in), STT is a configured
+local command (e.g. whisper.cpp) with fixed argv and no shell, or none. Audio is never persisted.
