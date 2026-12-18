@@ -20,6 +20,8 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
   you" card, two soft keys (A move/leave, B pick, only hold B sends), Confirm/Question/Session/
   System/Voice screens, dirty-rect painter, opt-in push-to-talk and touch (stock K10 has no touch
   panel). Preview: `python3 apps/k10/tools/preview.py`. Skill: `.claude/skills/k10-ui`.
+- [Beacon](k10-alt-ui.md) (VOS-067) is a separate K10 alternative. Generate the side-by-side
+  comparison with `python3 apps/k10-alt/tools/preview.py`. Stock install unchanged.
 - Robot mascot "vibo" (VOS-052, ADR-022):
   Blender-built head in `assets/robot/`, mood-driven pixel face on the dashboard (buddy card,
   header, prompt, question boxes) and on K10 Home (rects, ASCII fallback). Not run on hardware.

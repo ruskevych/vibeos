@@ -5,11 +5,6 @@ Pick the highest-priority `todo` whose dependencies are `done`. Keep entries sho
 
 ## Open
 
-### VOS-067 · P2 · in-progress — Beacon alternative for the K10
-
-Build a separate two-button client, compare all stock preview scenarios and test hold-only sends.
-Design in [k10-alt-ui.md](k10-alt-ui.md).
-
 ### VOS-064 · P2 · in-progress — Landing page on GitHub Pages
 
 Static page in `site/` (plain HTML/CSS, vanilla JS, no build step). Features with status badges,
@@ -206,6 +201,9 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
 ## Done
+
+- VOS-067 [Beacon](k10-alt-ui.md) in `apps/k10-alt/`, separate K10 client with 15 paired
+  preview scenarios and hold-only sends. Device testing remains under VOS-020/022.
 
 - VOS-065 K10 release polish (visual only; no input, safety, API or server change). Research +
   per-screen audit in `docs/k10-ui-research.md`. Layout system in `view.py`: `HINT` text colour
