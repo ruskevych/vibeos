@@ -278,4 +278,5 @@ Code, `/next-task` and `/handoff` run that loop.
 
 ## License
 
-Not chosen yet. Until a `LICENSE` file is added, all rights are reserved by the authors.
+[MIT](LICENSE). This covers the code, the enclosure models and the renders. DFRobot's K10
+board model is not included and keeps its own terms.

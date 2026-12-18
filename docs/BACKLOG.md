@@ -169,7 +169,6 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 Pre-public audit (VOS-059) found no secrets in the tree or history. Before flipping visibility:
 
-- AC: the user picks a license; `LICENSE` added and the README "License" section updated.
 - AC: `hardware/k10-enclosure/k10_enclosure.blend` re-saved without the absolute
   `/Users/<name>/…` path it embeds (history keeps the old copy; rewriting it is the user's call).
 - AC: the real `tool_use_id` in `claude-code/fixtures/headless-session.json` replaced by a fake one.
@@ -182,7 +181,7 @@ Pre-public audit (VOS-059) found no secrets in the tree or history. Before flipp
   security, contributing). Cycles renders (hero, lineup, kickstand, carabiner, flat lay,
   turntable GIF) in `docs/media/` from `hardware/k10-enclosure/render_hero.py` + `k10_hero.blend`
   (stand-in board, not DFRobot's model); screens rendered off-device from VOS-055's preview.
-  Techniques and sources: `docs/design/blender-render-notes.md`. License not chosen (VOS-060).
+  Techniques and sources: `docs/design/blender-render-notes.md`. MIT `LICENSE` added.
 - VOS-054 "open in terminal" (ADR-023): execute capability `agent.open_terminal`, route
   `POST /api/agents/:agent/sessions/:id/terminal`; confirm → `open` of a self-deleting
   `.command` script (`cd` + driver `resumeCommand`) in the default `.command` app (Terminal.app).
