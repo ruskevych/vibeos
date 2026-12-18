@@ -101,8 +101,9 @@ If only `apps/k10/config.py` exists, the installer uses that file without changi
 `--device /dev/cu.usbmodem…` picks the port when several boards are connected, and
 `--dry-run` shows the plan without writing or uploading.
 
-**For Thonny**, build the Beacon ZIP under `dist/` with `pnpm k10:bundle` and extract it.
-The published v0.1.0 release still has the classic UI. In the extracted folder, copy
+**For Thonny**, download the
+[Beacon K10 ZIP](https://github.com/ruskevych/vibeos/releases/download/v0.2.0/vibeos-k10-v0.2.0.zip)
+or build it under `dist/` with `pnpm k10:bundle`. Extract the archive and copy
 `config.example.py` to `config.py`, fill it in (the token is
 `VIBEOS_DEVICE_TOKEN` from the server's `.env`), and save all `.py` files to the device root with
 [Thonny](https://thonny.org) (interpreter: MicroPython ESP32).

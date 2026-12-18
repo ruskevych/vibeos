@@ -4,7 +4,7 @@
 Codex hooks adapter built (VOS-013). Agent orchestration, confirmed actions, tasks, Slack
 (read-only) and the voice gateway (VOS-040..047) are on `main`. Open-source prep: public README +
 renders (VOS-059), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); public on GitHub since VOS-060.
-Release v0.1.0 (pre-release, K10 zip) is out. Landing page in `site/` (VOS-064), deployed by
+The v0.2.0 pre-release ships Beacon in the K10 ZIP. Landing page in `site/` (VOS-064), deployed by
 `.github/workflows/pages.yml` once merged and Pages is enabled (not yet).
 
 **Milestones:** M0 ✅ · M1 ✅ · M2 ≈ (interactive payloads pending) · M3 in progress (hooks
@@ -19,7 +19,7 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - [Beacon](k10-alt-ui.md) (VOS-067/069, ADR-025) is the default for `pnpm k10:install` and
   `pnpm k10:bundle`. Hold A to leave, hold B to send. Voice, shake and chirp are opt-in.
   `pnpm k10:preview` renders Beacon and compares it with the classic client in `apps/k10/`.
-  The published v0.1.0 ZIP still has the classic UI. Skill: `.claude/skills/k10-ui`.
+  The v0.1.0 ZIP retains the classic UI. Skill: `.claude/skills/k10-ui`.
 - Robot mascot "vibo" (VOS-052, ADR-022):
   Blender-built head in `assets/robot/`, mood-driven pixel face on the dashboard (buddy card,
   header, prompt, question boxes) and on K10 Home (pixel rectangles). Not run on hardware.

@@ -48,7 +48,7 @@ describe('server', () => {
   it('reports health', async () => {
     const res = await app.inject({ url: '/health' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ status: 'ok', version: '0.1.0' });
+    expect(res.json()).toMatchObject({ status: 'ok', version: '0.2.0' });
   });
 
   it('serves the dashboard modules from a fixed allowlist', async () => {

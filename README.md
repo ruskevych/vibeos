@@ -199,8 +199,9 @@ fixes are very welcome.
 1. Flash the K10 MicroPython firmware.
 2. Set `VIBEOS_HOST=0.0.0.0` on the Mac. The server then requires a strong device token.
 3. With the K10 on USB, run `pnpm k10:install`: it writes the device config (Wi-Fi, the Mac's
-   IP, the token) and copies Beacon over. For Thonny, build the Beacon ZIP with
-   `pnpm k10:bundle`. The published v0.1.0 ZIP contains the classic UI.
+   IP, the token) and copies Beacon over. For Thonny, download the
+   [Beacon K10 ZIP](https://github.com/ruskevych/vibeos/releases/download/v0.2.0/vibeos-k10-v0.2.0.zip)
+   or build it with `pnpm k10:bundle`. The v0.1.0 ZIP contains the classic UI.
 
 The renders on this page are made with `hardware/k10-enclosure/render_hero.py`; see
 [`docs/design/blender-render-notes.md`](docs/design/blender-render-notes.md).

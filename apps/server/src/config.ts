@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const REPO_ROOT = resolve(import.meta.dirname, '../../..');
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export interface Config {
   host: string;

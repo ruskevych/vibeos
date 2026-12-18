@@ -202,6 +202,8 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-070 VibeOS v0.2.0 pre-release with Beacon as the default in the K10 ZIP.
+
 - VOS-069 Make Beacon the default for K10 installs, ZIPs and previews (ADR-025).
   Keep classic available and run both suites in CI.
 
