@@ -93,7 +93,7 @@ blocks beside 6–8 px elsewhere; notes floated at content-dependent heights.
 - **System.** Info lines are one undifferentiated grey list; settings use "Mute: off" capitals
   while every other label is lower case; on/off values have no colour.
 - **Voice.** State shown twice (top bar and bubble header). A long reply is split: lines 1–3 in the
-  bubble, the rest *under* the prompt box, so it reads bubble → your words → rest of the reply.
+  bubble, the rest _under_ the prompt box, so it reads bubble → your words → rest of the reply.
 - **Robot.** Blink every 4.2 s exactly (mechanical); thinking eyes jump −1 → +1 (8 px) with no
   middle frame.
 - **Not visible in the preview (device only).** Whether LVGL refreshes the canvas between our
