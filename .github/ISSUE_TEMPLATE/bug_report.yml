@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in VibeOS does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Security problem? Do not file it here; use Security → Report a vulnerability (see
+        SECURITY.md). Remove tokens, paths, prompts and other personal data from anything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. pnpm dev
+        2. ...
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Server / API
+        - Dashboard
+        - K10 device
+        - Claude Code integration
+        - Codex integration
+        - Slack integration
+        - Voice
+        - Printed case
+        - Docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Node version, VibeOS commit, agent versions (claude --version, codex --version), K10 firmware if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or payloads (sanitized)
+      render: text
