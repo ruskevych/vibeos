@@ -495,8 +495,9 @@ def build_carabiner_back():
 
 # ---------------------------------------------------------------- fold-out kickstand (option)
 # Alternative to the desk cradle: back shell "Kickstand_Back_Shell" with a hinge slot, and a leaf
-# "Kickstand_Leaf" that folds out to a hard stop. Pin: 1.75 mm filament pushed in from the left side.
-# Everything on the shell stays inside the back face, so it still prints back-down without supports.
+# "Kickstand_Leaf" that folds out to a hard stop. The leaf clips in: two stub axles on spring arms
+# snap into holes in the slot walls; no pin, no glue. Everything on the shell stays inside the back
+# face, so it still prints back-down without supports.
 KS_LEAN = math.radians(30)  # screen leans back 30 deg; at 20 deg this 28 mm deep case tips forward (README)
 KS_OPEN = math.radians(45)  # leaf-to-back angle at the stop
 KS_PIN = (33.8, -17.2)  # hinge axis (y, z): 2.1 mm inside the back face, above the camera tube
@@ -506,10 +507,16 @@ KS_KR = 2.2  # knuckle radius
 KS_X = (-22.48, 21.52)  # leaf width 44, centred on the case
 KS_KX = (-22.48, 5.5)  # knuckle width, kept left of the charge-module wall (x 7.8)
 KS_NECK = -1.5  # leaf narrows to the knuckle width above this (rel. pin); parts above may swing into the slot
-KS_PIN_R = 0.95  # shell holes 1.9 mm (snug on 1.75 filament) ...
-KS_KNUCKLE_HOLE_R = 1.1  # ... knuckle hole 2.2 mm (turns freely)
+KS_LUG_W = 3.0  # width of each spring arm / knuckle lug carrying a stub axle
+KS_SLIT = 2.0  # slit beside each arm (arm deflects ~1.1 mm inward to clip in)
+KS_SLIT_END = -17.0  # slits run from the knuckle down to here (rel. pin): ~17 mm spring arms
+KS_STUB_R = 1.2  # stub axle: 0.7 mm cylinder then 45-deg cone (0.5 mm tip radius)
+KS_STUB_CYL, KS_STUB_CONE = 0.7, 0.7
+KS_STUB_HOLE_R, KS_STUB_HOLE_D = 1.3, 1.5  # blind holes in the slot walls
+KS_RIM = 0.8  # 45-deg lead-in on the slot side walls: cams the stubs in when the leaf is pushed home
 KS_MAG = (-0.48, -32.5)  # [A] pair of 6 x 2 mm disc magnets (x, y) holding the leaf closed
-KS_MAG_R = 3.15
+KS_MAG_R = 3.05  # 6.1 mm press-fit pockets; each pocket's 0.6 mm floor faces the other magnet
+KS_MAG_FLOOR = 0.6
 # the leaf's 45-deg end face lands flat on the slot's +y wall at KS_OPEN:
 KS_STOP = KS_A * (math.cos(KS_OPEN) + math.sin(KS_OPEN))
 
@@ -539,17 +546,24 @@ def kickstand_shell_features():
     return [
         # hinge block between the left wall and the module wall (clear of the camera tube, y < 28.6)
         box("ks_block", XL + 5.9, 8.9, yp - 4.5, yp + KS_STOP + 2.0, FLOOR - 0.5, zp + KS_KR + 2.4, r=0.5),
-        cyl("ks_mag_boss", KS_MAG[0], KS_MAG[1], 4.6, FLOOR - 0.5, -14.0),
+        cyl("ks_mag_boss", KS_MAG[0], KS_MAG[1], 4.6, FLOOR - 0.5, ZK + KS_MAG_FLOOR + 2.1),
     ]
 
 
 def kickstand_shell_cutters():
     yp, zp = KS_PIN
+    x0, x1 = KS_KX[0] - 0.3, KS_KX[1] + 0.3
+    y0, y1 = yp - 2.5, yp + KS_STOP
+    rim_out = [(x0 - KS_RIM, y0), (x1 + KS_RIM, y0), (x1 + KS_RIM, y1), (x0 - KS_RIM, y1)]
+    rim_in = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     return [
         # slot for the knuckle; open to the bed, 5.5 mm bridge on top
-        box("ks_slot", KS_KX[0] - 0.3, KS_KX[1] + 0.3, yp - 2.5, yp + KS_STOP, ZK - 1, zp + KS_KR + 0.4, r=0.3),
-        cyl("ks_pin", yp, zp, KS_PIN_R, XL - 1.0, 8.2, axis="X"),  # enters from the left side face
-        cyl("ks_mag", KS_MAG[0], KS_MAG[1], KS_MAG_R, ZK - 1.0, ZK + 2.1),  # glue magnet flush
+        box("ks_slot", x0, x1, y0, y1, ZK - 1, zp + KS_KR + 0.4, r=0.3),
+        loft("ks_rim", [(ZK - 1, rim_out), (ZK, rim_out), (ZK + KS_RIM, rim_in)]),  # lead-in chamfers
+        cyl("ks_stub_l", yp, zp, KS_STUB_HOLE_R, x0 - KS_STUB_HOLE_D, x0 + 0.5, axis="X"),
+        cyl("ks_stub_r", yp, zp, KS_STUB_HOLE_R, x1 - 0.5, x1 + KS_STUB_HOLE_D, axis="X"),
+        # magnet goes in from inside the case: its pull toward the leaf seats it on the 0.6 mm floor
+        cyl("ks_mag", KS_MAG[0], KS_MAG[1], KS_MAG_R, ZK + KS_MAG_FLOOR, ZK + KS_MAG_FLOOR + 4.0),
     ]
 
 
@@ -565,11 +579,24 @@ def build_kickstand():
     yp, zp = KS_PIN
     z_out = zp - A - T
     apply_bools(plate, [(box("ks_plan", KS_X[0], KS_X[1], yp + min(yfo, yfi) - 1.0, yp + 10.0, z_out - 1, zp + 5, r=6.0), "INTERSECT")])
+    # stub axles on the outer faces of the two end lugs
+    k0, k1 = KS_KX
+    c, e = KS_STUB_CYL, KS_STUB_CYL + KS_STUB_CONE
+    tip = KS_STUB_R - KS_STUB_CONE
+    union(
+        plate,
+        loft("ks_stub_l", [(k0 - e, circ(yp, zp, tip)), (k0 - c, circ(yp, zp, KS_STUB_R)), (k0 + 0.5, circ(yp, zp, KS_STUB_R))], "X"),
+        loft("ks_stub_r", [(k1 - 0.5, circ(yp, zp, KS_STUB_R)), (k1 + c, circ(yp, zp, KS_STUB_R)), (k1 + e, circ(yp, zp, tip))], "X"),
+    )
+    ys0, ys1 = yp + KS_SLIT_END, yp + 6.0
     diff(
         plate,
-        cyl("ks_cam", CAM[0], CAM[1], 9.6, z_out - 1, z_out + T + 1),  # camera keeps its view when folded
-        cyl("ks_hole", yp, zp, KS_KNUCKLE_HOLE_R, KS_KX[0] - 1, KS_KX[1] + 1, axis="X"),
-        cyl("ks_mag_l", KS_MAG[0], KS_MAG[1], KS_MAG_R, z_out - 1, z_out + 2.0),  # from the outer face, 0.6 left
+        # slits free the two end lugs as spring arms (rounded slit ends against cracking)
+        box("ks_slit_l", k0 + KS_LUG_W, k0 + KS_LUG_W + KS_SLIT, ys0, ys1, z_out - 1, zp + 5, r=0.99),
+        box("ks_slit_r", k1 - KS_LUG_W - KS_SLIT, k1 - KS_LUG_W, ys0, ys1, z_out - 1, zp + 5, r=0.99),
+        box("ks_slit_ro", k1, k1 + KS_SLIT, ys0, yp + KS_NECK + 1.0, z_out - 1, zp + 5, r=0.99),
+        # magnet pocket opens on the outer face; the 0.6 mm floor faces the shell magnet
+        cyl("ks_mag_l", KS_MAG[0], KS_MAG[1], KS_MAG_R, z_out - 1, z_out + T - KS_MAG_FLOOR),
     )
     move_to_parts(plate)
     return plate

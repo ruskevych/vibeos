@@ -226,8 +226,7 @@ shorter; the longest is the microSD slot's chamfered mouth, at about 15 mm.
 | 26 AWG silicone wire, red/black                                   | ~20 cm |                                                      |
 | Heat-shrink, foam tape (0.5–1 mm), double-sided foam tape         | —      | cell bed, module mount                               |
 | 10 mm self-adhesive silicone bumpers                              | 4      | cradle underside at (±28, −24) and (±28, 38) mm      |
-| 1.75 mm filament, ~41 mm (PETG or PLA)                            | 1      | kickstand option: hinge pin                          |
-| 6 × 2 mm neodymium disc magnets                                   | 2      | kickstand option: holds the leaf shut (pockets Ø6.3) |
+| 6 × 2 mm neodymium disc magnets                                   | 2      | kickstand option: holds the leaf shut (press fit)    |
 
 ## Assembly
 
@@ -293,15 +292,21 @@ standard case: front shell, caps, retainer, electronics and assembly.
 
 **How it works**
 
-- **Leaf:** 44 × 73.7 mm, 2.6 mm thick. When folded it lies flat on the back, adding 2.6 mm to
-  the depth over that area (30.35 mm in total). It has a Ø19.2 mm window so the camera still
-  sees out when folded.
-- **Hinge:** the leaf's knuckle sits in a slot in the back wall, above the camera, on a hinge axis
-  2.1 mm inside the back face.
+- **Leaf:** 44 × 73.7 mm, 2.6 mm thick (45.4 mm across the stub axles). When folded it lies
+  flat on the back, adding 2.6 mm to the depth over that area (30.35 mm in total). It covers the
+  camera port when folded; VibeOS doesn't use the camera.
+- **Clip-in hinge, no pin and no glue:** the leaf's knuckle sits in a slot in the back wall,
+  above the camera, on a hinge axis 2.1 mm inside the back face.
+  - The two ends of the knuckle are separate lugs on spring arms. Slits about 17 mm long
+    through the leaf free each arm, 3 mm wide.
+  - Each lug carries a stub axle: Ø2.4 mm, a 0.7 mm cylinder and a 45° cone. The stubs turn in
+    Ø2.6 mm blind holes in the slot's side walls.
+  - The slot's side walls have a 0.8 mm 45° lead-in at the back face. Pushing the leaf in
+    presses both stubs inward by about 1.1 mm until they snap into their holes.
+  - The arms bend in the leaf's plane, along the layers, at about 2 % strain (estimated for
+    PETG; not tested).
   - Nothing sticks out of the back face, so the shell still prints back-down without supports.
     The slot's roof is a 5.5 mm bridge.
-  - The pin is a piece of 1.75 mm filament pushed in from the left side face. The shell holes
-    are Ø1.9 mm (snug); the knuckle hole is Ø2.2 mm (turns freely).
 - **Hard stop at 45°:** the leaf's top end is cut at 45°. When open, it lands flat on the slot's
   wall, so the device and leaf act as one rigid body. No friction is needed at the hinge or the
   foot.
@@ -315,32 +320,42 @@ standard case: front shell, caps, retainer, electronics and assembly.
 - **Foot:** the end of the leaf is cut so its face sits flat on the desk. The foot carries about
   18 % of the weight; the case edge carries the rest.
 - **Closed in a bag:** a 6 × 2 mm magnet in the leaf's foot pairs with one in the back shell.
-  - A free hinge has no detent of its own, so without the magnets the leaf would flap open.
-  - The back-shell magnet sits in a boss inside the case, below the battery bay.
+  - The hinge turns freely, so without the magnets the leaf would flap open.
+  - Both magnets press into Ø6.1 mm pockets.
+  - Each pocket's 0.6 mm floor faces the other magnet, so their attraction pushes each magnet
+    into its pocket rather than out. No glue is needed.
+  - The shell magnet goes in from inside the case, into a boss below the battery bay. The leaf
+    magnet goes in from the leaf's outer face.
 
 **Printing**
 
 - **Kickstand back shell:** same settings as the standard back shell. The new overhangs are the
-  slot roof (a 5.5 mm bridge), the magnet pocket roof (a 6.3 mm bridge) and the top of the
-  Ø1.9 mm pin hole.
+  slot roof (a 5.5 mm bridge), the tops of the two Ø2.6 mm stub holes and the 45° lead-ins.
 - **Leaf:** prints outer face down, with the knuckle on top and no supports.
   - The magnet pocket opens on the bed side, under a 0.6 mm (3-layer) roof.
-  - Use 100 % infill, or at least 5 perimeters, so the knuckle and leaf are solid.
+  - The stub axles are short sideways pegs, 1.4 mm long, with nothing under them. Most
+    printers manage that without supports.
+  - Use PETG, 100 % infill or at least 5 perimeters. PLA's arms are more likely to crack.
+- **Magnet pockets:** if your printer makes holes oversize and a magnet falls out, print with
+  −0.05 mm horizontal expansion for holes. Or add a strip of tape around the magnet. Glue isn't
+  needed.
 
-**Assembly** (after step 1 of the main assembly; the order of the other steps doesn't matter)
+**Assembly**
 
-1. **Magnets.** Glue one magnet into the back shell's pocket and one into the leaf's pocket,
-   each flush, with CA or epoxy.
-   - Before the glue sets, let the leaf magnet snap onto the shell magnet, so the two face each
-     other with opposite poles. Mark the outer faces first.
-2. **Hinge.**
-   1. Fit the leaf's knuckle into the slot.
-   2. Push the filament through the hole in the left side face, through the knuckle, into the
-      blind end.
-   3. Trim it flush and put a drop of CA glue on the entry so the pin can't walk out.
-   4. If the hole is tight, run a 1.9 mm (or 2 mm) drill through it by hand first.
-3. **Check.** The leaf should swing freely from flat to its stop at 45° and snap shut on the
+1. **Shell magnet, with the case open** (any time before the board goes in): press one magnet
+   into the pocket inside the back shell, below the battery bay.
+2. **Leaf magnet:** let a second magnet snap onto the shell magnet through the back wall. Mark
+   its outer face, then press it into the leaf's pocket with that face out. They now attract.
+3. **Clip the leaf on** (any time, also after the case is closed):
+   1. Hold the leaf folded, knuckle toward the slot, and push it straight into the slot.
+   2. Both stubs click into their holes.
+4. **Check.** The leaf should swing freely from flat to its stop at 45° and snap shut on the
    magnets.
+5. **Removing it:**
+   1. Open the leaf.
+   2. Pinch the two hinge arms toward each other: thumb on the leaf's left edge, a fingernail in
+      the slit right of the right-hand arm.
+   3. Lift the leaf out.
 
 **Limits:**
 
@@ -485,8 +500,8 @@ Other choices:
 
 - **Cradle or kickstand:**
   - The cradle adds nothing to the handheld and holds 20°. It has a non-slip base.
-  - The kickstand travels with the device. It costs 2.6 mm of depth, a filament pin and two
-    magnets, and needs a steeper 30° to stay upright.
+  - The kickstand travels with the device and clips on and off. It costs 2.6 mm of depth and
+    two magnets, and needs a steeper 30° to stay upright.
   - The kickstand's hinge sits inside the back wall, so neither option needs supports.
 - **Camera port:** a 40° cone through the 15 mm-deep back. The camera's 80° field of view will
   vignette. VibeOS doesn't use the camera.
@@ -531,9 +546,10 @@ exec(open(K10_DIR + "/render_previews.py").read())
     as the standard back shell. DFRobot's PCB mesh is not closed (1,788 open edges), so the
     inside test flags a few points at the PCB's underside plane. All of them sit at z ≤ 1.0,
     below the PCB, which starts at z 1.02.
-  - Swing: the leaf was rotated about the pin from 0.5° to 44° in steps. There was no contact
+  - Seated stubs clear their holes by 0.1 mm or more.
+  - Swing: the leaf was rotated about the hinge axis from 0.5° to 44° in steps. There was no contact
     with the shell (triangle-overlap test plus vertex inside tests).
-  - Stop: from 45° on, the only contact is at the stop wall (y 36.8–39, z −19.3…−16.2), so the
+  - Stop: from 45° on, the only contact is at the stop wall (y 36.8–37.3, z −19.3…−15.9), so the
     stop works in the model.
   - The foot face lies flat on the desk at 30° (both foot edges at height 0).
 - **Carabiner variant:**
@@ -551,7 +567,9 @@ exec(open(K10_DIR + "/render_previews.py").read())
 - Not tested: LED visibility through the front window, speaker loudness through the side
   grille, button feel, and cradle stability with a real device.
 - Kickstand: the stability margins use an estimated centre of mass. Not tested:
-  - the filament pin's fit;
+  - the clip-in force;
+  - arm durability over repeated clipping;
+  - magnet press fit;
   - hinge wear;
   - stop strength;
   - magnet hold;
