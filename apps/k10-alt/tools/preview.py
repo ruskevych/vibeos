@@ -1,0 +1,195 @@
+"""Generate both galleries without writing to the original client or importing its hardware."""
+import importlib.util
+import math
+import struct
+import sys
+import wave
+from html import escape
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import ui
+import view
+
+
+def load_stock():
+    # The two device folders deliberately use identical flat module names on flash.
+    names = ("faces", "ui", "view")
+    saved = {k: sys.modules.pop(k) for k in names}
+    path = ROOT.parent / "k10" / "tools" / "preview.py"
+    spec = importlib.util.spec_from_file_location("stock_preview", path)
+    module = importlib.util.module_from_spec(spec)
+    paths, bytecode = sys.path[:], sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path[:] = paths
+        sys.dont_write_bytecode = bytecode
+        sys.modules.update(saved)
+
+
+stock = load_stock()
+BUSY, WORKING, EMPTY, ACTION, QUESTION = stock.BUSY, stock.WORKING, stock.EMPTY, stock.ACTION, stock.QUESTION
+
+
+def nav_for(summary):
+    nav = ui.Nav(voice=True)
+    nav.update(summary)
+    return nav
+
+
+def scenarios():
+    result = []
+    def add(name, nav, **ctx):
+        result.append((name, nav, ctx))
+
+    add("home-needs-you", nav_for(BUSY))
+    add("home-action", nav_for(ACTION))
+    add("home-working", nav_for(WORKING), down="a")
+    add("home-empty", nav_for(EMPTY))
+    n = ui.Nav()
+    n.offline("net error ETIMEDOUT")
+    add("home-offline", n)
+    n = nav_for(BUSY)
+    n.ask(QUESTION)
+    n.tap("a")
+    add("question", n)
+    n = nav_for(BUSY)
+    n.ask(QUESTION)
+    n.tap("b")
+    add("question-send", n, down="b", progress=6)
+    n = nav_for(ACTION)
+    n.tap("b")
+    add("confirm", n, down="b", progress=3)
+    for name, summary, key in (("session", BUSY, "codex:2"), ("session-working", WORKING, "codex:5")):
+        n = nav_for(summary)
+        n.index = n.track.index(("session", key))
+        n.tap("b")
+        add(name, n)
+    n = nav_for(WORKING)
+    n.index = len(n.track) - 1
+    add("home-system", n)
+    n = nav_for(BUSY)
+    n.index = len(n.track) - 1
+    n.tap("b")
+    add("system", n, sys=stock.SYS[:4])
+    for name, stage in (("voice-listening", "listening"), ("voice", "waiting"), ("voice-reply", "reply")):
+        n = nav_for(BUSY)
+        n.tap("ab")
+        n.stage = stage
+        if stage == "reply":
+            n.reply = "vibeos asks which library. billing needs approval to run the migration."
+        add(name, n)
+    return result
+
+
+def extras():
+    n = nav_for(ACTION)
+    n.tap("b")
+    n.tap("a")
+    yield "cancel", n, {}
+    n = nav_for(BUSY)
+    n.ask(QUESTION)
+    n.choice = len(n.current()["options"])
+    n.tap("b")
+    yield "terminal", n, {}
+    n = nav_for(BUSY)
+    n.tap("ab")
+    n.stage = "recorded"
+    yield "voice-upload", n, {}
+    for mood, status, att in (("asking", "waiting_for_input", "input"), ("sad", "failed", "error"),
+                              ("idle", "idle", None), ("happy", "completed", "review")):
+        s = stock.sess("demo:1", "web", status, att)
+        yield "mood-" + mood, nav_for(dict(EMPTY, active=1, sessions=[s])), {}
+
+
+def svg(nav, ctx):
+    _, regions = view.frame(nav, ctx)
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="480" height="640" viewBox="0 0 240 320">']
+    for _, x, y, w, h, bg, ops in regions:
+        for kind, x, y, a, b, value in [("r", x, y, w, h, bg)] + ops:
+            if kind == "r":
+                parts.append('<rect x="%d" y="%d" width="%d" height="%d" fill="#%06x"/>' % (x, y, a, b, value))
+            else:
+                parts.append('<text x="%d" y="%d" font-family="Arial,sans-serif" font-size="%s" '
+                             'dominant-baseline="hanging" fill="#%06x">%s</text>' %
+                             (x, y + 1, 12.5 if a == 16 else 22, b, escape(value)))
+    return "\n".join(parts + ["</svg>"])
+
+
+def caption(nav, original=False):
+    if original:
+        colors = [stock.ui.led_color(nav.summary, nav.online, nav.focus) or 0] * 3
+        sound, motion = "silent", "none"
+    else:
+        colors = ui.lights(nav)
+        sound = "silent" if nav.muted else "silent · optional chirp on new urgent items"
+        motion = "optional shake to first item" if nav.screen == "home" and nav.online else "ignored"
+    leds = "".join('<i style="background:#%06x" title="#%06x"></i>' % (c, c) for c in colors)
+    return 'LEDs %s<br>Sound · %s<br>Motion · %s' % (leds, sound, motion)
+
+
+STYLE = """
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 18px;max-width:1120px;background:#0b0e16;
+color:#fbf5ea;font:15px/1.5 system-ui}a{color:#71dac8}h1{font-size:30px;margin:0}p,figcaption{color:#afbdce}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:26px}
+section{padding:18px 0 30px;border-top:1px solid #354059}h2{font-size:18px;margin:0 0 16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:4%}figure{margin:0;min-width:0}b{display:block;
+color:#ffa46c;margin:0 0 8px}img{width:100%;height:auto;max-width:480px;display:block;border-radius:8px;
+outline:1px solid #354059}i{display:inline-block;width:12px;height:12px;border-radius:50%;
+box-shadow:0 0 0 1px #637080;margin:0 4px}figcaption{font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+nav{display:flex;flex-wrap:wrap;gap:5px 16px;margin:14px 0 24px;font-size:13px}section>a{font-size:13px}
+"""
+
+
+def figure(label, path, nav, original=False):
+    return ('<figure><b>%s</b><img src="%s.svg" width="480" height="640" alt="%s %s">'
+            '<figcaption>%s</figcaption></figure>' % (label, path, label, path, caption(nav, original)))
+
+
+def page(title, link, content):
+    return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" '
+            'content="width=device-width, initial-scale=1"><title>%s</title><style>%s</style>'
+            '<h1 id="top">%s</h1>%s<p>240 × 320 · simulated chip type · LEDs in firmware order</p>%s</html>'
+            % (title, STYLE, title, link, content))
+
+
+def chime(path):
+    # A quiet, 140 ms rising two-note cue. Generated locally with the Python standard library.
+    with wave.open(str(path), "wb") as out:
+        out.setparams((1, 2, 16000, 0, "NONE", ""))
+        for hz in (659, 988):
+            out.writeframes(b"".join(struct.pack("<h", int(4200 * math.sin(math.pi * i / 1120) *
+                                     math.sin(2 * math.pi * hz * i / 16000))) for i in range(1120)))
+
+
+def main(folder):
+    folder = Path(folder)
+    (folder / "current").mkdir(parents=True, exist_ok=True)
+    current = {name: (nav, ctx) for name, _, nav, ctx in stock.scenarios()}
+    gallery, compare, links = [], [], []
+    shared = scenarios()
+    assert [s[0] for s in shared] == list(current)
+    for name, nav, ctx in shared + list(extras()):
+        (folder / (name + ".svg")).write_text(svg(nav, ctx))
+        gallery.append(figure(name, name, nav))
+        if name in current:
+            old, old_ctx = current[name]
+            (folder / "current" / (name + ".svg")).write_text(stock.svg(old, old_ctx, show_targets=False))
+            links.append('<a href="#%s">%s</a>' % (name, name))
+            compare.append('<section id="%s"><h2>%s</h2><div class="pair">%s%s</div>'
+                           '<a href="#top">Back to scenarios</a></section>' %
+                           (name, name, figure("Current", "current/" + name, old, True), figure("Beacon", name, nav)))
+    (folder / "index.html").write_text(page("Beacon / K10", '<a href="compare.html">Compare with current</a>',
+                                            "<main>" + "".join(gallery) + "</main>"))
+    (folder / "compare.html").write_text(page("K10 / Current and Beacon", '<a href="index.html">All Beacon screens</a>',
+                                              "<nav>" + "".join(links) + "</nav>" + "".join(compare)))
+    chime(folder / "beacon.wav")
+    print("Wrote %d screens and %d pairs to %s" % (len(gallery), len(compare), folder))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else ROOT / "preview")

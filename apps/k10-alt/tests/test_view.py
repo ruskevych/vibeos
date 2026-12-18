@@ -1,0 +1,99 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+import faces
+import ui
+import view
+from tools import preview
+
+
+def overlaps(a, b):
+    x, y, w, h = a
+    u, v, p, q = b
+    return x < u + p and u < x + w and y < v + q and v < y + h
+
+
+def layouts():
+    for name, nav, ctx in preview.scenarios() + list(preview.extras()):
+        for tick in (0, 2, 4, 6, 12):
+            yield name, view.frame(nav, dict(ctx, tick=tick))
+    nav = preview.nav_for(preview.ACTION)
+    nav.focus = nav.muted = True
+    for i in range(len(nav.track)):
+        nav.index = i
+        yield "track", view.frame(nav, {})
+    nav.review({"id": "test", "preview": "W" * 100})
+    yield "wide", view.frame(nav, {})
+    q = dict(preview.QUESTION["questions"][0], question="W" * 300,
+             options=[{"label": "W" * 60, "description": "M" * 120}])
+    nav.ask(dict(preview.QUESTION, questions=[q] * 10))
+    while nav.screen == "question" or nav.more():
+        yield "long question", view.frame(nav, {})
+        nav.tap("b")
+    yield "last page", view.frame(nav, {})
+
+
+class Display(unittest.TestCase):
+    def test_long_ascii_review_tokens_wrap_without_losing_content(self):
+        for code in range(33, 127):
+            token = chr(code) * 100
+            wrapped = ui.lines(token)
+            self.assertEqual("".join(wrapped), token)
+            self.assertTrue(all(view.width(row) <= view.RIGHT - view.M for row in wrapped), token)
+
+    def test_regions_fit_and_text_strips_never_erase_drawing(self):
+        for scenario, (_, regions) in layouts():
+            previous = []
+            for name, x, y, w, h, bg, ops in regions:
+                context = (scenario, name)
+                self.assertTrue(0 <= x < x + w <= 240 and 0 <= y < y + h <= 320, context)
+                for kind, u, v, a, b, value in ops:
+                    if kind == "t":
+                        self.assertIn(a, (16, 24))
+                        self.assertEqual(bg, view.BG)
+                        strip = (u, v, 240 - u, a + 2)
+                        self.assertFalse(any(overlaps(strip, r) for r in previous), (context, value))
+                        p, q = view.width(value, a), a + 2
+                        self.assertFalse(set(value).intersection("✓✗❯"))
+                        if name == "reader" and scenario in ("wide", "long question", "last page"):
+                            self.assertNotIn("...", value)
+                    else:
+                        p, q = a, b
+                    self.assertTrue(x <= u < u + p <= x + w and y <= v < v + q <= y + h,
+                                    (context, u, v, p, q, value))
+                    previous.append((u, v, p, q))
+
+    def test_dirty_regions(self):
+        nav = preview.nav_for(preview.WORKING)
+        painter = view.Painter()
+        first = view.frame(nav, {})
+        self.assertEqual(painter.changed(first), first[1])
+        self.assertFalse(painter.changed(first))
+        self.assertEqual([r[0] for r in painter.changed(view.frame(nav, {"tick": 2}))], ["lamp", "face"])
+        self.assertEqual([r[0] for r in painter.changed(view.frame(nav, {"tick": 2, "progress": 5}))], ["progress"])
+
+    def test_asset_parity(self):
+        source = json.loads((preview.ROOT.parents[1] / "assets/robot/faces.json").read_text())
+        self.assertEqual(set(source["moods"]), set(faces.FACES))
+        for name, art in source["moods"].items():
+            f = faces.FACES[name]
+            self.assertEqual(tuple(art["pixels"]), f["pixels"])
+            self.assertEqual(art["say"], f["say"])
+            for c in ("color", "accent"):
+                self.assertEqual(int(art[c][1:], 16), f[c])
+
+    def test_paired_gallery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            preview.main(folder)
+            out = Path(folder)
+            page = (out / "compare.html").read_text()
+            for name, *_ in preview.stock.scenarios():
+                for path in (name, "current/" + name):
+                    self.assertIn('src="%s.svg"' % path, page)
+                    ElementTree.parse(out / (path + ".svg"))
+            for name, *_ in preview.extras():
+                ElementTree.parse(out / (name + ".svg"))
+                self.assertIn(name, (out / "index.html").read_text())
