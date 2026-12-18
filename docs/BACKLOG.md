@@ -180,17 +180,22 @@ Blink LED and optional short sound when a _new_ attention item appears; respects
 
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
-### VOS-060 · P2 · todo — Make the repository public · deps: VOS-059, the user's go-ahead
+### VOS-060 · P2 · todo — Make the repository public · deps: VOS-059, VOS-061, the user's go-ahead
 
-Pre-public audit (VOS-059) found no secrets in the tree or history. Before flipping visibility:
+Pre-public audit (VOS-059, VOS-061) found no secrets in the tree or history. Tree leftovers are
+fixed (VOS-061) and VOS-055/058 are merged. Left for the user before flipping visibility:
 
-- AC: `hardware/k10-enclosure/k10_enclosure.blend` re-saved without the absolute
-  `/Users/<name>/…` path it embeds (history keeps the old copy; rewriting it is the user's call).
-- AC: the real `tool_use_id` in `claude-code/fixtures/headless-session.json` replaced by a fake one.
-- AC: VOS-055 (K10 two-key UI) merged, so the README screen gallery matches `main`.
+- AC: decide whether to rewrite history: four old `k10_enclosure.blend` blobs embed an absolute
+  `/Users/<name>/…` render path (VOS-061 only cleaned the current file).
+- AC: optional community files (CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue/PR templates) and
+  `repository` metadata in `package.json` — offered in VOS-061, not chosen yet.
 
 ## Done
 
+- VOS-061 Open-source sanitize pass: real `tool_use_id` in
+  `claude-code/fixtures/headless-session.json` replaced by a fake one; `k10_enclosure.blend`
+  re-saved headless (render path `//previews/`, no home folder; same 14 objects / 16120 verts);
+  `.gitignore` gains `.claude/worktrees/` (was only in a local exclude) and `*.blend1`.
 - VOS-059 Public README + product renders. `README.md` rewritten for outside readers (pitch,
   K10 screen gallery, features, quickstart, architecture, build the device, add your own agent,
   security, contributing). Cycles renders (hero, lineup, kickstand, carabiner, flat lay,
