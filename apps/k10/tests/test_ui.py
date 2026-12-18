@@ -106,10 +106,12 @@ class HomeTest(unittest.TestCase):
     def test_render_home_and_led(self):
         title, lines, hint = ui.render(self.nav)
         self.assertEqual(title, "VIBEOS")
+        # Below the robot band (VOS-052): status, then the sessions without a spacer.
         self.assertEqual(lines[0], ("3 active  1 need you", ui.YELLOW))
-        self.assertEqual(lines[2], (">! billing     approval", ui.SELECT))
-        self.assertEqual(lines[3][0], " * vibeos      working")
+        self.assertEqual(lines[1], (">! billing     approval", ui.SELECT))
+        self.assertEqual(lines[2][0], " * vibeos      working")
         self.assertEqual(lines[-1][0], "  = System")
+        self.assertLessEqual(len(lines), ui.BODY_ROWS - ui.BAND_ROWS)
         self.assertEqual(hint, ("A move  B open  hold A up", ui.DIM))
         self.assertTrue(fits((title, lines, hint)))
         self.assertEqual(ui.led_color(SUMMARY, True), 0xFFB000)

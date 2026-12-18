@@ -1,5 +1,6 @@
 # VibeOS K10 client (MicroPython, UNIHIKER K10). Polls the Mac server and displays state. Its only
 # writes: dismiss attention, and answer an agent question after a hold-to-confirm (ADR-015).
+# Home shows the VibeOS robot (VOS-052), drawn with screen.draw_rect.
 # Hardware API from the official K10 MicroPython examples (unihiker_k10 / k10_base).
 # NOT yet verified on a physical device — see docs/STATE.md.
 import time
@@ -17,6 +18,11 @@ FONT = 16
 LINE_H = 22
 BODY_Y = 40  # first body row; the title sits above it
 HINT_Y = 294  # key hint row at the bottom of the 240x320 screen
+ROBOT_X, ROBOT_Y = 8, BODY_Y - 2  # robot band (ui.band) on Home and the offline screen
+CAPTION_X = ROBOT_X + ui.ROBOT_W + 10
+# Draw the robot with screen.draw_rect (official K10 examples). config.ROBOT = False, or a firmware
+# without draw_rect, falls back to an ASCII face (ui.FACE_TEXT).
+robot_ok = getattr(config, "ROBOT", True)
 
 nav = ui.Nav()
 pending = []  # actions queued by button callbacks, handled in the main loop
@@ -70,10 +76,30 @@ def draw(wifi):
     title, lines, (hint, hint_color) = ui.render(nav, sys_lines)
     screen.show_bg(color=ui.BG)
     screen.draw_text(text=title, x=8, y=6, font_size=20, color=ui.ACCENT)
+    body_y = BODY_Y
+    band = ui.band(nav)
+    if band:
+        draw_robot(*band)
+        body_y += ui.BAND_ROWS * LINE_H
     for i, (text, color) in enumerate(lines):
-        screen.draw_text(text=text, x=8, y=BODY_Y + i * LINE_H, font_size=FONT, color=color)
+        screen.draw_text(text=text, x=8, y=body_y + i * LINE_H, font_size=FONT, color=color)
     screen.draw_text(text=hint, x=8, y=HINT_Y, font_size=FONT, color=hint_color)
     screen.show_draw()
+
+
+def draw_robot(mood, caption):
+    global robot_ok
+    if robot_ok:
+        try:
+            for x, y, w, h, color in ui.robot_rects(mood, ROBOT_X, ROBOT_Y):
+                screen.draw_rect(x=x, y=y, w=w, h=h, bcolor=color, fcolor=color)
+        except (AttributeError, TypeError):
+            robot_ok = False  # this firmware's screen has no draw_rect like the docs show
+    if not robot_ok:
+        face = ui.FACE_TEXT[mood]
+        screen.draw_text(text=face, x=ROBOT_X, y=ROBOT_Y + 28, font_size=20, color=ui.FACES[mood]["color"])
+    for i, (text, color) in enumerate(caption):
+        screen.draw_text(text=text, x=CAPTION_X, y=ROBOT_Y + 12 + i * LINE_H, font_size=FONT, color=color)
 
 
 def set_led():
@@ -121,6 +147,8 @@ def decide(result):
         status, body = api("POST", "/api/actions/%s/%s" % (action_id, decision))
         if status == 200 and body:
             nav.say("Done." if body.get("status") == "succeeded" else "Cancelled." if decision == "cancel" else body.get("status", ""))
+            if decision == "confirm":
+                nav.react("happy" if body.get("status") == "succeeded" else "sad")
         else:
             nav.say((body or {}).get("error") or "HTTP %d" % status)
     except OSError:
@@ -139,7 +167,7 @@ def run_question_action(act):
                 nav.say("Question closed.")
         elif kind == "answer":
             status, body = api("POST", "/api/questions/%s/answer" % qid, {"answers": act[2], "source": "k10"})
-            nav.close_question(ui.answer_message(status, body))
+            nav.answered(status, body)  # closes the screen, toasts, robot reacts
         elif kind == "release":
             status, _ = api("POST", "/api/questions/%s/release" % qid)
             nav.close_question("Answer in terminal." if status == 200 else "Question closed.")
@@ -181,8 +209,13 @@ def main():
     wifi.connect(ssid=config.WIFI_SSID, psd=config.WIFI_PASSWORD, timeout=20000)
 
     last_poll = time.ticks_add(time.ticks_ms(), -config.POLL_SECONDS * 1000)
+    last_tick = time.ticks_ms()
     while True:
         dirty = False
+        now = time.ticks_ms()
+        if nav.tick(time.ticks_diff(now, last_tick)):
+            dirty = True  # a robot reaction ended
+        last_tick = now
         while pending:
             handle(pending.pop(0))
             dirty = True
