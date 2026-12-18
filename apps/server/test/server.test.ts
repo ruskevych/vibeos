@@ -51,6 +51,23 @@ describe('server', () => {
     expect(res.json()).toMatchObject({ status: 'ok', version: '0.1.0' });
   });
 
+  it('serves the dashboard modules from a fixed allowlist', async () => {
+    const page = await app.inject({ url: '/' });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-security-policy']).toContain("default-src 'self'");
+    // Every module the dashboard imports must be on the allowlist.
+    for (const file of ['app.js', 'dom.js', 'panels.js', 'question.js']) {
+      const res = await app.inject({ url: `/${file}` });
+      expect(res.statusCode, file).toBe(200);
+      expect(res.headers['content-type']).toMatch(/^text\/javascript/);
+      for (const [, dep] of res.body.matchAll(/from '\.\/([\w-]+\.js)'/g))
+        expect((await app.inject({ url: `/${dep}` })).statusCode, dep).toBe(200);
+    }
+    expect((await app.inject({ url: '/styles.css' })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/package.json' })).statusCode).toBe(404);
+    expect((await app.inject({ url: '/..%2Fpackage.json' })).statusCode).toBe(404);
+  });
+
   it('ingests, deduplicates and exposes normalized events', async () => {
     const first = await app.inject({ method: 'POST', url: '/api/events', payload: event() });
     expect(first.statusCode).toBe(202);

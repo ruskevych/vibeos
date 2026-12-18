@@ -201,3 +201,16 @@ question, conversation, confirm, cancel or correction; follow-ups ("and Codex?")
 device and cancels the device's pending action. Speech-to-text and text-to-speech sit behind provider
 interfaces configured only in `.env`: TTS defaults to macOS `say` (built in), STT is a configured
 local command (e.g. whisper.cpp) with fixed argv and no shell, or none. Audio is never persisted.
+
+### ADR-021 Dashboard as a few ES modules, terminal-style UI (2026-12-18)
+
+Supersedes ADR-008's "3 static files" and its ~600-line trigger. The dashboard is now the
+everyday confirmation surface (questions, actions, tasks), not just a debug page, and grew past
+600 lines. It stays dependency-free with no build step, `// @ts-check` + JSDoc, `h()` only. It is
+split into native ES modules: `app.js` (state, WS, layout), `question.js` (AskUserQuestion
+picker), `panels.js` (activity/tasks/system/session detail) and `dom.js` (helpers). Each module
+is a fixed entry in the `apps/server/src/dashboard.ts` allowlist (no path parameters), and a
+server test checks that every imported module is served. Look: monospace, dark, like the Claude
+Code terminal (`❯` cursor, numbered options, a status line, a prompt box), with real buttons for
+every keyboard action. Revisit (framework or build step, via a new ADR) only if one module passes
+~600 lines or the module count passes ~8.
