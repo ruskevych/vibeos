@@ -15,6 +15,8 @@ from vibeos_client import request
 LONG_PRESS_MS = 800
 FONT = 16
 LINE_H = 22
+BODY_Y = 40  # first body row; the title sits above it
+HINT_Y = 294  # key hint row at the bottom of the 240x320 screen
 
 nav = ui.Nav()
 pending = []  # actions queued by button callbacks, handled in the main loop
@@ -65,11 +67,12 @@ def draw(wifi):
         "wifi %s" % ("up" if wifi.status() else "down"),
         "voice: %s" % VOICE_STATUS,
     ]
-    title, lines = ui.render(nav, sys_lines)
-    screen.show_bg(color=0x07090D)
+    title, lines, (hint, hint_color) = ui.render(nav, sys_lines)
+    screen.show_bg(color=ui.BG)
     screen.draw_text(text=title, x=8, y=6, font_size=20, color=ui.ACCENT)
     for i, (text, color) in enumerate(lines):
-        screen.draw_text(text=text, x=8, y=40 + i * LINE_H, font_size=FONT, color=color)
+        screen.draw_text(text=text, x=8, y=BODY_Y + i * LINE_H, font_size=FONT, color=color)
+    screen.draw_text(text=hint, x=8, y=HINT_Y, font_size=FONT, color=hint_color)
     screen.show_draw()
 
 
@@ -122,6 +125,8 @@ def decide(result):
             nav.say((body or {}).get("error") or "HTTP %d" % status)
     except OSError:
         nav.say("Server offline.")
+
+
 def run_question_action(act):
     """Network side of the question screen (ADR-015). Never retries an answer automatically."""
     kind, qid = act[0], act[1]
@@ -170,7 +175,7 @@ def handle(action):
 def main():
     screen.init(dir=2)
     wifi = WiFi()
-    screen.show_bg(color=0x07090D)
+    screen.show_bg(color=ui.BG)
     screen.draw_text(text="VibeOS: joining Wi-Fi", x=8, y=6, font_size=FONT, color=ui.ACCENT)
     screen.show_draw()
     wifi.connect(ssid=config.WIFI_SSID, psd=config.WIFI_PASSWORD, timeout=20000)

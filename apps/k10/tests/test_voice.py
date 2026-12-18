@@ -18,11 +18,11 @@ class VoiceTest(unittest.TestCase):
 
     def test_local_commands_work_without_server(self):
         self.assertIsNone(voice.handle_command(1, self.nav))  # next session
-        self.assertEqual(self.nav.screen, "sessions")
-        voice.handle_command(1, self.nav)
-        self.assertEqual(self.nav.cursor, 1)
+        self.assertEqual((self.nav.screen, self.nav.cursor), ("home", 1))
         voice.handle_command(2, self.nav)  # previous
         self.assertEqual(self.nav.cursor, 0)
+        voice.handle_command(2, self.nav)  # previous wraps over sessions, not the system row
+        self.assertEqual(self.nav.cursor, 2)
         voice.handle_command(4, self.nav)
         self.assertTrue(self.nav.focus)
         voice.handle_command(5, self.nav)
@@ -35,14 +35,17 @@ class VoiceTest(unittest.TestCase):
 
     def test_server_commands_and_responses(self):
         self.assertEqual(voice.handle_command(0, self.nav), "GET_AGENT_STATUS")
+        self.nav.cursor = 2
         self.assertEqual(voice.handle_command(3, self.nav), "GET_ATTENTION_QUEUE")
-        self.assertEqual(self.nav.screen, "attention")
+        self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("home", "codex:t1"))
         voice.apply_response(
             {"speech": "Showing Claude on vibeos.", "deviceAction": {"type": "select_session", "key": "claude-code:s1"}},
             self.nav,
         )
         self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("detail", "claude-code:s1"))
         self.assertEqual(self.nav.message, "Showing Claude on vibeos.")
+        voice.handle_command(1, self.nav)  # next session while in detail shows the next one
+        self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("detail", "claude-code:s2"))
         voice.apply_response({"speech": "Focus mode on.", "deviceAction": {"type": "focus", "on": True}}, self.nav)
         self.assertTrue(self.nav.focus)
         voice.apply_response(None, self.nav)
@@ -67,12 +70,13 @@ class ConfirmFlowTest(unittest.TestCase):
 
     def test_confirm_screen_then_a_confirms(self):
         voice.apply_response(self.response(), self.nav)
-        title, lines = ui.render(self.nav)
-        self.assertEqual(title, "CONFIRM")
+        title, lines, _ = ui.render(self.nav)
+        self.assertEqual(title, "CONFIRM ACTION")
         self.assertIn(("A confirm  B cancel", ui.YELLOW), lines)
         self.assertEqual(self.nav.press_a(), ("confirm", "act-1"))
         self.assertIsNone(self.nav.pending)
-        self.assertIsNone(self.nav.press_a())  # back to normal navigation
+        self.assertIsNone(self.nav.press_a())  # back to normal navigation (moves the cursor)
+        self.assertEqual(self.nav.cursor, 1)
 
     def test_b_cancels_and_stop_speech_clears_message(self):
         voice.apply_response(self.response(), self.nav)
@@ -87,15 +91,20 @@ class ButtonFallbackTest(unittest.TestCase):
         self.nav = ui.Nav()
         self.nav.set_summary(SUMMARY)
 
-    def test_hold_buttons_cover_voice_commands(self):
-        self.assertIsNone(self.nav.long_b())  # overview: mute
+    def test_buttons_cover_voice_commands(self):
+        self.nav.long_a()  # previous: up from the first session lands on the system row
+        self.assertIsNone(self.nav.selected())
+        self.nav.press_b()  # system screen: Mute, Focus
+        self.nav.press_b()
         self.assertTrue(self.nav.muted)
-        self.nav.screen = "system"
-        self.nav.long_b()  # system: focus
+        self.nav.press_a()
+        self.nav.press_b()
         self.assertTrue(self.nav.focus)
-        self.nav.screen = "overview"
-        self.nav.long_a()  # previous session from overview opens the last item
-        self.assertEqual((self.nav.screen, self.nav.cursor), ("sessions", 2))
+        self.nav.press_a()
+        self.nav.press_b()  # Back
+        self.assertEqual(self.nav.screen, "home")
+        self.nav.press_a()  # next session
+        self.assertEqual(self.nav.selected()["k"], "codex:t1")
 
     def test_focus_mode_led_ignores_review_only(self):
         review_only = dict(SUMMARY, sessions=[dict(SUMMARY["sessions"][1], att="review")])

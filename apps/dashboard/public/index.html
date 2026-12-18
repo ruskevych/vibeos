@@ -7,39 +7,69 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <header>
-      <div class="brand">VIBE<span>OS</span></div>
-      <div id="stats" class="stats"></div>
-      <div id="conn" class="conn" title="WebSocket connection">offline</div>
+    <header class="top">
+      <span class="c-accent">✻</span>
+      <b>VibeOS</b>
+      <span class="c-dim tagline">command center for coding agents</span>
+      <span class="grow"></span>
+      <span class="c-dim" id="version"></span>
+      <span class="c-dim" id="host"></span>
     </header>
-    <main>
-      <section class="col">
-        <div id="questions-box" hidden>
-          <h2>Questions</h2>
-          <div id="questions" class="list"></div>
-        </div>
-        <h2>Attention <span id="attention-count" class="count"></span></h2>
-        <div id="attention" class="list"></div>
-        <h2>Sessions</h2>
-        <div id="sessions" class="grid"></div>
+    <main class="cols">
+      <section class="left" aria-label="Needs you and sessions">
+        <div id="needs-rule"></div>
+        <div id="questions"></div>
+        <div id="needs"></div>
+        <div id="sessions-rule"></div>
+        <div id="sessions"></div>
       </section>
-      <aside class="col">
-        <div id="detail" class="detail" hidden></div>
-        <h2>Pending actions <span id="actions-count" class="count"></span></h2>
-        <div id="actions" class="list"></div>
-        <h2>Tasks <span id="tasks-count" class="count"></span></h2>
-        <div id="slack" class="meta"></div>
-        <div id="tasks" class="list"></div>
-        <h2>Voice</h2>
-        <form id="voice" class="row">
-          <input id="voice-text" placeholder="e.g. what needs my attention?" autocomplete="off" />
-          <button type="submit">Say</button>
-        </form>
-        <div id="voice-reply" class="task"></div>
-        <h2>Activity</h2>
-        <ol id="timeline" class="timeline"></ol>
+      <aside class="right" aria-label="Activity, tasks, system">
+        <nav id="tabs" class="ptabs">
+          <button type="button" data-tab="activity"><span class="key">a</span>activity</button>
+          <button type="button" data-tab="tasks"><span class="key">t</span>tasks</button>
+          <button type="button" data-tab="system"><span class="key">s</span>system</button>
+        </nav>
+        <div id="pane" class="pane"></div>
       </aside>
     </main>
+    <footer class="bottom">
+      <div id="reply" class="reply"></div>
+      <form id="prompt" class="prompt">
+        <span class="c-dim">❯</span>
+        <input
+          id="prompt-text"
+          placeholder="ask vibeos — e.g. what needs my attention?   ( / to focus )"
+          autocomplete="off"
+          maxlength="500"
+        />
+        <button type="submit" class="btn"><span class="key">⏎</span>send</button>
+      </form>
+      <div id="status" class="status"></div>
+    </footer>
+    <div id="help" class="help" hidden>
+      <div class="helpbox">
+        <div class="c-accent">keyboard shortcuts</div>
+        <div><span class="key">1-9</span> pick an option of the highlighted question</div>
+        <div>
+          <span class="key">↑ ↓</span> move the ❯ cursor · <span class="key">space</span> toggle
+          (multi-select)
+        </div>
+        <div>
+          <span class="key">← →</span> previous / next question · <span class="key">⏎</span> select,
+          next, send
+        </div>
+        <div><span class="key">esc esc</span> give the question back to the terminal</div>
+        <div>
+          <span class="key">j k</span> next / previous session · <span class="key">esc</span> close
+          session
+        </div>
+        <div>
+          <span class="key">a t s</span> activity / tasks / system ·
+          <span class="key">/</span> prompt
+        </div>
+        <div class="c-dim">Everything is clickable too. Click anywhere to close.</div>
+      </div>
+    </div>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

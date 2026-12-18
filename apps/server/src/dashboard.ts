@@ -9,6 +9,9 @@ const PUBLIC_DIR = join(REPO_ROOT, 'apps/dashboard/public');
 const FILES: Record<string, { file: string; type: string }> = {
   '/': { file: 'index.html', type: 'text/html; charset=utf-8' },
   '/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8' },
+  '/dom.js': { file: 'dom.js', type: 'text/javascript; charset=utf-8' },
+  '/panels.js': { file: 'panels.js', type: 'text/javascript; charset=utf-8' },
+  '/question.js': { file: 'question.js', type: 'text/javascript; charset=utf-8' },
   '/styles.css': { file: 'styles.css', type: 'text/css; charset=utf-8' },
 };
 
