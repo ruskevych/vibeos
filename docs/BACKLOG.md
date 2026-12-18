@@ -91,6 +91,8 @@ Flash firmware, upload `apps/k10`, verify against `apps/k10/README.md` "API assu
   "Still to confirm on a device" resolved (tune `view.CW` to the real font widths).
 - Also check the question screen (VOS-032): open, pick, hold-B confirm, release, close on expiry.
 - Also time a full screen change and a robot blink (flush cost; ADR-024 budget).
+- VOS-065 polish: check that corner pixels look round, `HINT` text is readable off-axis, no
+  half-drawn regions show between draws and `show_draw()`, and blink/eye timing looks natural.
 
 ### VOS-022 · P1 · todo — Probe K10 firmware for speech APIs · deps: device on hand
 
@@ -113,10 +115,11 @@ if z-order allows; keep the rect head as fallback. AC: same moods, no extra flic
 Use the light sensor (dark) or accelerometer (face-down / shake) to lock touch and dim the screen
 in a pocket; measure thresholds on the device first. Never a confirm gesture (ADR-024).
 
-### VOS-065 · P2 · in-progress — K10 release polish (every screen)
+### VOS-066 · P3 · todo — K10 animation during the poll · deps: VOS-020
 
-Refine, don't replace: sharper corners, one spacing scale, readable hint contrast, a fixed footer
-hint, steadier layouts and livelier robot timing. Research + audit: `docs/k10-ui-research.md`.
+`main.py` polls synchronously every 3 s; the robot freezes while a request waits (up to the
+socket timeout when the Mac is away). Measure on the device first; if visible, shorten the
+timeout or poll less often while offline. No threads unless measured.
 
 ### VOS-023 · P1 · blocked — Decide K10 voice platform · deps: VOS-022
 
@@ -187,6 +190,15 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-065 K10 release polish (visual only; no input, safety, API or server change). Research +
+  per-screen audit in `docs/k10-ui-research.md`. Layout system in `view.py`: `HINT` text colour
+  (≥ 4.5:1; `FAINT` only for lines), `GAP_S` spacing step, `footer_hint()` for how-to/safety
+  lines right above the keys, rounded outlines with corner pixels (no notch). Screens: Question
+  header on the grid with the option position; Confirm/Session boxes sized to content; System as
+  key/value columns with on/off values; Voice shows what you said in the top bar and continues a
+  long reply under the bubble; empty/offline Home labels. Robot: blink gaps vary 2.4–6.8 s, eyes
+  pass through the middle. Tests for contrast, footer placement, corners, blink/eye timing; three
+  new preview scenarios. Not on hardware.
 - VOS-063 K10 release + setup guide. `pnpm k10:bundle` → `dist/vibeos-k10-v<version>.zip`
   (device files, `config.example.py`, K10 README, LICENSE, `INSTALL.txt`; own reproducible zip
   writer, no dependency). `pnpm k10:install` asks Wi-Fi (password hidden), takes the token and port

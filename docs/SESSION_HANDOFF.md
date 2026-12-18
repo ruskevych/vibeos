@@ -1,29 +1,41 @@
-# Session handoff — 2026-12-18 (VOS-063 K10 release + setup guide)
+# Session handoff — 2026-12-18 (VOS-065 K10 release polish)
 
-On `main`. The repository is public; local worktree branches still hold pre-rewrite history:
-never push them.
+On branch `claude/k10-ui-polish-3db4f2` (not pushed). The repository is public; local worktree
+branches still hold pre-rewrite history: never push them.
 
 ## What changed
 
-- `scripts/lib/k10.ts` (+ tests): device file list, `config.py` renderer and validation, LAN
-  address choice, mpremote arguments, a reproducible zip writer (Node built-ins only).
-- `pnpm k10:bundle` (`scripts/k10-bundle.ts`): `dist/vibeos-k10-v<version>.zip` (gitignored) with
-  the device files, `config.example.py`, the K10 README, LICENSE and `INSTALL.txt`. No config.
-- `pnpm k10:install` (`scripts/k10-install.ts`): asks Wi-Fi (password hidden), token/port from
-  `.env`, suggests the Mac's LAN IP, writes `apps/k10/config.py` (0600), uploads with mpremote
-  (`uvx mpremote` fallback) and resets. Reuses an existing config, refuses a token mismatch;
-  `--reconfigure`, `--device`, `--host`, `--dry-run`.
-- `docs/SETUP.md`: server, Claude Code, Codex, K10 (flash, install, check), troubleshooting,
-  removal. README, `apps/k10/README.md` and `AGENTS.md` point to it and the new commands.
+- `docs/k10-ui-research.md`: constraints, design rules from pocket devices/pets, per-screen audit,
+  sources.
+- `apps/k10/view.py`: layout system (`HINT` colour role, `GAP_S`, `footer_hint()`, rounded
+  outlines drawn with corner pixels) and every screen moved onto it: Home rows 4 px under the
+  card, "sessions 0" when empty, offline hint no longer repeats the keys; Question header on the
+  icon/text columns with the option position; Send/Confirm/Session hold hints in the footer, boxes
+  sized to content, no repeated labels; System key/value columns with coloured on/off; Voice shows
+  the heard text in the top bar and continues long replies right under the bubble.
+- `apps/k10/ui.py`: idle blink gaps vary (2.4–6.8 s, still a pure function of t); thinking eyes
+  go left, middle, right, middle.
+- Tests: contrast (no text in `FAINT`), footer placement, corner pixels, blink/eye timing; the
+  system-toggle test checks the new label/value rows. Preview: `session-working`, `home-system`,
+  `voice-listening` scenarios (15 screens). README robot timing and the k10-ui skill updated.
+- No input, safety, device-API or server change.
 
 ## Tested
 
-`pnpm typecheck` ✅ · `pnpm lint` ✅ · `pnpm test` 154 ✅ · `pnpm test:k10` 70 ✅. Zip: `unzip -t`,
-`ditto -x -k`, `py_compile` of every file, byte-identical rebuild. Installer: driven through
-`expect` (prompts, hidden password, dry run, config write + 0600, reuse, token mismatch) with a
-fake `mpremote`. **Not run against a real K10 or a real mpremote.**
+`pnpm typecheck` ✅ · `pnpm lint` ✅ · `pnpm test` 154 ✅ · `pnpm test:k10` 75 ✅. Every preview
+screen re-rendered and checked by eye (before/after PNGs were made in the session scratchpad,
+not committed). **Not run on K10 hardware.**
+
+## Issues
+
+- On the device, check: corner pixels and `HINT` text on the real LCD, glyph widths/baseline
+  (`CW`, `ADV`, `MID`), whether LVGL shows half-drawn regions before `show_draw()`, full screen
+  change and blink timing, and animation stalls during the 3 s blocking poll (VOS-066).
+- The landing page in the main checkout (`site/media/screen-*.webp`, `robot-*.webp`, VOS-064)
+  shows the old K10 screens; regenerate them from `python3 apps/k10/tools/preview.py` once this
+  branch lands.
 
 ## Exact next step
 
-Release v0.1.0: tag, `pnpm k10:bundle`, `gh release create v0.1.0 dist/vibeos-k10-v0.1.0.zip`.
-Then VOS-020 with the device (also proves `pnpm k10:install` end to end).
+Merge this branch, regenerate the site screenshots, then VOS-020 with the device (includes the
+VOS-065 checks above).

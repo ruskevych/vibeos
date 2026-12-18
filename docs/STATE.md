@@ -14,7 +14,7 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - `pnpm dev` → http://localhost:7420 dashboard; `pnpm demo` fills it with fake sessions.
   Terminal-style UI since VOS-035 (ADR-021): "needs you" queue with a keyboard question picker,
   sessions, tabs activity/tasks/system, prompt + status line.
-- K10 pocket controller (VOS-055, ADR-024; grid alignment VOS-058): robot + "needs
+- K10 pocket controller (VOS-055, ADR-024; grid VOS-058; release polish VOS-065): robot + "needs
   you" card, two soft keys (A move/leave, B pick, only hold B sends), Confirm/Question/Session/
   System/Voice screens, dirty-rect painter, opt-in push-to-talk and touch (stock K10 has no touch
   panel). Preview: `python3 apps/k10/tools/preview.py`. Skill: `.claude/skills/k10-ui`.
