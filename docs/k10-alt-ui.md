@@ -1,11 +1,11 @@
-# Beacon · K10 alternative (VOS-067)
+# Beacon · Default K10 interface (VOS-067, VOS-069)
 
 At desk distance, three lights answer “can I keep working?” Up close, vibo takes the
 top half of the portrait display. The orange shell, dark glass and antenna frame the
 shared 16×10 expressions (ADR-022). The eyes scan while working, blink at rest and
 close for sleep. A line in vibo's voice explains the mood. The lamp calls for a look.
 
-The current Home stacks a speech bubble, a selected card and more rows. Beacon shows
+The classic Home stacks a speech bubble, a selected card and more rows. Beacon shows
 one item at a time. A segmented track marks its position among actions, questions,
 other attention, remaining sessions and System. Large type names the project or
 decision. Opening it gives the whole screen to the details. This trades an overview
@@ -31,4 +31,4 @@ status and reason with hold to dismiss. Question fetches options on open, then R
 shows the picks before sending. Confirm shows the proposed action and remaining time.
 System shows connectivity, device, mute and focus. Voice moves from recording through
 upload review to waiting and reply. Blocking firmware calls finish before navigation resumes.
-The stock client, server contract and default installer stay unchanged.
+ADR-025 makes Beacon the install and bundle default. The classic client remains available for comparison.

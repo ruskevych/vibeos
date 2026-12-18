@@ -67,13 +67,13 @@
     items: [
       {
         title: 'Two keys, hold B to send',
-        text: 'A moves, B picks. Anything that changes state needs B held down, so a pocket press never sends.',
+        text: 'Tap A to move or hold to leave. Tap B to pick and hold B for 0.8 seconds to send.',
         status: 'hardware',
         note: 'Logic tested under CPython; not run on a K10 yet.',
       },
       {
         title: 'Home, question, confirm, session, voice',
-        text: 'Robot and speech bubble, the “needs you” card, and a screen for each job, drawn with a dirty-rect painter.',
+        text: 'Beacon shows one request below vibo. Three LEDs signal work, decisions and other attention.',
         status: 'hardware',
         note: 'Screens rendered off-device from the client’s display list.',
       },
@@ -84,7 +84,7 @@
       },
       {
         title: 'One-command install',
-        text: '`pnpm k10:install` writes the device config and copies the client over USB. Or take the zip from the release and use Thonny.',
+        text: '`pnpm k10:install` writes the device config and copies Beacon over USB. Build a ZIP for Thonny with `pnpm k10:bundle`.',
         status: 'hardware',
         note: 'Tested with a fake mpremote, not a real board.',
       },

@@ -1,6 +1,6 @@
 # Beacon for UNIHIKER K10
 
-A separate two-button client for stock MicroPython 0.9.8. See the
+The default VibeOS two-button client for stock MicroPython 0.9.8. See the
 [design and I/O map](../../docs/k10-alt-ui.md). **No hardware testing yet.**
 
 ## Compare on a Mac
@@ -8,7 +8,7 @@ A separate two-button client for stock MicroPython 0.9.8. See the
 From the repository root, run these commands with CPython 3 and pnpm.
 
 ```sh
-python3 apps/k10-alt/tools/preview.py
+pnpm k10:preview
 open apps/k10-alt/preview/compare.html
 pnpm test:k10-alt
 ```
@@ -20,10 +20,16 @@ stay under this client's ignored preview directory. Arial approximates the chip 
 
 ## Install on a board
 
+Run `pnpm k10:install` from the repository root with a USB-connected K10 after following
+[setup](../../docs/SETUP.md). The installer prefers this directory's ignored `config.py`
+and can reuse an existing `apps/k10/config.py`. Use `--reconfigure` to write fresh settings here.
+
+### Manual installation
+
 1. Follow [setup](../../docs/SETUP.md) for firmware, mpremote and the Mac server. Use a
    trusted LAN, a strong `VIBEOS_DEVICE_TOKEN` and `VIBEOS_HOST=0.0.0.0`. Run `pnpm start`.
 2. Connect one K10 over USB. Back up files you want to keep. This replaces the same-named
-   files on the **board**. The stock source tree and `pnpm k10:install` are unchanged.
+   files on the **board**.
 3. From the repository root, run `cd apps/k10-alt` and `cp config.example.py config.py`.
    Edit the ignored copy for Wi-Fi, Mac LAN address, port, device ID and matching token.
 4. From that directory, copy the files and reset. The final colon is the device root.
@@ -35,8 +41,18 @@ mpremote cp faces.py ui.py view.py vibeos_client.py config.py main.py : + reset
 To enable the optional chirp, generate the preview first, then run
 `mpremote cp preview/beacon.wav :` from this directory and set `CHIME = True` before step 4.
 Set `SHAKE = True` for the Home shortcut. Voice needs `VOICE = True` and a configured
-`VIBEOS_STT_COMMAND` on the Mac. All three are off initially. To restore the stock client,
-run `pnpm k10:install` from the repository root.
+`VIBEOS_STT_COMMAND` on the Mac. All three are off initially.
+
+### Restore the classic UI
+
+Use the original `apps/k10/config.py`. If needed, create it from
+`apps/k10/config.example.py` and fill in the connection settings. The classic client also
+requires `POLL_SECONDS`. From the repository root, run the following commands.
+
+```sh
+cd apps/k10
+mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py : + reset
+```
 
 ## Use
 

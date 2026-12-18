@@ -21,6 +21,9 @@ machine.
 
 ## The device
 
+[Beacon](apps/k10-alt/README.md) is the default K10 interface. Vibo shows the overall mood,
+and the track below the face shows one request or session at a time.
+
 <table>
   <tr>
     <td><img src="docs/media/k10-screens/home-needs-you.png" width="180" alt="Home: needs you"></td>
@@ -48,13 +51,13 @@ machine.
   </tr>
 </table>
 
-Two keys do everything. **A** moves (hold: previous). **B** acts. Anything that changes state
-(sending an answer, running a confirmed action) needs **B held down**. Vibo's face follows the
-mood of your agents: alert, thinking, sleepy, offline.
+Tap **A** to advance or hold it to go home. **B** opens or picks. Hold **B** for at least
+0.8 seconds to send a decision, answer or recording. Three LEDs show work, decisions and
+other attention independently.
 
 ![Four colourways, four screens](docs/media/k10-screens.jpg)
 
-> The screens are rendered off-device from the K10 client's own display list, not photographed.
+> The individual screens are Beacon previews. The enclosure renders show an earlier UI.
 > The K10 client has not run on real hardware yet.
 
 ## Features
@@ -121,9 +124,10 @@ Agent control (start, message, interrupt) stays off until you set `VIBEOS_PROJEC
 | `pnpm dev` / `pnpm start`                                    | Server + dashboard (dev restarts on change)              |
 | `pnpm check`                                                 | typecheck + lint + tests (TS and K10 Python)             |
 | `pnpm test` · `pnpm typecheck` · `pnpm lint` · `pnpm format` | Individual checks                                        |
-| `pnpm test:k10`                                              | K10 UI logic tests under CPython                         |
+| `pnpm test:k10`                                              | Beacon and classic UI tests under CPython                |
 | `pnpm db:migrate`                                            | Apply SQL migrations                                     |
 | `pnpm demo`                                                  | Post fake events to a running server                     |
+| `pnpm k10:preview`                                           | Generate Beacon screens and a side-by-side comparison    |
 | `pnpm k10:install` · `pnpm k10:bundle`                       | Put the client on a K10 over USB · build the release zip |
 
 ## How it works
@@ -142,7 +146,8 @@ your agent ──POST /api/events                     │
 | ------------------------------- | ----------------------------------------------------------------------------------- |
 | `apps/server/`                  | Fastify + `node:sqlite` + WebSocket: HTTP API, hook endpoints, serves the dashboard |
 | `apps/dashboard/`               | Static, dependency-free ES-module UI                                                |
-| `apps/k10/`                     | MicroPython client for the K10                                                      |
+| `apps/k10-alt/`                 | Beacon, the default MicroPython client for the K10                                  |
+| `apps/k10/`                     | Classic client and shared preview fixtures                                          |
 | `packages/core/`                | Pure domain: event schema, reducer, attention, summaries, permissions, tasks        |
 | `packages/orchestration/`       | `AgentProvider` interface, capability registry, project roots, handoffs             |
 | `packages/integrations/<agent>` | One package per agent: payload → `AgentEvent`, plus its driver                      |
@@ -194,8 +199,8 @@ fixes are very welcome.
 1. Flash the K10 MicroPython firmware.
 2. Set `VIBEOS_HOST=0.0.0.0` on the Mac. The server then requires a strong device token.
 3. With the K10 on USB, run `pnpm k10:install`: it writes the device config (Wi-Fi, the Mac's
-   IP, the token) and copies the client over. Or take `vibeos-k10-v<version>.zip` from the
-   [releases](https://github.com/ruskevych/vibeos/releases) and upload it with Thonny.
+   IP, the token) and copies Beacon over. For Thonny, build the Beacon ZIP with
+   `pnpm k10:bundle`. The published v0.1.0 ZIP contains the classic UI.
 
 The renders on this page are made with `hardware/k10-enclosure/render_hero.py`; see
 [`docs/design/blender-render-notes.md`](docs/design/blender-render-notes.md).
@@ -275,7 +280,7 @@ K10 hardware reports, and photos of printed cases. Start with
 - Pick work from [`docs/BACKLOG.md`](docs/BACKLOG.md). Changing a recorded decision needs a new
   ADR in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - Every behaviour change needs a test. Run `pnpm check` before opening a PR.
-- Never commit `.env`, `data/`, `apps/k10/config.py`, tokens or captured session content.
+- Never commit `.env`, `data/`, `apps/k10/config.py`, `apps/k10-alt/config.py`, tokens or captured session content.
 
 This repo is developed mostly by AI coding agents (Claude Code and Codex). Agents start from
 `AGENTS.md` and `docs/STATE.md` and leave `docs/SESSION_HANDOFF.md` for the next one. In Claude

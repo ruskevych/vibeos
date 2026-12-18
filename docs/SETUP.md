@@ -94,24 +94,25 @@ pnpm k10:install
 ```
 
 It asks for the Wi-Fi name, the Wi-Fi password (hidden) and this Mac's address on the network (it
-suggests one), writes `apps/k10/config.py` (private, ignored by git), copies the client to the
-K10 with mpremote and restarts it. Running it again reuses that config; `--reconfigure` asks
-again, `--device /dev/cu.usbmodem…` picks the port when several boards are connected, and
+suggests one), writes `apps/k10-alt/config.py` (private, ignored by git), copies the client to the
+K10 with mpremote and restarts it. Beacon is the default. The installer reuses the saved config.
+If only `apps/k10/config.py` exists, the installer uses that file without changing it.
+`--reconfigure` creates fresh Beacon settings.
+`--device /dev/cu.usbmodem…` picks the port when several boards are connected, and
 `--dry-run` shows the plan without writing or uploading.
 
-**Without the repo or mpremote:** download `vibeos-k10-v<version>.zip` from the
-[releases page](https://github.com/ruskevych/vibeos/releases). It holds the same files and an
-`INSTALL.txt`: copy `config.example.py` to `config.py`, fill it in (the token is
+**For Thonny**, build the Beacon ZIP under `dist/` with `pnpm k10:bundle` and extract it.
+The published v0.1.0 release still has the classic UI. In the extracted folder, copy
+`config.example.py` to `config.py`, fill it in (the token is
 `VIBEOS_DEVICE_TOKEN` from the server's `.env`), and save all `.py` files to the device root with
 [Thonny](https://thonny.org) (interpreter: MicroPython ESP32).
 
 ### 4c. Check it
 
-The K10 restarts, joins Wi-Fi and shows the robot with "needs you" and your sessions. Start an
-agent and it shows up within a few seconds.
-
-Controls in one line: **A** moves, **B** opens or picks, and only **holding B** sends something
-(a confirmation or an answer). Full list: [`apps/k10/README.md`](../apps/k10/README.md).
+The K10 restarts, joins Wi-Fi and shows vibo above a track of requests and sessions.
+Tap **A** to advance and **B** to open or pick. Hold **A** to leave and **B** to send.
+See [Beacon controls](../apps/k10-alt/README.md#use). Run `pnpm k10:preview` to see the
+[gallery](../apps/k10-alt/preview/index.html) locally.
 
 ## Optional
 
@@ -122,13 +123,13 @@ Controls in one line: **A** moves, **B** opens or picks, and only **holding B** 
 
 ## Troubleshooting
 
-| Problem                                  | Check                                                                                                                                                                                                          |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No sessions on the dashboard             | Server running? Started a **new** agent session after installing hooks? Codex: hooks trusted in `/hooks`?                                                                                                      |
-| `pnpm start` says "Refusing to bind"     | `VIBEOS_HOST=0.0.0.0` needs a `VIBEOS_DEVICE_TOKEN` of ≥ 24 characters. `pnpm bootstrap` makes one only when `.env` does not exist yet; otherwise set one yourself, e.g. from `openssl rand -base64 24`.       |
-| K10 shows offline                        | Same 2.4 GHz Wi-Fi as the Mac; `VIBEOS_HOST=0.0.0.0` and the server restarted; firewall allows `node`; the Mac's address in `apps/k10/config.py` is current (it can change: `pnpm k10:install --reconfigure`). |
-| `pnpm k10:install` cannot find the board | Data cable (not charge-only); close Thonny; list ports with `mpremote connect list` and pass `--device`.                                                                                                       |
-| K10 stays offline, server logs 401       | The token in `apps/k10/config.py` must equal `VIBEOS_DEVICE_TOKEN` in `.env`. Re-run `pnpm k10:install --reconfigure`.                                                                                         |
+| Problem                                  | Check                                                                                                                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No sessions on the dashboard             | Server running? Started a **new** agent session after installing hooks? Codex: hooks trusted in `/hooks`?                                                                                                          |
+| `pnpm start` says "Refusing to bind"     | `VIBEOS_HOST=0.0.0.0` needs a `VIBEOS_DEVICE_TOKEN` of ≥ 24 characters. `pnpm bootstrap` makes one only when `.env` does not exist yet; otherwise set one yourself, e.g. from `openssl rand -base64 24`.           |
+| K10 shows offline                        | Same 2.4 GHz Wi-Fi as the Mac; `VIBEOS_HOST=0.0.0.0` and the server restarted; firewall allows `node`; the Mac's address in `apps/k10-alt/config.py` is current (it can change: `pnpm k10:install --reconfigure`). |
+| `pnpm k10:install` cannot find the board | Data cable (not charge-only); close Thonny; list ports with `mpremote connect list` and pass `--device`.                                                                                                           |
+| K10 stays offline, server logs 401       | The token in `apps/k10-alt/config.py` must equal `VIBEOS_DEVICE_TOKEN` in `.env`. Re-run `pnpm k10:install --reconfigure`.                                                                                         |
 
 ## Remove VibeOS
 

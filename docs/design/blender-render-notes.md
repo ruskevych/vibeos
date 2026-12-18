@@ -44,9 +44,9 @@ describe the technique well.
   measurements in the enclosure README).
 - Material: Principled BSDF, near-black base, roughness 0.04 for glossy glass, the UI image as
   emission colour, strength 2.2.
-- The screen images are the off-device previews of the K10 UI: `apps/k10/tools/preview.py`
-  (VOS-055), with the touch-target outlines turned off. They were rasterised at 4× with headless
-  Chrome and stored at 480 × 640 in `docs/media/k10-screens/`.
+- Run `pnpm k10:preview` and render the Beacon SVGs from `apps/k10-alt/preview/` in headless
+  Chrome at 480 × 640 for `docs/media/k10-screens/`. Existing enclosure renders show an
+  earlier UI. The standalone screenshots use Beacon (VOS-069).
 - **Light linking** keeps every studio light off the screens. A tilted-back screen otherwise
   mirrors the key softbox and turns grey, which was the biggest problem in early tests. The
   screens still reflect the backdrop and the other devices.
