@@ -171,7 +171,7 @@ export class VoiceGateway {
           : undefined;
         if (pending?.status !== 'pending')
           return { ...base, speech: 'There is nothing to confirm.' };
-        return this.#askConfirm(base, pending, `Press A to confirm: ${pending.preview}.`);
+        return this.#askConfirm(base, pending, `Hold B to confirm: ${pending.preview}.`);
       }
       case 'CHECK_SLACK':
         return { ...base, ...(await this.#checkSlack()) };
@@ -236,7 +236,7 @@ export class VoiceGateway {
   ): Omit<ConverseResponse, 'kind'> {
     try {
       const action = this.#orch.propose(capability, params, 'voice');
-      return this.#askConfirm(base, action, `${action.preview}. Press A to confirm.`);
+      return this.#askConfirm(base, action, `${action.preview}. Hold B to confirm.`);
     } catch (err) {
       const message = err instanceof OrchestrationError ? err.message : 'That failed.';
       return { ...base, supported: false, speech: `I can't do that: ${message}.` };
