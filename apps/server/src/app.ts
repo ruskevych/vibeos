@@ -6,6 +6,7 @@ import type { WebSocket } from 'ws';
 import type { AgentEvent, PendingAction, Session, StoredEvent, Task } from '@vibeos/core';
 import { agentEventSchema, attentionQueue, deviceSummary, overview } from '@vibeos/core';
 import { normalizeHook } from '@vibeos/claude-code';
+import { normalizeCodexHook } from '@vibeos/codex';
 import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
 import type { Config } from './config.ts';
 import { VERSION } from './config.ts';
@@ -99,27 +100,34 @@ export async function buildApp({
   });
 
   /**
-   * Claude Code HTTP hook target. Always answers 204 with an empty body so the hook can never
-   * block or alter Claude's behavior (a JSON body would be interpreted as a hook decision).
+   * Agent hook targets (loopback only). Always answer 204 with an empty body so a hook can never
+   * block or alter the agent (Claude reads a JSON body as a hook decision; Codex's curl forwarder
+   * discards output anyway).
    */
-  app.post('/hooks/claude-code', { preHandler: requireLocal() }, async (req, reply) => {
-    try {
-      if (config.captureDir) {
-        // Debug aid for mapping work (VOS-011). Raw payloads are unredacted: keep local.
-        mkdirSync(config.captureDir, { recursive: true });
-        appendFileSync(
-          join(config.captureDir, 'claude-code.jsonl'),
-          `${JSON.stringify(req.body)}\n`,
-        );
+  const hookRoute = (
+    agent: string,
+    normalize: (raw: unknown, receivedAt: Date) => AgentEvent | null,
+  ) =>
+    app.post(`/hooks/${agent}`, { preHandler: requireLocal() }, async (req, reply) => {
+      try {
+        if (config.captureDir) {
+          // Debug aid for mapping work. Raw payloads are unredacted: keep local.
+          mkdirSync(config.captureDir, { recursive: true });
+          appendFileSync(
+            join(config.captureDir, `${agent}.jsonl`),
+            `${JSON.stringify(req.body)}\n`,
+          );
+        }
+        const event = normalize(req.body, now());
+        if (event) ingest(event);
+        else req.log.warn(`ignored ${agent} hook payload`);
+      } catch (err) {
+        req.log.error(err, `failed to ingest ${agent} hook`);
       }
-      const event = normalizeHook(req.body, now());
-      if (event) ingest(event);
-      else req.log.warn('ignored invalid claude-code hook payload');
-    } catch (err) {
-      req.log.error(err, 'failed to ingest claude-code hook');
-    }
-    return reply.code(204).send();
-  });
+      return reply.code(204).send();
+    });
+  hookRoute('claude-code', normalizeHook);
+  hookRoute('codex', normalizeCodexHook);
 
   // --- Read APIs -----------------------------------------------------------------------------
 

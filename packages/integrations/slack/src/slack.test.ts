@@ -19,7 +19,7 @@ import {
   parseMessages,
   pickSseMessage,
   plainText,
-  redact,
+  redactSlackText,
   runSlackTriage,
   searchFilters,
 } from './index.ts';
@@ -344,7 +344,8 @@ describe('MCP client + Slack reader (mocked server)', () => {
     expect(plainText('<@U1|dana> see <https://x.io|the doc> in <#C1|eng> &amp; more')).toBe(
       '@dana see the doc in #eng & more',
     );
-    expect(redact('token=abc123 and xoxb-1234567890-abcdef')).toBe('token=*** and ***');
+    expect(redactSlackText('token=abc123 and xoxb-1234567890-abcdef')).toBe('token=*** and ***');
+    expect(redactSlackText('api_key: sk-live-0123456789abcdefghij')).toBe('api_key: ***');
   });
 });
 

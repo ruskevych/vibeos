@@ -1,7 +1,7 @@
-# Session handoff — 2026-12-18 (voice & agent orchestration, Claude Code)
+# Session handoff — 2026-12-18 (voice & agent orchestration + merge of VOS-013, Claude Code)
 
 Branch `worktree-voice-orchestration` (worktree `.claude/worktrees/voice-orchestration`), based
-on 1a94048. Another agent was editing VOS-013 in the main checkout at the same time.
+on 1a94048, with `main` at 9388005 (VOS-013 Codex hooks) merged in.
 
 ## Implemented (one commit per phase, VOS-040..047)
 
@@ -17,20 +17,23 @@ on 1a94048. Another agent was editing VOS-013 in the main checkout at the same t
   command-based STT.
 - Server: migration 002, `Orchestrator`, `routes/orchestration.ts`, Origin check on writes.
 - K10 confirm screen (A confirm / B cancel); dashboard panels (actions, tasks, Slack, voice box).
+- Merge: codex package exports both hook and app-server modules; Slack now uses core `redact`.
 
 ## Tested
 
-- `pnpm check` green: typecheck, eslint + prettier, vitest 110/110 (12 files), K10 unittest 13/13.
+- `pnpm check` after the merge: typecheck, eslint + prettier, vitest 118/118 (13 files), K10 13/13. Live smoke: `/hooks/codex` 204 + session, voice → pending action → cancel.
 - Live: provider probe (Claude 2.1.170, 9 skills), voice → pending action → dashboard confirm →
   real `claude -p` run in a scratch project; `say` WAV output; dashboard panels in the browser.
-- NOT verified: Slack OAuth/tool results (no Slack app), Codex driver live (not installed), K10
-  hardware, any STT engine.
+- NOT verified: Slack OAuth/tool results (no Slack app), Codex app-server driver live, Codex
+  hook tool/permission payloads (VOS-028), K10 hardware, any STT engine.
 
 ## Outstanding
 
-- Merge with VOS-013 (see STATE.md for expected conflicts). New backlog: VOS-048..051.
+- `main`'s `pnpm check` runs prettier over `.claude/worktrees/*` (other sessions' worktrees) and
+  fails on them; consider adding `.claude/worktrees` to `.prettierignore`.
+- New backlog: VOS-048..051. Still open from main: VOS-011, VOS-028, VOS-014 (discovery).
 
 ## Exact next step
 
-Merge `main` (with VOS-013) into this branch, resolve conflicts, rerun `pnpm check`; then set up
-the Slack app (VOS-049) and capture a real tool result (VOS-048).
+Merge this branch into `main` (fast-forward is not possible; it is a normal merge, already
+conflict-free against 9388005). Then VOS-049 → VOS-048 with the user.

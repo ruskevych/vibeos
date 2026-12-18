@@ -6,6 +6,7 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@vibeos/core": "workspace:*",
-    "@vibeos/orchestration": "workspace:*"
+    "@vibeos/orchestration": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

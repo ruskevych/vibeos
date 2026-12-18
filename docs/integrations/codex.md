@@ -7,10 +7,10 @@ everything else works). Docs: learn.chatgpt.com/docs/app-server, …/docs/hooks.
 
 ## Observation strategy (ADR-014)
 
-| Channel                                                                    | Covers                                                                        | Status                                                                                            |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **Codex hooks** (`~/.codex/hooks.json`, `command` handlers, `async: true`) | The user's own interactive Codex sessions (CLI, desktop app)                  | Chosen as primary. Config + payload **docs-verified only** (VOS-013)                              |
-| **app-server client** (stdio JSON-RPC)                                     | Threads VibeOS itself runs/resumes; `thread/list` discovery of stored threads | Protocol **verified live**; driver built against the generated schema, **not run live** (VOS-043) |
+| Channel                                                                         | Covers                                                                        | Status                                                                                                           |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Codex hooks** (`~/.codex/hooks.json`, `curl` forwarder → `POST /hooks/codex`) | The user's own interactive Codex sessions (CLI, desktop app)                  | **Built** (VOS-013). Lifecycle + failure payloads live-verified via `codex exec`; tool/permission/Stop docs-only |
+| **app-server client** (stdio JSON-RPC)                                          | Threads VibeOS itself runs/resumes; `thread/list` discovery of stored threads | Protocol **verified live**; driver built against the generated schema, **not run live** (VOS-043)                |
 
 Why: app-server streams events only for threads loaded in _that_ process (`thread/loaded/list`
 is per-process; no subscribe-to-foreign-thread method exists in the generated `ClientRequest`
@@ -55,22 +55,43 @@ platformFamily, platformOs}`; then `initialized` notification. Notifications car
 | thread/status/changed                                                                                    | status.changed                                  | `active` flags + `systemError` only; `idle`/`notLoaded` ignored (turn result carries the outcome) |
 | error                                                                                                    | notification if `willRetry`, else error         | live                                                                                              |
 
-## Codex hooks: docs-verified facts (for VOS-013)
+## Codex hooks adapter (VOS-013)
 
-- Files: `~/.codex/hooks.json` (user), `.codex/hooks.json` (trusted projects), or `[hooks]` in
-  `config.toml`. Shape mirrors Claude: `{"hooks": {"PostToolUse": [{"matcher": "...", "hooks":
-[{"type": "command", "command": "...", "async": true, "timeout": 5}]}]}}`.
-- Events (PascalCase): SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PermissionRequest,
-  PostToolUse, Stop, Interrupt, PreCompact, PostCompact, SubagentStart, SubagentStop,
-  PreModelRequest, PostModelRequest. Handler types: `command`, `mcpTool`, `prompt`, `agent` —
-  **no `http` type**, so a forwarder command (e.g. `curl --data-binary @-`) is needed.
-- stdin: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model`, `turn_id`,
-  `permission_mode`, plus per-event `tool_name`/`tool_input`/`tool_use_id`/`tool_response`,
-  `prompt`, `last_assistant_message`, `source`, `reason`.
-- `async: true` hooks cannot block or control anything. SessionEnd always runs synchronously
-  (timeout clamped to ≤ 3 s; confirmed by app-server warnings).
-- **Trust:** non-managed hooks are skipped until the user reviews and trusts them (`/hooks` in the
-  CLI, Settings › Hooks in the app); trust is tied to the hook's hash.
+Install: `pnpm codex-hooks:install [--hooks-file f] [--port n] [--dry-run]` (default
+`$CODEX_HOME/hooks.json`, backup first; `pnpm codex-hooks:uninstall` removes only ours). Then
+**trust the hooks in Codex** (`/hooks` in the CLI, Settings › Hooks in the app) — Codex skips new
+or changed hooks until trusted. Handler per event:
+`curl -s -o /dev/null --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- 'http://127.0.0.1:7420/hooks/codex' || true`,
+`async: true` (except SessionEnd, which Codex always runs synchronously), `timeout: 3`. Output is
+discarded because Codex can read hook stdout; `|| true` keeps a stopped server from failing hooks.
+
+Live-verified 2026-12-18 (Codex 0.179.0, `codex exec` in a scratch `CODEX_HOME` with an invalid
+placeholder API key, `--dangerously-bypass-hook-trust` for that scratch run only):
+
+- Command hooks run through a shell; the forwarder reaches the server; the session shows `failed`.
+- Payload keys (fixture `fixtures/hooks-exec-failed-turn.json`): common `session_id`, `cwd`,
+  `hook_event_name`, `transcript_path`, `model` (not on SessionEnd), `permission_mode`;
+  SessionStart `source`; UserPromptSubmit `prompt`, `turn_id`; SessionEnd `reason`;
+  Pre/PostModelRequest `kind`, `request_id`, `attempt_number`, `thread_id` (= `session_id`),
+  `turn_id`; PostModelRequest `status`, `error`.
+- **Stop does not fire when a turn fails.** PostModelRequest `status: "failed"` is the only failure
+  signal; it fires once per attempt (12 here, retries included), each mapped to `error`.
+- No hook fired in app-server threads in the unauthenticated runs (see above); hooks do fire in exec.
+
+| Hook                      | → eventType                            | Verified |
+| ------------------------- | -------------------------------------- | -------- |
+| SessionStart              | session.started                        | live     |
+| UserPromptSubmit          | prompt.submitted (redacted, 200 chars) | live     |
+| PreToolUse / PostToolUse  | tool.started / tool.completed          | docs     |
+| PermissionRequest         | approval.requested (never answered)    | docs     |
+| Stop                      | turn.completed (+ review attention)    | docs     |
+| Interrupt                 | turn.interrupted                       | docs     |
+| PostModelRequest `failed` | error                                  | live     |
+| SessionEnd                | session.ended                          | live     |
+
+Docs facts not yet observed: config may also live in `[hooks]` of `config.toml` (both load, with a
+warning); other events (PreCompact, SubagentStart/Stop, …) are not installed. The trust prompt
+(hash-based) has not been exercised — that needs the user's real Codex (VOS-028).
 
 ## Project config
 

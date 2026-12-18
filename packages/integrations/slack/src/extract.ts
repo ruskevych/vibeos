@@ -1,18 +1,17 @@
 import type { Task, TaskInput, TaskPriority } from '@vibeos/core';
-import { findDuplicate, truncate } from '@vibeos/core';
+import { findDuplicate, redact, truncate } from '@vibeos/core';
 import type { SlackMessage } from './reader.ts';
 
-const SECRET_ASSIGNMENT =
-  /\b([A-Za-z0-9_]*(?:token|secret|password|passwd|api[_-]?key)[A-Za-z0-9_]*)\s*[=:]\s*\S+/gi;
+// Chat text also carries `name: value` secrets and bare tokens, which core's `NAME=value` rule
+// does not cover.
+const SECRET_COLON =
+  /\b([A-Za-z0-9_]*(?:token|secret|password|passwd|api[_-]?key)[A-Za-z0-9_]*)\s*:\s*\S+/gi;
 const TOKEN_LIKE =
   /\b(xox[abposr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b/g;
 
-/**
- * Redact obvious secrets before Slack text is stored (ADR-012). Local to this package until the
- * shared `redact` moves into @vibeos/core (VOS-013 branch).
- */
-export function redact(text: string): string {
-  return text.replace(SECRET_ASSIGNMENT, '$1=***').replace(TOKEN_LIKE, '***');
+/** Redact secrets before Slack text is stored (ADR-012): core `redact` plus chat-specific rules. */
+export function redactSlackText(text: string): string {
+  return redact(text).replace(SECRET_COLON, '$1: ***').replace(TOKEN_LIKE, '***');
 }
 
 /**
@@ -122,7 +121,7 @@ export function scoreMessage(m: SlackMessage, opts: ExtractOptions = {}): Candid
     signals,
     input: {
       title: titleFrom(text),
-      description: truncate(redact(text), 1000),
+      description: truncate(redactSlackText(text), 1000),
       priority,
       project,
       suggestedAgent: isCode ? (opts.preferredAgent ?? 'claude-code') : null,
@@ -133,7 +132,7 @@ export function scoreMessage(m: SlackMessage, opts: ExtractOptions = {}): Candid
         url: m.permalink,
         author: m.userName ?? m.userId,
         channel: m.channelName ?? m.channelId,
-        excerpt: truncate(redact(text), 280),
+        excerpt: truncate(redactSlackText(text), 280),
         at: Number.isFinite(at.getTime()) ? at.toISOString() : undefined,
       },
     },

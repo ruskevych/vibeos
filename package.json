@@ -15,6 +15,8 @@
     "db:migrate": "node apps/server/src/db/migrate-cli.ts",
     "hooks:install": "node scripts/install-claude-hooks.ts",
     "hooks:uninstall": "node scripts/install-claude-hooks.ts --uninstall",
+    "codex-hooks:install": "node scripts/install-codex-hooks.ts",
+    "codex-hooks:uninstall": "node scripts/install-codex-hooks.ts --uninstall",
     "demo": "node scripts/demo-events.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . && prettier --check .",
@@ -35,6 +37,7 @@
   },
   "dependencies": {
     "@vibeos/claude-code": "workspace:*",
+    "@vibeos/codex": "workspace:*",
     "@vibeos/core": "workspace:*"
   }
 }
