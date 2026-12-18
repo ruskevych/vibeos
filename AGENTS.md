@@ -33,7 +33,7 @@ packages/integrations/claude-code/   Hook payload → AgentEvent; settings.json 
 packages/integrations/codex/         app-server message → AgentEvent; app-server JSON-RPC driver
 packages/integrations/slack/         Slack MCP client, OAuth (PKCE), reader, task extraction
 packages/voice/     Voice intents, rules parser, conversation context, spoken responses
-scripts/            bootstrap, hook installer, demo events
+scripts/            bootstrap, hook installers, demo events, K10 install + release bundle
 docs/               STATE, BACKLOG, ARCHITECTURE, DECISIONS, ROADMAP, SESSION_HANDOFF, integrations/
 ```
 
@@ -55,6 +55,8 @@ pnpm format             # prettier --write   pnpm check      # all of the above
 pnpm db:migrate         # apply SQL migrations in apps/server/migrations
 pnpm hooks:install      # add Claude Code hooks to ~/.claude/settings.json (backup first)
 pnpm codex-hooks:install # add Codex hooks to ~/.codex/hooks.json (backup first)
+pnpm k10:install        # write apps/k10/config.py, copy the client to a USB K10 (mpremote)
+pnpm k10:bundle         # dist/vibeos-k10-v<version>.zip, the K10 release asset
 ```
 
 TypeScript runs directly via Node type stripping — no build step, no `dist/`. Import local files

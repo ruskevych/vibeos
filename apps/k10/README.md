@@ -23,13 +23,20 @@ and lets you act on it with two buttons, push-to-talk voice and (only if a panel
 
 ## Setup
 
+Full walkthrough: [`docs/SETUP.md`](../../docs/SETUP.md). In short:
+
 1. Flash the official K10 MicroPython firmware 0.9.8 (unihiker.com/wiki/K10, “MicroPython”;
    on macOS use ESP LaunchPad, flash at `0x00`, hold BOOT while connecting).
 2. On the Mac, let the device reach the server: set `VIBEOS_HOST=0.0.0.0` in `.env`
    (the server refuses to start that way without a strong `VIBEOS_DEVICE_TOKEN`), then `pnpm start`.
-3. `cp config.example.py config.py` and fill in Wi-Fi, the Mac's LAN IP and the token.
-4. In Thonny (interpreter: ESP32), save `faces.py`, `ui.py`, `view.py`, `voice.py`,
-   `vibeos_client.py`, `config.py` and `main.py` to the device. `main.py` runs on boot.
+3. With the K10 on USB: `pnpm k10:install`. It asks for Wi-Fi, writes `config.py` (token from
+   `.env`, the Mac's LAN IP suggested) and copies `faces.py`, `ui.py`, `view.py`, `voice.py`,
+   `vibeos_client.py`, `config.py` and `main.py` to the device with mpremote. `main.py` runs on
+   boot.
+
+By hand instead: `cp config.example.py config.py`, fill in Wi-Fi, the Mac's LAN IP and the token,
+and save the same files to the device with Thonny (interpreter: ESP32). Release builds ship these
+files as `vibeos-k10-v<version>.zip` (`pnpm k10:bundle` makes it in `dist/`).
 
 ## Controls (ADR-024)
 

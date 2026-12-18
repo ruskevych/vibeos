@@ -81,6 +81,7 @@ mood of your agents: alert, thinking, sleepy, offline.
 
 Requirements: Node.js ≥ 24, pnpm 10, macOS (the server also runs on Linux). Python 3 is needed
 only for the K10 logic tests.
+Step-by-step, including the K10: [`docs/SETUP.md`](docs/SETUP.md).
 
 ```bash
 pnpm install
@@ -115,14 +116,15 @@ Agent control (start, message, interrupt) stays off until you set `VIBEOS_PROJEC
 `.env`. Agents only ever run inside those folders. All settings are documented in
 [`.env.example`](.env.example).
 
-| Command                                                      | What it does                                 |
-| ------------------------------------------------------------ | -------------------------------------------- |
-| `pnpm dev` / `pnpm start`                                    | Server + dashboard (dev restarts on change)  |
-| `pnpm check`                                                 | typecheck + lint + tests (TS and K10 Python) |
-| `pnpm test` · `pnpm typecheck` · `pnpm lint` · `pnpm format` | Individual checks                            |
-| `pnpm test:k10`                                              | K10 UI logic tests under CPython             |
-| `pnpm db:migrate`                                            | Apply SQL migrations                         |
-| `pnpm demo`                                                  | Post fake events to a running server         |
+| Command                                                      | What it does                                             |
+| ------------------------------------------------------------ | -------------------------------------------------------- |
+| `pnpm dev` / `pnpm start`                                    | Server + dashboard (dev restarts on change)              |
+| `pnpm check`                                                 | typecheck + lint + tests (TS and K10 Python)             |
+| `pnpm test` · `pnpm typecheck` · `pnpm lint` · `pnpm format` | Individual checks                                        |
+| `pnpm test:k10`                                              | K10 UI logic tests under CPython                         |
+| `pnpm db:migrate`                                            | Apply SQL migrations                                     |
+| `pnpm demo`                                                  | Post fake events to a running server                     |
+| `pnpm k10:install` · `pnpm k10:bundle`                       | Put the client on a K10 over USB · build the release zip |
 
 ## How it works
 
@@ -187,12 +189,13 @@ the battery bay or the stand angle. **Status:** designed and checked in Blender 
 clearances, overhangs). It has not been printed or fitted on a real board yet. Prints, photos and
 fixes are very welcome.
 
-**Flash the client:** follow [`apps/k10/README.md`](apps/k10/README.md). In short:
+**Flash the client:** follow [`docs/SETUP.md`](docs/SETUP.md#4-put-vibeos-on-the-k10). In short:
 
 1. Flash the K10 MicroPython firmware.
 2. Set `VIBEOS_HOST=0.0.0.0` on the Mac. The server then requires a strong device token.
-3. Copy `config.example.py` to `config.py` with your Wi-Fi, the Mac's IP and the token.
-4. Upload the files with Thonny.
+3. With the K10 on USB, run `pnpm k10:install`: it writes the device config (Wi-Fi, the Mac's
+   IP, the token) and copies the client over. Or take `vibeos-k10-v<version>.zip` from the
+   [releases](https://github.com/ruskevych/vibeos/releases) and upload it with Thonny.
 
 The renders on this page are made with `hardware/k10-enclosure/render_hero.py`; see
 [`docs/design/blender-render-notes.md`](docs/design/blender-render-notes.md).
