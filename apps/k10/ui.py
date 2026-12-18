@@ -64,6 +64,18 @@ class Nav:
         self.focus = False
         self.message = ""  # current toast line (stands in for speech output: no TTS API)
         self.last_message = ""
+        # Execute action awaiting a physical button press (ADR-016): {"id", "preview"} or None.
+        self.pending = None
+
+    def set_pending(self, action_id, preview):
+        if action_id:
+            self.pending = {"id": action_id, "preview": preview or "Confirm action?"}
+
+    def _decide(self, decision):
+        """While an action is pending, A confirms and B cancels. Returns (decision, id)."""
+        action_id = self.pending["id"]
+        self.pending = None
+        return (decision, action_id)
 
     def items(self):
         if not self.summary:
@@ -92,6 +104,8 @@ class Nav:
         self.error = error
 
     def press_a(self):
+        if self.pending:
+            return self._decide("confirm")
         if self.screen in ("sessions", "attention", "detail") and len(self.items()) > 1:
             self.cursor = (self.cursor + 1) % len(self.items())
             if self.screen != "detail" and self.cursor == 0:
@@ -153,6 +167,8 @@ class Nav:
         self.step_session(-1)
 
     def press_b(self):
+        if self.pending:
+            return self._decide("cancel")
         if self.screen == "overview":
             self.screen = "attention" if self.summary and self.summary.get("attention") else "sessions"
             self.cursor = 0
@@ -187,8 +203,24 @@ def render(nav, system_lines=()):
     return title, lines
 
 
+def _wrap(text, width=MAX_CHARS, max_lines=4):
+    lines, line = [], ""
+    for word in (text or "").split():
+        if line and len(line) + 1 + len(word) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = (line + " " + word).strip()
+    if line:
+        lines.append(line)
+    return [clip(l, width) for l in lines[:max_lines]]
+
+
 def _render(nav, system_lines):
     s = nav.summary or {}
+    if nav.pending:
+        body = [(l, WHITE) for l in _wrap(nav.pending["preview"])]
+        return ("CONFIRM", body + [("", DIM), ("A confirm  B cancel", YELLOW)])
     if not nav.online and nav.screen != "system":
         return ("OFFLINE", [("Server unreachable", RED), (clip(nav.error), DIM), ("", DIM), ("A: system screen", DIM)])
 

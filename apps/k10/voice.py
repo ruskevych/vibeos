@@ -49,7 +49,7 @@ def handle_command(cmd_id, nav):
 
 
 def apply_response(response, nav):
-    """Apply a /api/voice/intent response: speak/display it and run its UI-only device action."""
+    """Apply a /api/voice/converse (or /api/voice/intent) response: speak/display it and run its UI-only device action."""
     if not response:
         nav.say("No answer from server.")
         return
@@ -65,5 +65,10 @@ def apply_response(response, nav):
         nav.set_muted(bool(action.get("on")), announce=False)
     elif kind == "focus":
         nav.set_focus(bool(action.get("on")), announce=False)
+    elif kind == "stop_speech":
+        nav.clear_message()
+    elif kind == "confirm_action":
+        # Only shows a confirm screen; nothing runs until the user presses A (ADR-016).
+        nav.set_pending(action.get("actionId"), action.get("preview"))
     # Never act on anything else (agent control is not a device action).
     nav.say(response.get("speech") or "")

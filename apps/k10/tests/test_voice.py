@@ -54,6 +54,34 @@ class VoiceTest(unittest.TestCase):
         self.assertEqual(before, (self.nav.screen, self.nav.cursor, self.nav.muted, self.nav.focus))
 
 
+class ConfirmFlowTest(unittest.TestCase):
+    def setUp(self):
+        self.nav = ui.Nav()
+        self.nav.set_summary(SUMMARY)
+
+    def response(self):
+        return {
+            "speech": "Send to Claude (api): run tests. Press A to confirm.",
+            "deviceAction": {"type": "confirm_action", "actionId": "act-1", "preview": 'Send to Claude (api): "run tests"'},
+        }
+
+    def test_confirm_screen_then_a_confirms(self):
+        voice.apply_response(self.response(), self.nav)
+        title, lines = ui.render(self.nav)
+        self.assertEqual(title, "CONFIRM")
+        self.assertIn(("A confirm  B cancel", ui.YELLOW), lines)
+        self.assertEqual(self.nav.press_a(), ("confirm", "act-1"))
+        self.assertIsNone(self.nav.pending)
+        self.assertIsNone(self.nav.press_a())  # back to normal navigation
+
+    def test_b_cancels_and_stop_speech_clears_message(self):
+        voice.apply_response(self.response(), self.nav)
+        self.assertEqual(self.nav.press_b(), ("cancel", "act-1"))
+        self.nav.say("long answer")
+        voice.apply_response({"speech": "", "deviceAction": {"type": "stop_speech"}}, self.nav)
+        self.assertEqual(self.nav.message, "")
+
+
 class ButtonFallbackTest(unittest.TestCase):
     def setUp(self):
         self.nav = ui.Nav()

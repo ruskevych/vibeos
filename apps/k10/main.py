@@ -91,7 +91,7 @@ def on_voice_command(cmd_id):
     intent = voice.handle_command(cmd_id, nav)
     if intent:
         try:
-            status, body = api("POST", "/api/voice/intent", {"intent": intent})
+            status, body = api("POST", "/api/voice/converse", {"intent": {"intent": intent}})
             voice.apply_response(body if status == 200 else None, nav)
         except OSError:
             nav.say("Server offline.")
@@ -108,14 +108,29 @@ def poll():
         nav.set_offline("net error %s" % e)
 
 
+def decide(result):
+    """Send a button decision for a pending action: the device button is a trusted surface."""
+    if not result:
+        return
+    decision, action_id = result
+    try:
+        status, body = api("POST", "/api/actions/%s/%s" % (action_id, decision))
+        if status == 200 and body:
+            nav.say("Done." if body.get("status") == "succeeded" else "Cancelled." if decision == "cancel" else body.get("status", ""))
+        else:
+            nav.say((body or {}).get("error") or "HTTP %d" % status)
+    except OSError:
+        nav.say("Server offline.")
+
+
 def handle(action):
     nav.clear_message()
     if action == "a":
-        nav.press_a()
+        decide(nav.press_a())
     elif action == "a_long":
         nav.long_a()
     elif action == "b":
-        nav.press_b()
+        decide(nav.press_b())
     elif action == "b_long":
         key = nav.long_b()
         if key:
