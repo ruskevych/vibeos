@@ -52,12 +52,12 @@ K10 apply_response(): show/speak `speech`, apply UI-only deviceAction
 
 | ID  | Phrase              | Handling                           | Button equivalent            |
 | --- | ------------------- | ---------------------------------- | ---------------------------- |
-| 0   | vibe status         | intent GET_AGENT_STATUS            | Overview screen              |
+| 0   | vibe status         | intent GET_AGENT_STATUS            | Home status line             |
 | 1   | next session        | local                              | A                            |
 | 2   | previous session    | local                              | hold A                       |
-| 3   | show attention      | local + intent GET_ATTENTION_QUEUE | B on Overview                |
-| 4   | focus mode          | local toggle                       | hold B on System             |
-| 5   | mute notifications  | local toggle                       | hold B on Overview           |
+| 3   | show attention      | local + intent GET_ATTENTION_QUEUE | Home (needs-you rows first)  |
+| 4   | focus mode          | local toggle                       | System → Focus (B)           |
+| 5   | mute notifications  | local toggle                       | System → Mute (B)            |
 | 6   | repeat last message | local                              | last message stays on screen |
 
 Wake word is not configurable in any documented MicroPython API; Mind+ uses "Hi Telly".
@@ -68,7 +68,7 @@ Wake word is not configurable in any documented MicroPython API; Mind+ uses "Hi 
 | ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | GET_AGENT_STATUS       | —                                          | working count + attention summary                                                                                                                                                                |
 | GET_SESSION_DETAILS    | target?                                    | agent, project, status, task; selects it on the device                                                                                                                                           |
-| GET_ATTENTION_QUEUE    | —                                          | count + most urgent item; shows Attention screen                                                                                                                                                 |
+| GET_ATTENTION_QUEUE    | —                                          | count + most urgent item; cursor to first item on Home                                                                                                                                           |
 | SWITCH_SESSION         | target: next/previous/name                 | device navigation                                                                                                                                                                                |
 | SUMMARIZE_ACTIVITY     | —                                          | last-hour counts from session state                                                                                                                                                              |
 | SEND_AGENT_INSTRUCTION | target, instruction, project?, newSession? | via `/api/voice/converse`: proposes `agent.send_message` (existing session) or `agent.create_session` (asks "Which project?" if missing) → `confirm_action`. `/api/voice/intent` stays read-only |

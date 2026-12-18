@@ -27,17 +27,32 @@ is unit-tested under CPython (`pnpm test:k10`).
 
 ## Controls
 
-| Input        | Action                                                                 |
-| ------------ | ---------------------------------------------------------------------- |
-| A            | Next screen (Overview → Sessions → Attention → System); next item in lists |
-| B            | Open (Overview → Attention/Sessions, list → Detail); back from Detail  |
-| Hold B ≥0.8s | Overview: mute · System: focus mode · Attention/Detail: dismiss attention |
-| Hold A ≥0.8s | Previous session |
+Every screen is a list with a `>` cursor and the key hint on the bottom row. One rule: **A moves,
+B picks, and only a hold of B sends something.**
 
-**Answering agent questions (ADR-015).** A session marked `ask` in Attention/Sessions has a
-question you can answer. B on it opens the question. On the question screen, A moves through the
+| Input        | Action                                                                      |
+| ------------ | --------------------------------------------------------------------------- |
+| A            | Move the cursor down (wraps)                                                |
+| Hold A ≥0.8s | Move the cursor up                                                          |
+| B            | Pick the highlighted row                                                    |
+| Hold B ≥0.8s | Question confirm screen: send the answer · Session detail: dismiss attention |
+
+**Screens.**
+
+- **Home**: status line (`3 active  2 need you`), then sessions: those with a question first
+  (`?`), then attention (`!` approval/input, `x` error, `+` review), then the rest (`*` working,
+  `-` idle). The last row is `= System`. B on a session with a question opens the question; B on
+  any other session opens its detail. The title shows `[M]`/`[F]` when mute/focus are on.
+- **Session detail**: agent, status, task, attention reason, then `Answer question` (if any),
+  `Dismiss (hold B)` (if it needs attention) and `Back`.
+- **System**: online state, server, device, Wi-Fi, voice status, then `Mute`, `Focus` (B toggles)
+  and `Back`.
+- **Offline**: shown instead of Home while the server is unreachable; B opens System.
+- **Pending action** (ADR-017, from a voice request): modal over everything. A confirms, B cancels.
+
+**Answering agent questions (ADR-015).** On the question screen, A moves through the numbered
 options, then "Answer in terminal" and "Back". B picks an option, or runs the highlighted entry.
-After the last question a CONFIRM screen lists your picks: **hold B** sends them, and B or A
+After the last question a SEND ANSWER? screen lists your picks: **hold B** sends them, and B or A
 starts over. Multi-select questions take one option here; use the dashboard for several options
 or a custom (free-text) answer. If the question expires or is answered elsewhere, the screen
 closes with "Question closed.".
@@ -47,7 +62,10 @@ green = sessions alive and idle, off = nothing active **or server unreachable** 
 
 ## API assumptions to verify on hardware (see BACKLOG VOS-020)
 
-- `screen.init(dir=2)` orientation and 240×320 layout; `MAX_CHARS` in `ui.py` at font size 16.
+- `screen.init(dir=2)` orientation and 240×320 layout; `MAX_CHARS`/`BODY_ROWS` in `ui.py` at
+  font size 16 (title 20), hint row at y=294.
+- Text only, ASCII glyphs: whether the firmware font has `❯`/`●` is unknown, and no rectangle
+  call is used, so the cursor row is shown by color, not an inverse bar.
 - `button(...).event_pressed/event_released` callbacks firing outside the main loop.
 - `rgb.write(color=...)` sets all three LEDs; `rgb.clear()` turns them off.
 - `socket` module availability and `settimeout` on the K10 firmware.
