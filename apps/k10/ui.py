@@ -50,8 +50,26 @@ def led_color(summary, online, focus=False):
     return LED_COLORS.get(level, None)
 
 
+TERMINAL = "Answer in terminal"
+BACK = "Back"
+QUESTION_ROWS = 5  # entry rows visible on the question screen (2 more lines hold the question)
+
+
+def answer_message(status, body):
+    """Toast after POST /api/questions/<id>/answer (ADR-015)."""
+    if status == 200:
+        return "Already sent." if body and body.get("duplicate") else "Answer sent."
+    if status == 409:
+        return "Already answered or closed."
+    if status == 404:
+        return "Question closed."
+    return "Send failed (HTTP %d)" % status
+
+
 class Nav:
-    """Two-button navigation. A = next, B = select/back, long B = dismiss."""
+    """Two-button navigation. A = next, B = select/back, long B = dismiss.
+    Agent questions (ADR-015): B on a session with a question returns ("open", id); on the
+    question screen A moves, B picks, and a final hold of B returns ("answer", id, answers)."""
 
     def __init__(self):
         self.screen = "overview"
@@ -64,6 +82,12 @@ class Nav:
         self.focus = False
         self.message = ""  # current toast line (stands in for speech output: no TTS API)
         self.last_message = ""
+        self.question = None  # GET /api/questions/<id> view while answering
+        self.q_from = "attention"
+        self.qi = 0  # question index within the set
+        self.qcur = 0  # cursor over question_entries()
+        self.picks = []  # chosen option index per answered question
+        self.confirming = False
 
     def items(self):
         if not self.summary:
@@ -86,12 +110,90 @@ class Nav:
         n = len(self.items())
         if self.cursor >= n:
             self.cursor = max(0, n - 1)
+        if self.question is not None and self.screen != "question":
+            self.question = None  # left the screen another way (e.g. a voice action)
+        if self.question is not None:
+            qid = self.question.get("id")
+            if not any(s.get("q") == qid for s in summary.get("sessions", [])):
+                self.close_question("Question closed.")
+
+    # --- agent questions (ADR-015) ---------------------------------------------------------
+
+    def open_question(self, view):
+        self.q_from = self.screen if self.screen in ("sessions", "attention") else "attention"
+        self.question = view
+        self.screen = "question"
+        self.qi = 0
+        self.qcur = 0
+        self.picks = []
+        self.confirming = False
+
+    def close_question(self, message=None):
+        self.question = None
+        self.confirming = False
+        if self.screen == "question":
+            self.screen = self.q_from
+        self.say(message)
+
+    def current_question(self):
+        qs = (self.question or {}).get("questions") or []
+        return qs[self.qi] if self.qi < len(qs) else None
+
+    def question_entries(self):
+        """[(kind, value, label)] for the current question: its options, then terminal, back."""
+        q = self.current_question()
+        entries = []
+        if q:
+            for i, o in enumerate(q.get("options") or []):
+                entries.append(("opt", i, o.get("label", "?")))
+        entries.append(("term", None, TERMINAL))
+        entries.append(("back", None, BACK))
+        return entries
+
+    def _question_a(self):
+        if self.confirming:
+            self._restart_question()
+            return
+        self.qcur = (self.qcur + 1) % len(self.question_entries())
+
+    def _restart_question(self):
+        self.confirming = False
+        self.qi = 0
+        self.qcur = 0
+        self.picks = []
+
+    def _question_b(self):
+        if self.confirming:
+            self._restart_question()
+            return None
+        kind, value, _ = self.question_entries()[self.qcur]
+        if kind == "back":
+            self.close_question()
+            return None
+        if kind == "term":
+            return ("release", self.question.get("id"))
+        self.picks.append(value)
+        if self.qi + 1 < len(self.question.get("questions") or []):
+            self.qi += 1
+            self.qcur = 0
+        else:
+            self.confirming = True
+        return None
+
+    def _question_long_b(self):
+        """Hold B on the confirm screen sends the answer; nothing else is sent by a hold."""
+        if not self.confirming:
+            return None
+        return ("answer", self.question.get("id"), [{"option": i} for i in self.picks])
 
     def set_offline(self, error):
         self.online = False
         self.error = error
 
     def press_a(self):
+        if self.screen == "question":
+            self._question_a()
+            return
         if self.screen in ("sessions", "attention", "detail") and len(self.items()) > 1:
             self.cursor = (self.cursor + 1) % len(self.items())
             if self.screen != "detail" and self.cursor == 0:
@@ -150,9 +252,18 @@ class Nav:
 
     def long_a(self):
         """Button equivalent of "previous session"."""
+        if self.screen == "question":
+            return
         self.step_session(-1)
 
     def press_b(self):
+        """Returns an action tuple for the caller (network), or None."""
+        if self.screen == "question":
+            return self._question_b()
+        if self.screen in ("sessions", "attention"):
+            s = self.selected()
+            if s and s.get("q"):
+                return ("open", s.get("q"))
         if self.screen == "overview":
             self.screen = "attention" if self.summary and self.summary.get("attention") else "sessions"
             self.cursor = 0
@@ -167,7 +278,10 @@ class Nav:
 
     def long_b(self):
         """Hold B. Overview: toggle mute. System: toggle focus. Attention/Detail: returns the
-        session key whose attention should be dismissed (the caller does the network call)."""
+        session key whose attention should be dismissed (the caller does the network call).
+        Question confirm screen: returns ("answer", id, answers)."""
+        if self.screen == "question":
+            return self._question_long_b()
         if self.screen == "overview":
             self.set_muted(not self.muted)
         elif self.screen == "system":
@@ -213,8 +327,12 @@ def _render(nav, system_lines):
         for i, it in enumerate(items[:7]):
             mark = ">" if i == nav.cursor else " "
             color = ATT_COLOR.get(it.get("att"), WHITE)
-            lines.append((clip("%s%s %s" % (mark, it.get("p") or "?", it.get("att") or it.get("s"))), color))
+            state = "ask" if it.get("q") else (it.get("att") or it.get("s"))
+            lines.append((clip("%s%s %s" % (mark, it.get("p") or "?", state)), color))
         return ("%s %d/%d" % (title, nav.cursor + 1, len(items)), lines)
+
+    if nav.screen == "question":
+        return _render_question(nav)
 
     if nav.screen == "detail":
         it = nav.selected()
@@ -243,3 +361,29 @@ def _render(nav, system_lines):
     for line in system_lines:
         lines.append((clip(line), DIM))
     return ("SYSTEM", lines)
+
+
+def _render_question(nav):
+    view = nav.question or {}
+    qs = view.get("questions") or []
+    if nav.confirming:
+        lines = [(clip("Send to %s:" % (view.get("project") or "?")), WHITE)]
+        for i, pick in enumerate(nav.picks[:4]):
+            opts = qs[i].get("options") or [] if i < len(qs) else []
+            label = opts[pick].get("label", "?") if pick < len(opts) else "?"
+            lines.append((clip("> " + label), ACCENT))
+        lines.append(("hold B: send", YELLOW))
+        lines.append(("B or A: start over", DIM))
+        return ("CONFIRM", lines)
+    q = nav.current_question() or {}
+    text = q.get("question", "")
+    lines = [(clip(text), WHITE), (clip(text[MAX_CHARS - 1 :]), WHITE)]
+    entries = nav.question_entries()
+    start = max(0, nav.qcur - QUESTION_ROWS + 1)
+    for i, (kind, _, label) in enumerate(entries[start : start + QUESTION_ROWS]):
+        mark = ">" if start + i == nav.qcur else " "
+        lines.append((clip(mark + label), ACCENT if kind == "opt" else DIM))
+    title = "Q%d/%d %s" % (nav.qi + 1, len(qs), q.get("header", ""))
+    if q.get("multiSelect"):
+        title += " (1)"
+    return (clip(title, 20), lines)

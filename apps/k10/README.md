@@ -34,6 +34,14 @@ is unit-tested under CPython (`pnpm test:k10`).
 | Hold B ≥0.8s | Overview: mute · System: focus mode · Attention/Detail: dismiss attention |
 | Hold A ≥0.8s | Previous session |
 
+**Answering agent questions (ADR-015).** A session marked `ask` in Attention/Sessions has a
+question you can answer. B on it opens the question. On the question screen, A moves through the
+options, then "Answer in terminal" and "Back". B picks an option, or runs the highlighted entry.
+After the last question a CONFIRM screen lists your picks: **hold B** sends them, and B or A
+starts over. Multi-select questions take one option here; use the dashboard for several options
+or a custom (free-text) answer. If the question expires or is answered elsewhere, the screen
+closes with "Question closed.".
+
 LEDs: red = failed session, yellow = attention needed, blue = agents working,
 green = sessions alive and idle, off = nothing active **or server unreachable** (screen shows OFFLINE).
 
