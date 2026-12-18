@@ -5,6 +5,11 @@ Pick the highest-priority `todo` whose dependencies are `done`. Keep entries sho
 
 ## Open
 
+### VOS-067 · P2 · in-progress — Beacon alternative for the K10
+
+Build a separate two-button client, compare all stock preview scenarios and test hold-only sends.
+Design in [k10-alt-ui.md](k10-alt-ui.md).
+
 ### VOS-064 · P2 · in-progress — Landing page on GitHub Pages
 
 Static page in `site/` (plain HTML/CSS, vanilla JS, no build step). Features with status badges,

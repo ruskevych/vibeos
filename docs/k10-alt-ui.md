@@ -1,0 +1,34 @@
+# Beacon · K10 alternative (VOS-067)
+
+At desk distance, three lights answer “can I keep working?” Up close, vibo takes the
+top half of the portrait display. The orange shell, dark glass and antenna frame the
+shared 16×10 expressions (ADR-022). The eyes scan while working, blink at rest and
+close for sleep. A line in vibo's voice explains the mood. The lamp calls for a look.
+
+The current Home stacks a speech bubble, a selected card and more rows. Beacon shows
+one item at a time. A segmented track marks its position among actions, questions,
+other attention, remaining sessions and System. Large type names the project or
+decision. Opening it gives the whole screen to the details. This trades an overview
+for a larger face, less reading and a fixed place to look for the next step.
+
+| Input       | Meaning and reason                                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| A           | Advance the track, choice or setting. On an action, switch between confirm and cancel. Hold A to leave any flow without sending.  |
+| B           | Open or pick locally. Only a fresh 0.8 s B hold on a labelled review sends. Ten segments show progress. Release early to stop.    |
+| A+B tap     | With voice enabled, record a short WAV. Review before upload so a pocket chord cannot send audio. Ignore chords during decisions. |
+| Shake       | Optional shortcut to the first Home item when deep in the track. Ignored during holds and inside other screens.                   |
+| Tilt, light | Unused. Carrying the board or shading it should leave the selection and display stable.                                           |
+| Microphones | Active only for a requested recording. A voice proposal opens review and cannot approve anything. No touch required.              |
+
+| Output        | Meaning and reason                                                                                                                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| LCD           | Live link, mood, speech and one item. Two key legends stay at the bottom, away from moving content.                                                                                                       |
+| RGB 0 / 1 / 2 | Blue for working, gold for action or question, red for error or amber for other attention. Independent lights preserve simultaneous signals. All violet means offline. Focus hides routine review alerts. |
+| Speaker       | Optional short chirp when an urgent request arrives, so you can look away. Mute silences it. No speech or repeating alarm.                                                                                |
+
+**Screens.** Home includes empty and offline (retry or System). Session shows task,
+status and reason with hold to dismiss. Question fetches options on open, then Review
+shows the picks before sending. Confirm shows the proposed action and remaining time.
+System shows connectivity, device, mute and focus. Voice moves from recording through
+upload review to waiting and reply. Blocking firmware calls finish before navigation resumes.
+The stock client, server contract and default installer stay unchanged.
