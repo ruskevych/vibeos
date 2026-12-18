@@ -1,0 +1,415 @@
+"""Beacon state and physical gestures. Only Keys.tick can turn a hold into a POST intent."""
+from faces import FACES
+
+HOLD_MS = 800
+SYSTEM = ("system", "")
+BLUE, GOLD, AMBER, RED, VIOLET = 0x528DFF, 0xFFDC48, 0xFF780C, 0xFF2440, 0x903EFF
+
+
+def working(s):
+    return s.get("s") in ("working", "starting")
+
+
+def mood(nav):
+    if not nav.online:
+        return "offline"
+    if nav.screen == "confirm":
+        return "alert"
+    if nav.screen == "voice":
+        return "thinking" if nav.stage == "waiting" else "idle"
+    if nav.flash:
+        return nav.flash
+    attention = [s.get("att") for s in nav.sessions]
+    if nav.actions or "approval" in attention:
+        return "alert"
+    if nav.summary.get("questions") or "input" in attention or any(s.get("q") for s in nav.sessions):
+        return "asking"
+    if "error" in attention:
+        return "sad"
+    if any(working(s) for s in nav.sessions):
+        return "thinking"
+    if not nav.sessions:
+        return "sleepy"
+    if "review" in attention or all(s.get("s") == "completed" for s in nav.sessions):
+        return "happy"
+    return "idle"
+
+
+def speech(nav):
+    if nav.message:
+        return nav.message
+    face = mood(nav)
+    if face == "thinking":
+        n = sum(1 for s in nav.sessions if working(s))
+        return "%d agent%s at work." % (n, "" if n == 1 else "s")
+    if face == "alert" and not nav.actions:
+        return "Check the terminal."
+    if face == "happy" and any(s.get("att") for s in nav.sessions):
+        return "Ready for review."
+    return FACES[face]["say"]
+
+
+def animation(face, tick):
+    # tick advances once per 250 ms at most, including after a blocking poll.
+    blink = face in ("idle", "happy") and tick % 37 in (12, 31)
+    look = (-1, 0, 1, 0)[(tick // 2) % 4] if face == "thinking" else 0
+    lamp = face not in ("thinking", "asking", "alert") or tick % 4 < 2
+    return blink, look, lamp, face != "sleepy" or tick % 8 < 5
+
+
+def lights(nav):
+    if not nav.online:
+        return (VIOLET,) * 3
+    work = any(working(s) for s in nav.sessions)
+    decision = nav.actions or nav.summary.get("questions") or any(s.get("q") for s in nav.sessions)
+    reasons = [s.get("att") for s in nav.sessions if s.get("att") and not s.get("q")]
+    alert = any(r != "review" or not nav.focus for r in reasons)
+    error = "error" in reasons or nav.summary.get("indicator") == "error"
+    return (BLUE if work else 0, GOLD if decision else 0, RED if error else AMBER if alert else 0)
+
+
+def urgent(summary):
+    ids = [("action", a["id"]) for a in summary.get("actions", [])]
+    for s in summary["sessions"]:
+        if s.get("q"):
+            ids.append(("question", s["q"]))
+        elif s.get("att") in ("approval", "input", "error"):
+            ids.append((s["k"], s["att"]))
+    return ids
+
+
+def lines(value, columns=30):
+    """Wrap by display columns, allowing extra room for wide and non-ASCII glyphs."""
+    out, row, used = [], "", 0
+    for word in value.split():
+        length = sum(units(c) for c in word)
+        if row and used + 1 + length > columns:
+            out.append(row)
+            row, used = "", 0
+        if row:
+            row += " "
+            used += 1
+        for c in word:
+            if used + units(c) > columns:
+                out.append(row)
+                row, used = "", 0
+            row += c
+            used += units(c)
+    if row:
+        out.append(row)
+    return out
+
+
+def units(c):
+    if ord(c) >= 127:
+        return 3
+    return 2 if c in "ABCDEFGHIJKLMNOPQRSTUVWXYZmw@%&#+<=>~" else 1
+
+
+class Nav:
+    def __init__(self, voice=False):
+        self.has_voice = voice
+        self.online = self.focus = self.muted = False
+        self.screen = "home"
+        self.summary = {}
+        self.sessions, self.actions = [], []
+        self.track = [SYSTEM]
+        self.index = self.choice = self.needed = 0
+        self.stage = self.reply = self.message = self.flash = ""
+        self.notice_ms = 0
+        self.action = self.question = None
+        self.picks = []
+        self.rows, self.page = [], 0
+        self.remaining = None
+        self.error = "Connecting"
+
+    def home(self, message="", flash=""):
+        self.screen = "home"
+        self.choice = 0
+        self.action = self.question = self.remaining = None
+        self.picks = []
+        self.rows, self.page = [], 0
+        self.stage = self.reply = ""
+        self.message, self.flash = message, flash
+        self.notice_ms = 3000 if message or flash else 0
+
+    def offline(self, reason):
+        self.online = False
+        self.error = reason
+        self.summary, self.sessions, self.actions = {}, [], []
+        self.track, self.index = [SYSTEM], 0
+        if self.screen != "system":
+            self.home()
+
+    def update(self, summary):
+        """Preserve the selected identity when polling reorders the track."""
+        old = self.track[self.index]
+        before = urgent(self.summary) if self.online else None
+        self.summary, self.online = summary, True
+        self.sessions = summary["sessions"]
+        self.actions = summary.get("actions", [])
+        track = [("action", a["id"]) for a in self.actions]
+        for s in self.sessions:
+            if s.get("q"):
+                track.append(("question", s["q"]))
+        # A question also has a session detail, but do not count its attention twice.
+        for priority in (True, False):
+            for s in self.sessions:
+                if bool(s.get("att") and not s.get("q")) == priority:
+                    track.append(("session", s["k"]))
+        self.needed = len(self.actions) + sum(1 for s in self.sessions if s.get("att") or s.get("q"))
+        preserve = old in track or (old == SYSTEM and len(self.track) > 1)
+        self.track = track + [SYSTEM]
+        self.index = self.track.index(old) if preserve else 0
+        if self.screen == "confirm":
+            found = self.find("action", self.action["id"])
+            if not found or found["preview"] != self.action["preview"]:
+                self.home("Request changed.")
+            else:
+                self.remaining = found["exp"] * 1000
+        elif self.question and ("question", self.question["id"]) not in track:
+            self.home("Question closed.")
+        elif self.screen == "session" and old not in track:
+            self.home("Session ended.")
+        return before is not None and not self.muted and any(k not in before for k in urgent(summary))
+
+    def find(self, kind, key):
+        field = "id" if kind == "action" else "q" if kind == "question" else "k"
+        for item in self.actions if kind == "action" else self.sessions:
+            if item.get(field) == key:
+                return item
+
+    def item(self):
+        return self.find(*self.track[self.index])
+
+    def tick(self, elapsed):
+        dirty = False
+        if self.notice_ms:
+            self.notice_ms = max(0, self.notice_ms - elapsed)
+            if not self.notice_ms:
+                self.flash = self.message = ""
+                dirty = True
+        if self.remaining is not None:
+            previous = self.remaining
+            self.remaining -= elapsed
+            dirty = dirty or previous // 1000 != self.remaining // 1000
+            if self.remaining <= 0:
+                self.home("Time expired.")
+                dirty = True
+        return dirty
+
+    def shake(self):
+        if self.screen == "home" and self.online and self.index:
+            self.index = 0
+            return True
+        return False
+
+    def review(self, action):
+        self.home()
+        self.screen = "confirm"
+        self.action = action
+        self.read()
+        if "exp" in action:
+            self.remaining = action["exp"] * 1000
+
+    def ask(self, question):
+        self.home()
+        self.question = question
+        self.screen = "question"
+        self.read()
+        if "expiresInS" in question:
+            self.remaining = question["expiresInS"] * 1000
+
+    def current(self):
+        return self.question["questions"][len(self.picks)]
+
+    def voice_result(self, response):
+        # A voice response may propose an action. No voice branch dispatches a command.
+        proposal = response.get("deviceAction") or {}
+        if proposal.get("type") == "confirm_action" and proposal.get("actionId") and proposal.get("preview"):
+            self.review({"id": proposal["actionId"], "preview": proposal["preview"]})
+        else:
+            self.stage = "reply"
+            self.reply = response.get("speech") or "No reply."
+
+    def read(self):
+        """Keep long prompts and every chosen label accessible before enabling a send."""
+        rows = []
+        if self.screen == "question":
+            q = self.current()
+            rows = [("body", s) for s in lines(q["question"])]
+            if self.choice < len(q["options"]):
+                opt = q["options"][self.choice]
+                title, desc = opt["label"], opt.get("description", "")
+            elif self.choice == len(q["options"]):
+                title, desc = "Use terminal", "Return the question to the agent."
+            else:
+                title, desc = "Back", "Leave this question open."
+            rows += [("pick", s) for s in lines(title)]
+            rows += [("dim", s) for s in lines(desc)]
+        elif self.screen == "answer":
+            for i, pick in enumerate(self.picks):
+                q = self.question["questions"][i]
+                rows += [("dim", s) for s in lines("%d / %s" % (i + 1, q.get("header") or "Choice"))]
+                rows += [("pick", s) for s in lines(q["options"][pick]["label"])]
+        elif self.screen == "confirm":
+            rows = [("body", s) for s in lines(self.action["preview"])]
+        self.rows, self.page = rows, 0
+
+    def more(self):
+        return (self.page + 1) * 7 < len(self.rows)
+
+    def hold_label(self):
+        if not self.online or self.more():
+            return ""
+        if self.screen == "confirm":
+            return ("Confirm", "Cancel")[self.choice]
+        if self.screen == "answer":
+            return "Send"
+        if self.screen == "terminal":
+            return "Release"
+        if self.screen == "session" and self.item().get("att") and not self.item().get("q"):
+            return "Dismiss"
+        if self.screen == "voice" and self.stage == "recorded":
+            return "Upload"
+        return ""
+
+    def _send(self):
+        label = self.hold_label()
+        if label == "Confirm" or label == "Cancel":
+            return (label.lower(), self.action["id"])
+        if label == "Dismiss":
+            return ("dismiss", self.item()["k"])
+        if label == "Send":
+            return ("answer", self.question["id"], [{"option": i} for i in self.picks])
+        if label == "Release":
+            return ("release", self.question["id"])
+        if label == "Upload":
+            self.stage = "waiting"
+            return ("upload",)
+
+    def labels(self):
+        if self.more():
+            return {"question": "Next", "answer": "Edit", "confirm": "Switch"}[self.screen], "More"
+        if self.screen == "home":
+            if not self.online:
+                return "Retry", "System"
+            return "Next", {"action": "Review", "question": "Answer", "session": "Details", "system": "System"}[self.track[self.index][0]]
+        if self.screen == "system":
+            return "Next", "Back" if self.choice == 2 else "Toggle"
+        if self.screen == "question":
+            return "Next", "Pick" if self.choice < len(self.current()["options"]) else "Open"
+        if self.screen == "confirm":
+            return "Switch", self.hold_label()
+        if self.screen == "answer":
+            return "Edit", "Send"
+        if self.screen == "session" and not self.hold_label():
+            return "Back", "Answer" if self.item().get("q") else "Home"
+        return "Back", self.hold_label() or "Home"
+
+    def tap(self, key):
+        if key == "ab":
+            if self.has_voice and self.online and self.screen == "home":
+                self.home()
+                self.screen, self.stage = "voice", "listening"
+                return ("record",)
+            return
+        a = key == "a"
+        if not a and self.more():
+            self.page += 1
+            return
+        if self.screen == "home":
+            if not self.online and a:
+                return ("poll",)
+            if a:
+                self.index = (self.index + 1) % len(self.track)
+                self.message = self.flash = ""
+                return
+            kind, ident = self.track[self.index]
+            if kind == "question":
+                return ("open", ident)
+            if kind == "action":
+                self.review(self.item())
+            else:
+                self.screen = kind
+                self.choice = 0
+        elif self.screen == "system":
+            if a:
+                self.choice = (self.choice + 1) % 3
+            elif self.choice == 0:
+                self.muted = not self.muted
+            elif self.choice == 1:
+                self.focus = not self.focus
+            else:
+                self.home()
+        elif self.screen == "confirm":
+            if not a:
+                return
+            self.choice = 1 - self.choice
+        elif self.screen == "question":
+            count = len(self.current()["options"])
+            if a:
+                self.choice = (self.choice + 1) % (count + 2)
+            elif self.choice == count:
+                self.screen = "terminal"
+            elif self.choice > count:
+                self.home()
+            else:
+                self.picks.append(self.choice)
+                self.choice = 0
+                if len(self.picks) == len(self.question["questions"]):
+                    self.screen = "answer"
+        elif self.screen == "answer":
+            self.screen, self.choice = "question", self.picks.pop()
+        elif self.screen == "session" and not a and self.item().get("q"):
+            return ("open", self.item()["q"])
+        elif a or not self.hold_label():
+            self.home()
+        self.read()
+
+
+class Keys:
+    """A chord consumes both releases. A stalled loop cannot skip the progress display."""
+    def __init__(self):
+        self.down = []
+        self.elapsed = 0
+        self.consumed = False
+        self.chord = False
+
+    def edge(self, nav, key, pressed):
+        if pressed:
+            if key in self.down:
+                return
+            if not self.down:
+                self.elapsed = 0
+                self.chord = self.consumed = False
+            else:
+                self.chord = True
+            self.down.append(key)
+        elif key in self.down:
+            self.down.remove(key)
+            if self.down or self.consumed:
+                return
+            if self.chord:
+                if self.elapsed < HOLD_MS:
+                    return nav.tap("ab")
+            elif self.elapsed < HOLD_MS:
+                return nav.tap(key)
+
+    def progress(self, nav):
+        if not self.down or self.consumed or self.chord:
+            return 0
+        if self.down[0] == "a" or nav.hold_label():
+            return self.elapsed // (HOLD_MS // 10)
+        return 0
+
+    def tick(self, nav, elapsed):
+        if self.down and not self.consumed:
+            self.elapsed += min(80, elapsed)
+            if self.elapsed >= HOLD_MS:
+                self.consumed = True
+                if not self.chord:
+                    if self.down[0] == "a":
+                        nav.home()
+                    else:
+                        return nav._send()
