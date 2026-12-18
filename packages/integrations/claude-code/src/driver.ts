@@ -1,0 +1,273 @@
+/**
+ * Claude Code provider driver: runs `claude -p` (headless mode, the supported programmatic CLI)
+ * for sessions VibeOS starts or resumes. Progress reaches VibeOS through the existing HTTP hooks;
+ * the driver only adds what hooks miss in headless mode (session cwd, failed/denied runs).
+ *
+ * Verified with Claude Code 2.1.170: `--session-id <uuid>` is honored; stream-json emits
+ * `system/init` {session_id, cwd, permissionMode} and `result` {subtype, is_error,
+ * permission_denials}. The prompt goes over stdin so it can never be parsed as a flag, and the
+ * process is spawned without a shell.
+ */
+import { spawn as nodeSpawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
+import type { AgentEvent } from '@vibeos/core';
+import { truncate } from '@vibeos/core';
+import type {
+  CreateSessionInput,
+  ProviderCapabilities,
+  ProviderDriver,
+  RunHandle,
+  SendMessageInput,
+  SkillInfo,
+} from '@vibeos/orchestration';
+import { AGENT_ID } from './normalize.ts';
+
+export interface ChildLike {
+  stdin: Writable | null;
+  stdout: Readable | null;
+  stderr: Readable | null;
+  kill(signal?: NodeJS.Signals): boolean;
+  on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
+  on(event: 'error', listener: (err: Error) => void): this;
+}
+
+export type Spawner = (
+  command: string,
+  args: string[],
+  opts: { cwd: string; env: NodeJS.ProcessEnv },
+) => ChildLike;
+
+export const PERMISSION_MODES = ['default', 'acceptEdits', 'plan'] as const;
+export type ClaudePermissionMode = (typeof PERMISSION_MODES)[number];
+
+export interface ClaudeDriverOptions {
+  /** Path or name of the claude binary. */
+  bin?: string;
+  /**
+   * Permission mode for VibeOS-run sessions. `bypassPermissions` is deliberately not allowed:
+   * VibeOS never removes the agent's own safety prompts (ADR-016).
+   */
+  permissionMode?: ClaudePermissionMode;
+  spawn?: Spawner;
+  /** Receives the few events the driver itself produces. */
+  onEvent?: (event: AgentEvent) => void;
+  /** Returns the binary's version or null when it cannot run. */
+  probe?: () => Promise<string | null>;
+  /** Discovers skills (see skills.ts). */
+  skills?: () => SkillInfo[];
+  env?: NodeJS.ProcessEnv;
+  now?: () => Date;
+}
+
+interface Run {
+  runId: string;
+  child: ChildLike;
+  cwd: string;
+}
+
+const defaultSpawn: Spawner = (command, args, opts) =>
+  nodeSpawn(command, args, { ...opts, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+
+/**
+ * Never hand VibeOS's own secrets (device token, Slack credentials) to an agent process. The
+ * user's other variables pass through unchanged: the agent runs as the user, as it would in a
+ * terminal.
+ */
+export function agentEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !/^(VIBEOS_|SLACK_)/.test(k)));
+}
+
+export class ClaudeCodeDriver implements ProviderDriver {
+  readonly agent = AGENT_ID;
+  readonly #bin: string;
+  readonly #mode: ClaudePermissionMode;
+  readonly #spawn: Spawner;
+  readonly #onEvent: (event: AgentEvent) => void;
+  readonly #probe: () => Promise<string | null>;
+  readonly #skills: () => SkillInfo[];
+  readonly #env: NodeJS.ProcessEnv;
+  readonly #now: () => Date;
+  readonly #runs = new Map<string, Run>();
+  readonly #cwds = new Map<string, string>();
+
+  constructor(opts: ClaudeDriverOptions = {}) {
+    this.#bin = opts.bin ?? 'claude';
+    this.#mode = opts.permissionMode ?? 'default';
+    this.#spawn = opts.spawn ?? defaultSpawn;
+    this.#onEvent = opts.onEvent ?? (() => {});
+    this.#probe = opts.probe ?? (() => probeVersion(this.#bin, this.#spawn));
+    this.#skills = opts.skills ?? (() => []);
+    this.#env = agentEnv(opts.env ?? process.env);
+    this.#now = opts.now ?? (() => new Date());
+  }
+
+  async capabilities(): Promise<ProviderCapabilities> {
+    const version = await this.#probe();
+    return {
+      agent: this.agent,
+      available: version !== null,
+      reason: version === null ? `${this.#bin} not found or not runnable` : undefined,
+      createSession: true,
+      sendMessage: true,
+      resume: true,
+      interrupt: true,
+      approvals: false,
+      skills: this.#skills(),
+      notes: [
+        `runs \`claude -p\` (permission mode ${this.#mode}); tools that need approval are denied, not prompted`,
+        'interrupt works only for runs VibeOS started, not interactive sessions',
+        'approvals cannot be answered: hooks must never return a decision (ADR-006)',
+        ...(version ? [`version ${version}`] : []),
+      ],
+    };
+  }
+
+  knownCwd(sessionId: string): string | undefined {
+    return this.#cwds.get(sessionId);
+  }
+
+  async createSession(input: CreateSessionInput): Promise<RunHandle> {
+    const sessionId = randomUUID();
+    const args = ['--session-id', sessionId];
+    if (input.model) args.push('--model', input.model);
+    return this.#run(sessionId, input.cwd, input.prompt, args);
+  }
+
+  async sendMessage(input: SendMessageInput): Promise<RunHandle> {
+    if (this.#runs.has(input.sessionId)) throw new Error('session is already running a turn');
+    return this.#run(input.sessionId, input.cwd, input.prompt, ['--resume', input.sessionId]);
+  }
+
+  async interrupt(sessionId: string): Promise<boolean> {
+    const run = this.#runs.get(sessionId);
+    if (!run) return false;
+    return run.child.kill('SIGINT');
+  }
+
+  async close(): Promise<void> {
+    for (const run of this.#runs.values()) run.child.kill('SIGTERM');
+  }
+
+  #emit(
+    sessionId: string,
+    cwd: string,
+    runId: string,
+    part: string,
+    type: AgentEvent['eventType'],
+    payload: Record<string, unknown>,
+  ): void {
+    this.#onEvent({
+      id: `${AGENT_ID}:${sessionId}:vibeos-run:${runId}:${part}`,
+      agent: AGENT_ID,
+      sessionId,
+      project: basename(cwd),
+      eventType: type,
+      timestamp: this.#now().toISOString(),
+      payload,
+    });
+  }
+
+  async #run(sessionId: string, cwd: string, prompt: string, extra: string[]): Promise<RunHandle> {
+    const runId = randomUUID();
+    const args = [
+      '-p',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--permission-mode',
+      this.#mode,
+      ...extra,
+    ];
+    const child = this.#spawn(this.#bin, args, { cwd, env: this.#env });
+    this.#runs.set(sessionId, { runId, child, cwd });
+    this.#cwds.set(sessionId, cwd);
+
+    let buffer = '';
+    let sawResult = false;
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      buffer += chunk;
+      let nl: number;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        if (msg.type === 'system' && msg.subtype === 'init') {
+          this.#emit(sessionId, cwd, runId, 'init', 'session.started', {
+            source: 'vibeos',
+            cwd: typeof msg.cwd === 'string' ? msg.cwd : cwd,
+            summary: 'Started by VibeOS',
+          });
+        } else if (msg.type === 'result') {
+          sawResult = true;
+          const denials = Array.isArray(msg.permission_denials) ? msg.permission_denials.length : 0;
+          if (msg.is_error === true || msg.subtype !== 'success') {
+            this.#emit(sessionId, cwd, runId, 'result', 'turn.failed', {
+              summary: truncate(`Run failed: ${String(msg.subtype ?? 'error')}`, 120),
+            });
+          } else if (denials > 0) {
+            this.#emit(sessionId, cwd, runId, 'denied', 'notification', {
+              summary: `${denials} tool call${denials === 1 ? ' was' : 's were'} denied (permission mode ${this.#mode})`,
+            });
+          }
+        }
+      }
+    });
+    child.on('error', (err) => {
+      this.#runs.delete(sessionId);
+      this.#emit(sessionId, cwd, runId, 'spawn', 'error', {
+        summary: truncate(`Could not start Claude: ${err.message}`, 160),
+      });
+    });
+    child.on('exit', (code, signal) => {
+      this.#runs.delete(sessionId);
+      if (signal === 'SIGINT') {
+        this.#emit(sessionId, cwd, runId, 'exit', 'turn.interrupted', {
+          summary: 'Interrupted by VibeOS',
+        });
+      } else if (!sawResult && code !== 0) {
+        this.#emit(sessionId, cwd, runId, 'exit', 'turn.failed', {
+          summary: `Claude exited with code ${code ?? 'unknown'}`,
+        });
+      }
+    });
+    child.stdin?.end(prompt);
+    return { agent: this.agent, sessionId, runId, cwd };
+  }
+}
+
+/** `claude --version`, or null if the binary cannot run within 5s. */
+export function probeVersion(bin: string, spawn: Spawner): Promise<string | null> {
+  return new Promise((resolve) => {
+    let out = '';
+    let child: ChildLike;
+    try {
+      child = spawn(bin, ['--version'], { cwd: process.cwd(), env: agentEnv(process.env) });
+    } catch {
+      resolve(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      resolve(null);
+    }, 5000);
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (c: string) => (out += c));
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve(null);
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? out.trim().split('\n')[0] || 'unknown' : null);
+    });
+  });
+}

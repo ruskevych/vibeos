@@ -1,0 +1,5 @@
+{"type":"system","subtype":"hook_started","hook_id":"h1","hook_name":"SessionStart","hook_event":"SessionStart","uuid":"u1","session_id":"0b6a3c1e-5f2d-4c8e-9a71-3d2f4e5a6b7c"}
+{"type":"system","subtype":"init","cwd":"/work/demo","session_id":"0b6a3c1e-5f2d-4c8e-9a71-3d2f4e5a6b7c","tools":[],"mcp_servers":[],"model":"model-id","permissionMode":"default","slash_commands":[],"apiKeySource":"none","claude_code_version":"2.1.170","skills":[],"uuid":"u2"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"OK"}]},"parent_tool_use_id":null,"session_id":"0b6a3c1e-5f2d-4c8e-9a71-3d2f4e5a6b7c","uuid":"u3"}
+{"type":"rate_limit_event","rate_limit_info":{},"uuid":"u4","session_id":"0b6a3c1e-5f2d-4c8e-9a71-3d2f4e5a6b7c"}
+{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"OK","session_id":"0b6a3c1e-5f2d-4c8e-9a71-3d2f4e5a6b7c","permission_denials":[],"uuid":"u5"}
