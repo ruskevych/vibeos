@@ -167,6 +167,14 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-035 UI rework, terminal style (ADR-021). Dashboard split into ES modules (`app.js`,
+  `question.js`, `panels.js`, `dom.js`): "needs you" queue (Claude-style question picker with
+  1-9/↑↓/Space/Enter/Esc-Esc + clicks, pending actions, attention, proposed tasks), one-line
+  sessions with ended folded, right pane tabs activity/tasks/system (new: `/api/system`) or the
+  session detail with its own events, bottom prompt + status line. K10: one home list (questions
+  first, then attention, sessions, System); A move, hold A up, B pick, hold B sends/dismisses;
+  System screen holds Mute/Focus; hint row. Browser-checked on a scratch server; K10 not run on
+  hardware (cursor shown by color; an inverse bar needs a verified rect call, VOS-020).
 - VOS-031 Answer Claude `AskUserQuestion` from VibeOS (ADR-015): opt-in `hooks:install --answers`,
   `POST /hooks/claude-code/ask` (held ≤ `VIBEOS_ANSWER_WINDOW_SECONDS`, fail-open 204),
   `QuestionBroker`, `/api/questions*`, core `questions.ts`. Live-verified with `claude -p` 2.1.170.

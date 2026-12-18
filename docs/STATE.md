@@ -12,6 +12,9 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 **Works today**
 
 - `pnpm dev` → http://localhost:7420 dashboard; `pnpm demo` fills it with fake sessions.
+  Terminal-style UI since VOS-035 (ADR-021): "needs you" queue with a keyboard question picker,
+  sessions, tabs activity/tasks/system, prompt + status line. K10: single home list, A move /
+  B pick / hold B send or dismiss (`apps/k10/README.md`).
 - `pnpm hooks:install` connects Claude Code; `pnpm codex-hooks:install` connects Codex.
 - K10 endpoint `GET /api/device/summary` with bearer token.
 - Agent control (set `VIBEOS_PROJECT_ROOTS`): propose start/message/interrupt/handoff/approval →

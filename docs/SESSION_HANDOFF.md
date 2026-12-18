@@ -1,80 +1,53 @@
-# Session handoff — 2026-12-18 (merge: orchestration VOS-040..047 + agent questions VOS-031/032)
+# Session handoff — 2026-12-18 (VOS-035 terminal-style UI rework)
 
-## Merge (Claude Code, main session)
+Branch `claude/ui-rework-7f5d32` (worktree), based on `main` at da26113. Not pushed, not merged.
 
-- Local `main` (orchestration, VOS-040..047, from the voice-orchestration worktree) merged with
-  `origin/main` (PR ruskevych/vibeos#1, VOS-031/032). ADR-015 was already published for agent
-  questions, so the orchestration ADRs were renumbered 015–019 → 016–020 (commit afc54f4).
-- K10: a pending action (A confirm / B cancel) takes priority over the question screen; holding B
-  is ignored while an action is pending. `press_b()` returns ("cancel", id) or a question action.
-- Tested after the merge: see the merge commit / final `pnpm check`. Not tested on K10 hardware.
+## What changed
 
-## Orchestration (VOS-040..047)
+- **Dashboard** (`apps/dashboard/public/`), ADR-021 supersedes ADR-008's "3 files":
+  - `app.js`: state, WS, layout. Left: "needs you" (question boxes, pending actions with
+    confirm/cancel, attention lines with answer/dismiss, proposed tasks with approve/reject), then
+    sessions (one line each, ended folded). Right: tabs `activity · tasks · system` (system is new
+    and uses `/api/system`), replaced by the session detail (fetches `/api/sessions/:key` for its
+    events) while a session is selected. Bottom: `❯` prompt (`/api/voice/converse`) and a status
+    line. Keys: `j/k` sessions, `esc` close, `a/t/s` tabs, `/` prompt, `?` help.
+  - `question.js`: AskUserQuestion picker (tabs per question + Submit step, `❯` cursor, numbered
+    options, free-text row). Keys 1-9, ↑↓, ←→/Tab, Space, Enter, Esc twice = answer in terminal.
+    Progress survives live updates (per-id state).
+  - `panels.js` (activity/tasks/system/detail), `dom.js` (`h()`, `fill()`, `post/get`, buttons).
+  - `apps/server/src/dashboard.ts`: allowlist adds `/dom.js`, `/panels.js`, `/question.js`.
+- **K10** (`apps/k10/ui.py`, `main.py` drawing only): home list (status line, sessions with a
+  question first, then server order, then `= System`); detail/question/system are lists too.
+  A down, hold A up, B pick, hold B = send answer (confirm screen) or dismiss (detail). Pending
+  action stays modal (A confirm, B cancel). Cursor follows the session key across polls. `render()`
+  now returns `(title, lines, (hint, color))`; `main.py` draws the hint at y=294. Palette matches
+  the dashboard. README controls rewritten; `docs/integrations/voice.md` button column updated.
+- No server API changes. New server test: dashboard allowlist serves every imported module.
 
-### Implemented (one commit per phase, VOS-040..047)
+## Tested
 
-- Core: permission levels Read/Prepare/Execute, `PendingAction` + `confirmError`, unified `Task`
-  with dedup. ADR-016 (orchestration), 017 (confirmed actions, supersedes ADR-013 pt 4),
-  018 (tasks), 019 (Slack MCP read-only), 020 (voice gateway).
-- `packages/orchestration`: `ProviderDriver`/`AgentProvider`, capability registry with JSON
-  schemas, project roots, handoff prompt.
-- Drivers: Claude (`claude -p` stream-json), Codex (`app-server` JSON-RPC, approvals relay).
-- `packages/integrations/slack`: MCP HTTP client, OAuth PKCE + 0600 token file, reader, extraction,
-  triage, capabilities.
-- Voice: new intents, conversation context/corrections, WAV helpers; server gateway, `say` TTS,
-  command-based STT.
-- Server: migration 002, `Orchestrator`, `routes/orchestration.ts`, Origin check on writes.
-- K10 confirm screen (A confirm / B cancel); dashboard panels (actions, tasks, Slack, voice box).
-- Merge: codex package exports both hook and app-server modules; Slack now uses core `redact`.
+- `pnpm check`: typecheck ok · eslint + prettier ok · vitest 133/133 (15 files) · K10 unittest
+  30/30 (navigation, scrolling, fit-to-screen, questions, voice, pending action).
+- Browser pane against a scratch server (port 7431, scratch DB, `VIBEOS_ANSWER_WINDOW_SECONDS=240`,
+  temporary launch.json entry, reverted): empty state, `pnpm demo --port 7431` busy state, held
+  question from the docs fixture answered by keyboard (option, free text, multi-select) → hook got
+  `answers` (200 body); Esc Esc release → hook got 204; pending action (POST
+  `/api/agents/claude-code/sessions`) shown and cancelled; session detail + dismiss; system tab;
+  prompt reply; narrow width (420 px). Screenshots in the side-session notes folder
+  (`ui-rework-screens/`). The live 7420 server and its DB were not touched.
+- K10 screens rendered as text from the scratch server's real `/api/device/summary`.
+- NOT tested: K10 hardware (fonts, row heights, the hint row position, button timing); Slack
+  connected state in the tasks tab (no Slack app); dashboard in browsers other than the pane's.
 
-### Tested
+## Issues / notes
 
-- `pnpm check` after the merge: typecheck, eslint + prettier, vitest 118/118 (13 files), K10 13/13. Live smoke: `/hooks/codex` 204 + session, voice → pending action → cancel.
-- Live: provider probe (Claude 2.1.170, 9 skills), voice → pending action → dashboard confirm →
-  real `claude -p` run in a scratch project; `say` WAV output; dashboard panels in the browser.
-- NOT verified: Slack OAuth/tool results (no Slack app), Codex app-server driver live, Codex
-  hook tool/permission payloads (VOS-028), K10 hardware, any STT engine.
-
-### Outstanding
-
-- `main`'s `pnpm check` runs prettier over `.claude/worktrees/*` (other sessions' worktrees) and
-  fails on them; consider adding `.claude/worktrees` to `.prettierignore`.
-- New backlog: VOS-048..051. Still open from main: VOS-011, VOS-028, VOS-014 (discovery).
-
-## Agent questions (VOS-031/032)
-
-- Research → `docs/integrations/claude-code.md`, `codex.md` ("Answering questions"). Claude: a
-  PreToolUse hook answers `AskUserQuestion` with `allow` + `updatedInput {questions, answers}`
-  (documented). Codex: no hook can answer anything for questions; app-server
-  `item/tool/requestUserInput` can (experimental), only for VibeOS-run threads.
-- ADR-015 (supersedes ADR-006's always-204 for `/hooks/claude-code/ask` only). AGENTS.md security
-  rule and ARCHITECTURE updated in the same change.
-- Core `questions.ts` (question shape, `resolveAnswers`); claude-code `ask.ts`
-  (`parseAskUserQuestion`, `askHookAnswer`); PreToolUse(AskUserQuestion) now maps to
-  `input.requested`; installer `--answers` adds the matcher hook (timeout 300).
-- Server: `QuestionBroker` (`apps/server/src/questions.ts`, in memory), `/hooks/claude-code/ask`
-  (held ≤ `VIBEOS_ANSWER_WINDOW_SECONDS`, default 60), `/api/questions`, `/:id`, `/:id/answer`,
-  `/:id/release`, WS `{type:'questions'}`, device summary `questions` + per-session `q`.
-- K10 `ui.py` question screen + `main.py` network calls; dashboard answer box (radio/checkbox +
-  free text, "Answer in terminal").
-
-### Tested
-
-- Per stage: typecheck, eslint + prettier, vitest (incl. new `questions.test.ts` files), K10 unittest — see
-  the commit for counts. Dashboard checked in the browser pane against a scratch server (port 7431):
-  live WS form, answer sent, hook returned the answer body.
-- Live: `claude -p --model haiku --setting-sources local --settings <temp>` (2.1.170) — option
-  answer and free-text answer both reached Claude as the tool result. User settings untouched.
-- NOT tested: K10 hardware; interactive terminal behavior while the hook is held (VOS-034); Codex.
-
-### Outstanding
-
-- Both live runs ended with a synthetic "Prompt is too long" on the next haiku turn, after the tool
-  result was recorded. Not investigated; looks unrelated to hooks.
-- The user's real VibeOS server is running on 7420 from the main checkout; it does not have this
-  change until merged and restarted. `--answers` is not installed in the user's settings.
+- After a dashboard answer the session keeps `input` attention until the agent's next event
+  (reducer behavior, unchanged); in a real run PostToolUse follows immediately.
+- K10 cursor is color-only; an inverse highlight bar needs a verified `screen` rect call (VOS-020).
+- Earlier outstanding items still apply: "Prompt is too long" after live `claude -p` answer runs
+  (not investigated); `--answers` not installed in the user's settings.
 
 ## Exact next step
 
-With the user: VOS-034 (interactive answer hook, default window), VOS-049 → VOS-048 (Slack), or
-VOS-028 (real Codex install). Without the user: VOS-051.
+Review the UI with the user (merge `claude/ui-rework-7f5d32` into `main`, restart the 7420
+server). Then, with the user: VOS-034, VOS-049 → VOS-048, or VOS-028. Without the user: VOS-051.
