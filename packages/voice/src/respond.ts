@@ -154,13 +154,29 @@ export function respond(intent: VoiceIntent, sessions: Session[], now: Date): Vo
         },
       );
     }
+    case 'CONFIRM':
+      // A spoken "yes" never confirms anything (ADR-016).
+      return ok(intent.intent, 'Press A on the device to confirm.');
+    case 'CANCEL':
+      return ok(intent.intent, 'Cancelled.', { deviceAction: { type: 'stop_speech' } });
     case 'SEND_AGENT_INSTRUCTION':
-      // Agent control is out of scope until a safety ADR exists (BACKLOG VOS-030). Never execute.
+    case 'HANDOFF_SESSION':
+      // respond() is pure and never acts. The voice gateway (/api/voice/converse) turns these
+      // into pending actions that need a button press; this stateless path never executes.
       return {
         intent: intent.intent,
-        speech: 'Sending instructions to agents is not enabled yet.',
+        speech: 'Agent instructions need the voice gateway and a confirmation.',
         supported: false,
         requiresConfirmation: true,
+      };
+    case 'CHECK_SLACK':
+    case 'CREATE_TASK':
+    case 'LIST_TASKS':
+      return {
+        intent: intent.intent,
+        speech: 'That needs the voice gateway.',
+        supported: false,
+        requiresConfirmation: false,
       };
   }
 }

@@ -15,13 +15,54 @@ export function parseIntent(transcript: string): VoiceIntent | null {
     .replace(/^(hey |ok |okay )?vibe(os)?\s*/, '');
   if (!t) return null;
 
-  const instruct = /^(?:tell|ask|instruct) (claude|codex)(?: to)? (.+)$/.exec(t);
+  if (/^(cancel( that| it)?|stop( it| that| talking)?|never ?mind|abort|forget it)$/.test(t))
+    return { intent: 'CANCEL', slots: {} };
+  if (/^(yes|yeah|yep|confirm|confirmed|do it|go ahead|sure)( please| do it)?$/.test(t))
+    return { intent: 'CONFIRM', slots: {} };
+
+  const start =
+    /^start (claude|codex)(?: (?:in|on|for) (?:the )?([\w-]+?)(?: project)?)?(?: (?:to|and))? (.+)$/.exec(
+      t,
+    );
+  if (start) {
+    return {
+      intent: 'SEND_AGENT_INSTRUCTION',
+      slots: {
+        target: start[1],
+        instruction: start[3],
+        newSession: true,
+        ...(start[2] ? { project: start[2] } : {}),
+      },
+    };
+  }
+  const instruct =
+    /^(?:tell|ask|instruct|have) (claude|codex)(?: (?:in|on|for) (?:the )?([\w-]+?)(?: project)?)?(?: to)? (.+)$/.exec(
+      t,
+    );
   if (instruct) {
     return {
       intent: 'SEND_AGENT_INSTRUCTION',
-      slots: { target: instruct[1], instruction: instruct[2] },
+      slots: {
+        target: instruct[1],
+        instruction: instruct[3],
+        ...(instruct[2] ? { project: instruct[2] } : {}),
+      },
     };
   }
+  const handoff =
+    /^(?:hand ?off|hand over|handover|pass) (?:the )?(.+?)(?: session| project)? (?:over )?to (claude|codex)$/.exec(
+      t,
+    );
+  if (handoff)
+    return { intent: 'HANDOFF_SESSION', slots: { target: handoff[1], agent: handoff[2] } };
+  const task = /^(?:create|add|make|new) (?:a )?task(?: to| for)? (.+)$|^remind me to (.+)$/.exec(
+    t,
+  );
+  if (task) return { intent: 'CREATE_TASK', slots: { instruction: (task[1] ?? task[2])! } };
+  if (/\bslack\b/.test(t) && /\b(check|read|scan|latest|new|messages|anything|what)\b/.test(t))
+    return { intent: 'CHECK_SLACK', slots: {} };
+  if (/\b(list|show|read|what are|any)?\s*(my |the |open |pending )?tasks\b/.test(t))
+    return { intent: 'LIST_TASKS', slots: {} };
   if (/\bunmute\b/.test(t)) return { intent: 'MUTE_NOTIFICATIONS', slots: { on: false } };
   if (/\b(mute|silence|quiet)\b/.test(t))
     return { intent: 'MUTE_NOTIFICATIONS', slots: { on: true } };
