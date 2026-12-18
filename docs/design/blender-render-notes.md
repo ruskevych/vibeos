@@ -3,7 +3,9 @@
 How the marketing renders in `docs/media/` were made, and where the techniques come from. They
 show the one VibeOS case, the all-in-one enclosure (VOS-071). The scene is built by
 `hardware/k10-allinone/render_hero.py` (Blender 5.3, Cycles on Metal), which reuses the build and
-studio of `render_previews.py` in the same folder. No `.blend` is saved.
+studio of `render_previews.py` in the same folder. No `.blend` is saved. The four root README
+images (`docs/media/k10-aio-*.jpg`) come from `render_readme.py` next to it, which uses the same
+rig.
 
 ## Sources (annotated)
 

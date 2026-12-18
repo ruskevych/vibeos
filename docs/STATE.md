@@ -3,10 +3,10 @@
 **Status:** MVP vertical slice works (Claude Code hooks → server → SQLite → dashboard + K10 API).
 Codex hooks adapter built (VOS-013). Agent orchestration, confirmed actions, tasks, Slack
 (read-only) and the voice gateway (VOS-040..047) are on `main`. Open-source prep: public README +
-renders (VOS-059), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); public on GitHub since VOS-060.
-The v0.2.0 pre-release ships Beacon in the K10 ZIP. Landing page in `site/` (VOS-064) is live at
-https://ruskevych.github.io/vibeos/. One device design: the all-in-one case (VOS-071), shown in
-every render since VOS-073; not printed.
+renders (VOS-059/073/074), MIT `LICENSE` (VOS-060), sanitize pass (VOS-061); public on GitHub since
+VOS-060. One device design: the [all-in-one case](../hardware/k10-allinone/README.md) (VOS-071),
+shown in every render; Blender checks only, not printed. The v0.2.0 pre-release ships Beacon in
+the K10 ZIP. Landing page in `site/` (VOS-064) is live at https://ruskevych.github.io/vibeos/.
 
 **Milestones:** M0 ✅ · M1 ✅ · M2 ≈ (interactive payloads pending) · M3 in progress (hooks
 adapter built; VOS-028, VOS-014) · M4 ✅ basic · M5 drafted, not on hardware · M7 built (partly

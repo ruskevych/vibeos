@@ -523,9 +523,7 @@ def s_tunnel():
 
 SHOTS = {"hero": s_hero, "xray": s_back_xray, "side": s_stand_side, "back": s_back_closed, "clip": s_clip, "carabiner": s_carabiner, "exploded": s_exploded, "keys": s_keys, "tunnel": s_tunnel}
 
-# render_hero.py execs this file with AIO_LIBRARY set, to reuse the scene helpers above
-# without exporting STLs or rendering the previews.
-if not globals().get("AIO_LIBRARY"):
+if __name__ == "__main__":
     result = {"stl": export_stls()}
     if os.environ.get("AIO_SKIP_RENDER") != "1":
         os.makedirs(os.path.join(HERE, "previews"), exist_ok=True)

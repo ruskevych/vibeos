@@ -1,4 +1,5 @@
-# Product renders of the K10 all-in-one enclosure for the README and the landing page (VOS-073).
+# Landing page and marketing renders of the K10 all-in-one enclosure (VOS-074). The root README
+# images come from render_readme.py.
 #
 #     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
 #         --python hardware/k10-allinone/render_hero.py
@@ -7,22 +8,22 @@
 # Environment: HERO_SHOTS=hero,modes renders a subset; HERO_SAMPLES=64 and HERO_RES=50 (percent)
 # for quick drafts; HERO_OUT=<dir> writes elsewhere.
 #
-# It reuses the all-in-one build and studio from render_previews.py (exec'd with AIO_LIBRARY, so no
-# STLs are exported) and places copies of the device: several devices, colourways and screens per
+# It reuses the all-in-one build and studio from render_previews.py (imported, so no STLs are
+# exported) and places copies of the device: several devices, colourways and screens per
 # shot. The K10 board is the build's stand-in (no DFRobot model). Screens are the off-device
 # previews in docs/media/k10-screens/ (the current K10 UI). Techniques: docs/design/blender-render-notes.md.
 import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import bpy
 from mathutils import Matrix, Vector
 
-AIO_LIBRARY = True
-AIO_DIR = os.path.dirname(os.path.abspath(__file__))
-exec(open(os.path.join(AIO_DIR, "render_previews.py")).read())
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from render_previews import *  # the build, studio and helpers; its __main__ block does not run
 
 OUT = os.environ.get("HERO_OUT") or os.path.join(REPO, "docs", "media")
 AMBER = "#f2b53c"
