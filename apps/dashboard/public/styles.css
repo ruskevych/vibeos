@@ -445,6 +445,175 @@ code {
   color: var(--faint);
 }
 
+/* --- robot (VOS-052) ----------------------------------------------------------------------- */
+.logo,
+.prompt-robot {
+  display: inline-flex;
+  align-self: center;
+}
+.robot-icon {
+  flex: none;
+  vertical-align: -4px;
+}
+.robot-icon.mood-thinking .lamp,
+.robot-icon.mood-asking .lamp,
+.robot-icon.mood-alert .lamp {
+  animation: blink 0.9s steps(2, jump-none) infinite;
+}
+.buddy {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 8px 0 0;
+}
+.robot {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  transform-origin: 50% 80%;
+}
+.robot img,
+.robot-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.robot-face {
+  pointer-events: none;
+}
+.bubble {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: 64ch;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  transition: border-color 0.3s;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  background: var(--bg);
+  border-left: 1px solid;
+  border-bottom: 1px solid;
+  border-color: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+.bubble .say {
+  overflow-wrap: anywhere;
+}
+.mood-thinking .bubble {
+  border-color: #3b4a73;
+}
+.mood-asking .bubble,
+.mood-alert .bubble {
+  border-color: var(--yellow);
+}
+.mood-sad .bubble {
+  border-color: #7a3440;
+}
+.mood-happy .bubble {
+  border-color: #2f6b3c;
+}
+.mood-thinking .face {
+  animation: look 2.6s ease-in-out infinite;
+}
+.mood-thinking .lamp {
+  animation: blink 0.9s steps(2, jump-none) infinite;
+}
+.mood-asking .lamp {
+  animation: blink 0.6s steps(2, jump-none) infinite;
+}
+.mood-alert .lamp {
+  animation: blink 0.35s steps(2, jump-none) infinite;
+}
+.mood-asking .robot {
+  animation: tilt 3s ease-in-out infinite;
+}
+.mood-alert .robot {
+  animation: shake 0.5s ease-in-out 3;
+}
+.mood-happy .robot {
+  animation: hop 0.9s ease-in-out 3;
+}
+.mood-sleepy .robot {
+  animation: breathe 4s ease-in-out infinite;
+}
+.mood-sleepy .acc {
+  animation: blink 2.4s ease-in-out infinite;
+}
+.mood-sad .robot {
+  transform: rotate(-4deg) translateY(3px);
+}
+.mood-offline .robot img {
+  filter: grayscale(0.85) brightness(0.6);
+}
+.mood-offline .lamp,
+.mood-sleepy .lamp {
+  opacity: 0.25;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+@keyframes look {
+  0%,
+  100% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+@keyframes tilt {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+@keyframes hop {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(0.97) translateY(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot,
+  .robot *,
+  .robot-icon *,
+  .pulse {
+    animation: none !important;
+  }
+}
+
 /* --- help overlay -------------------------------------------------------------------------- */
 .help {
   position: fixed;
@@ -472,6 +641,13 @@ code {
   }
   .top .tagline {
     display: none;
+  }
+  .robot {
+    width: 76px;
+    height: 76px;
+  }
+  .buddy {
+    gap: 12px;
   }
   .cols {
     display: block;

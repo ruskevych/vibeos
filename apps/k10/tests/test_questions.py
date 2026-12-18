@@ -43,7 +43,7 @@ class QuestionTest(unittest.TestCase):
     def test_question_sessions_come_first(self):
         self.assertEqual(self.nav.selected()["k"], "claude-code:s1")
         _, lines, _ = ui.render(self.nav)
-        self.assertEqual(lines[2][0], ">? demo        question")
+        self.assertEqual(lines[1][0], ">? demo        question")  # below the robot band
 
     def test_session_without_question_opens_detail(self):
         self.nav.press_a()

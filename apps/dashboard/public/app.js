@@ -14,6 +14,7 @@ import {
   tasksPane,
 } from './panels.js';
 import { focusQuestion, handleQuestionKey, left, renderQuestions } from './question.js';
+import { NAME, moodLine, moodOf, robotCard, robotIcon } from './robot.js';
 
 /** @typedef {import('../../../packages/core/src/model.ts').Session} Session */
 /** @typedef {import('../../../packages/core/src/model.ts').StoredEvent} StoredEvent */
@@ -21,6 +22,7 @@ import { focusQuestion, handleQuestionKey, left, renderQuestions } from './quest
 /** @typedef {import('../../../packages/core/src/task.ts').Task} Task */
 /** @typedef {import('../../server/src/questions.ts').QuestionView} QuestionView */
 /** @typedef {'activity' | 'tasks' | 'system'} Tab */
+/** @typedef {import('./robot.js').Mood} Mood */
 
 const state = {
   /** @type {Map<string, Session>} */ sessions: new Map(),
@@ -36,6 +38,9 @@ const state = {
   showEnded: false,
   live: false,
   version: '',
+  busy: 0, // prompts waiting for /api/voice/converse
+  /** @type {{ mood: Mood, text: string, until: number } | null} */ flash: null,
+  /** @type {{ text: string, until: number } | null} */ reply: null,
 };
 const ATTENTION_ORDER = { approval: 1, input: 2, error: 3, review: 4 };
 const MAX_EVENTS = 200;
@@ -279,10 +284,57 @@ function renderStatus() {
   ]);
 }
 
+// --- robot -------------------------------------------------------------------------------------
+
+const buddy = robotCard({ onPoke: () => $('prompt-text').focus() });
+$('buddy').replaceChildren(buddy.el);
+/** @type {Mood | null} */
+let iconMood = null;
+
+function renderRobot() {
+  const now = Date.now();
+  if (state.flash && state.flash.until < now) state.flash = null;
+  if (state.reply && state.reply.until < now) state.reply = null;
+  const s = {
+    live: state.live,
+    busy: state.busy > 0,
+    flash: state.flash?.mood ?? null,
+    sessions: [...state.sessions.values()],
+    questions: state.questions.length,
+    actions: pendingActions().length,
+  };
+  const mood = moodOf(s);
+  // A fresh prompt reply stays in the bubble unless something more urgent comes up.
+  const urgent = mood === 'alert' || mood === 'asking' || mood === 'offline';
+  const text =
+    state.flash && mood === state.flash.mood
+      ? state.flash.text
+      : state.reply && !urgent && !s.busy
+        ? state.reply.text
+        : moodLine(mood, s);
+  buddy.set(mood, text);
+  if (mood !== iconMood) {
+    iconMood = mood;
+    $('logo').replaceChildren(robotIcon(mood, 20, `${NAME} · ${mood}`));
+    $('prompt-robot').replaceChildren(robotIcon(mood, 20, `ask ${NAME}`));
+  }
+}
+
+/** Short reaction, e.g. happy after an answer was sent. @param {Mood} mood @param {string} text */
+function react(mood, text, ms = 4000) {
+  state.flash = { mood, text, until: Date.now() + ms };
+  renderRobot();
+  setTimeout(renderRobot, ms + 50);
+}
+document.addEventListener('vibeos:answered', () =>
+  react('happy', 'Answer sent. The agent continues.'),
+);
+
 function render() {
   renderLeft();
   renderPane();
   renderStatus();
+  renderRobot();
 }
 
 // --- actions -----------------------------------------------------------------------------------
@@ -305,6 +357,8 @@ async function decide(a, decision) {
   if (!r.ok) say(`${decision} failed: ${r.data?.error ?? r.status}`);
   else if (decision === 'confirm')
     say(`${a.preview}: ${r.data.status}${r.data.error ? ` (${r.data.error})` : ''}`);
+  if (r.ok && decision === 'confirm')
+    react(r.data?.status === 'failed' ? 'sad' : 'happy', `${a.preview}: ${r.data?.status}`);
   render();
 }
 
@@ -373,8 +427,14 @@ $('prompt').addEventListener('submit', async (ev) => {
   if (!text) return;
   input.value = '';
   say('…');
+  state.busy++;
+  renderRobot();
   const r = await post('/api/voice/converse', { text });
-  say(r.data?.speech ?? r.data?.error ?? 'No answer.');
+  state.busy--;
+  const answer = r.data?.speech ?? r.data?.error ?? 'No answer.';
+  say(answer);
+  state.reply = { text: answer, until: Date.now() + 30_000 };
+  renderRobot();
   await loadWork();
 });
 
@@ -437,6 +497,7 @@ function connect() {
     backoff = 500;
     state.live = true;
     renderStatus();
+    renderRobot();
   };
   ws.onmessage = (msg) => {
     const m = JSON.parse(msg.data);
@@ -465,6 +526,7 @@ function connect() {
   ws.onclose = () => {
     state.live = false;
     renderStatus();
+    renderRobot();
     setTimeout(connect, backoff);
     backoff = Math.min(backoff * 2, 10_000);
   };

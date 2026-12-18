@@ -9,6 +9,11 @@
 #             screen where hold B sends
 #   system    connection info, "Mute" / "Focus" toggles, "Back"
 # A pending action (ADR-017) is modal over everything: A confirms, B cancels.
+#
+# The robot (VOS-052, ADR-022): Home (and the offline screen) start with a band showing the
+# robot's face and a short caption; its mood comes from the summary, like the dashboard's. The
+# drawing is a list of rectangles computed here (robot_rects) and drawn by main.py; FACE_TEXT is
+# the text-only fallback.
 
 SCREENS = ("home", "detail", "question", "system")
 
@@ -105,6 +110,91 @@ def session_look(it):
     return STATUS_GLYPH.get(it.get("s"), (".", DIM, it.get("s") or "?"))
 
 
+# --- robot ------------------------------------------------------------------------------------
+
+BAND_ROWS = 4  # body rows the robot band takes on Home (4 x 22 px)
+CAPTION_CHARS = 13  # caption column right of the robot
+REACT_MS = 3000  # how long a reaction (e.g. happy after an answer) shows
+ROBOT_W = 96
+SHELL = 0xE2794A
+SHELL_DARK = 0xB35A35
+CHARCOAL = 0x242120
+SCREEN = 0x050505
+FACE_TEXT = {
+    "idle": "[o_o]",
+    "blink": "[-_-]",
+    "thinking": "[o.o]..",
+    "asking": "[o_O]?",
+    "alert": "[O_O]!",
+    "sad": "[;_;]",
+    "happy": "[^_^]",
+    "sleepy": "[-_-]z",
+    "offline": "[x_x]",
+}
+
+
+def mood_of(nav):
+    """Robot mood, most urgent first. Same order as the dashboard (apps/dashboard/public/robot.js)."""
+    if not nav.online:
+        return "offline"
+    if nav.pending:
+        return "alert"
+    if nav.flash:
+        return nav.flash
+    sessions = (nav.summary or {}).get("sessions", [])
+    atts = [x.get("att") for x in sessions]
+    if "approval" in atts:
+        return "alert"
+    if "input" in atts or any(x.get("q") for x in sessions):
+        return "asking"
+    if "error" in atts:
+        return "sad"
+    if any(x.get("s") in ("working", "starting") for x in sessions):
+        return "thinking"
+    if not sessions:
+        return "sleepy"
+    if "review" in atts or all(x.get("s") == "completed" for x in sessions):
+        return "happy"
+    return "idle"
+
+
+def band(nav):
+    """(mood, caption lines) for the robot band, or None on screens without it."""
+    if nav.pending or nav.screen not in ("home", "detail") or (nav.online and nav.screen != "home"):
+        return None
+    mood = mood_of(nav)
+    face = FACES[mood]
+    caption = [(mood, face["color"])] + [(l, WHITE) for l in _wrap(face["say"], CAPTION_CHARS, 2)]
+    return mood, caption
+
+
+def robot_rects(mood, x, y):
+    """The robot head as (x, y, w, h, color) rectangles, ~96 x 80 px from (x, y)."""
+    face = FACES[mood]
+    rects = [
+        (x + 71, y + 2, 7, 7, face["accent"]),  # antenna lamp
+        (x + 73, y + 9, 3, 8, CHARCOAL),  # antenna
+        (x, y + 34, 8, 28, SHELL_DARK),  # ears
+        (x + 88, y + 34, 8, 28, SHELL_DARK),
+        (x + 6, y + 16, 84, 62, SHELL),  # head
+        (x + 6, y + 16, 3, 3, BG),  # rounded-ish corners
+        (x + 87, y + 16, 3, 3, BG),
+        (x + 6, y + 75, 3, 3, BG),
+        (x + 87, y + 75, 3, 3, BG),
+        (x + 36, y + 20, 6, 2, CHARCOAL),  # vents
+        (x + 45, y + 20, 6, 2, CHARCOAL),
+        (x + 54, y + 20, 6, 2, CHARCOAL),
+        (x + 13, y + 25, 70, 46, CHARCOAL),  # bezel
+        (x + 15, y + 27, 66, 42, SCREEN),
+    ]
+    for r, row in enumerate(face["pixels"]):
+        for c, cell in enumerate(row):
+            if cell != ".":
+                color = face["accent"] if cell == "o" else face["color"]
+                rects.append((x + 16 + c * 4, y + 28 + r * 4, 3, 3, color))
+    return rects
+
+
 class Nav:
     """Two-button navigation (see the module comment). Button handlers return an action tuple
     for the caller to run over the network, or None:
@@ -134,6 +224,8 @@ class Nav:
         self.qcur = 0  # cursor over question_entries()
         self.picks = []  # chosen option index per answered question
         self.confirming = False
+        self.flash = None  # short robot reaction mood, shown for flash_ms
+        self.flash_ms = 0
 
     # --- data ------------------------------------------------------------------------------
 
@@ -390,6 +482,26 @@ class Nav:
     def clear_message(self):
         self.message = ""
 
+    def react(self, mood, ms=REACT_MS):
+        """Show a robot reaction (e.g. happy after an answer) for `ms` milliseconds."""
+        self.flash = mood
+        self.flash_ms = ms
+
+    def tick(self, elapsed_ms):
+        """Advance reaction time. True when a reaction just ended (the screen needs a redraw)."""
+        if not self.flash:
+            return False
+        self.flash_ms -= elapsed_ms
+        if self.flash_ms > 0:
+            return False
+        self.flash = None
+        return True
+
+    def answered(self, status, body):
+        """After POST /api/questions/<id>/answer: close the screen, toast, and react."""
+        self.close_question(answer_message(status, body))
+        self.react("happy" if status == 200 else "sad")
+
     def set_muted(self, on, announce=True):
         self.muted = on
         if announce:
@@ -441,9 +553,11 @@ class Nav:
 
 def render(nav, system_lines=()):
     """Returns (title, [(text, color), ...], (hint, color)) for the current screen. The body has
-    at most BODY_ROWS lines; the toast, if any, is its last line."""
+    at most BODY_ROWS lines, BAND_ROWS fewer when the robot band is shown above it (see band());
+    the toast, if any, is its last line."""
     title, lines, hint = _render(nav, system_lines)
-    lines = lines[: BODY_ROWS - 1 if nav.message else BODY_ROWS]
+    rows = BODY_ROWS - (BAND_ROWS if band(nav) else 0)
+    lines = lines[: rows - 1 if nav.message else rows]
     if nav.message:
         lines = lines + [(clip(nav.message), ACCENT)]
     return clip(title, TITLE_CHARS), lines, (clip(hint), DIM)
@@ -498,12 +612,16 @@ def _render(nav, system_lines):
     if nav.screen == "system":
         return _render_system(nav, system_lines)
 
-    # home
+    # home (below the robot band, if shown: then without the spacer row)
     att = s.get("attention", 0)
     status = "%d active  %d need you" % (s.get("active", 0), att)
-    lines = [(clip(status), YELLOW if att else GREEN if s.get("active") else DIM), ("", DIM)]
+    lines = [(clip(status), YELLOW if att else GREEN if s.get("active") else DIM)]
+    if band(nav):
+        size = BODY_ROWS - BAND_ROWS - 2  # status, toast
+    else:
+        lines.append(("", DIM))
+        size = BODY_ROWS - 3  # status, spacer, toast
     rows = nav.home_rows()
-    size = BODY_ROWS - 3  # status, spacer, toast
     start, visible = _window(rows, nav.cursor, size)
     for i, it in enumerate(visible):
         sel = start + i == nav.cursor
@@ -515,7 +633,7 @@ def _render(nav, system_lines):
         text = "%s%s %-11s %s" % (mark, glyph, clip(it.get("p") or "?", 11), label)
         lines.append((clip(text), SELECT if sel else color))
     if len(rows) == 1:
-        lines.insert(2, ("  no active sessions", DIM))
+        lines.insert(len(lines) - 1, ("  no active sessions", DIM))
     title = "VIBEOS"
     if _flags(nav):
         title += "  [%s]" % _flags(nav)
@@ -581,3 +699,161 @@ def _render_question(nav):
     title = "? %s %d/%d" % (q.get("header", ""), nav.qi + 1, len(qs))
     hint = "A move  B pick (one)" if q.get("multiSelect") else "A move  B pick"
     return (title, lines, hint)
+
+
+# Pixel faces: a copy of assets/robot/faces.json (tests/test_robot.py checks they match).
+FACES = {
+    "idle": {
+        "color": 0xFFC79E,
+        "accent": 0xD97757,
+        "say": "All quiet.",
+        "pixels": (
+            "................",
+            "................",
+            "...##......##...",
+            "..####....####..",
+            "..####....####..",
+            "..####....####..",
+            "...##......##...",
+            ".....#....#.....",
+            "......####......",
+            "................",
+        ),
+    },
+    "blink": {
+        "color": 0xFFC79E,
+        "accent": 0xD97757,
+        "say": "All quiet.",
+        "pixels": (
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "..####....####..",
+            "................",
+            ".....#....#.....",
+            "......####......",
+            "................",
+        ),
+    },
+    "thinking": {
+        "color": 0x7AA2F7,
+        "accent": 0xB1B9F9,
+        "say": "Agents at work.",
+        "pixels": (
+            "................",
+            "....##......##..",
+            "...####....####.",
+            "...####....####.",
+            "...####....####.",
+            "....##......##..",
+            "................",
+            "................",
+            "......###.......",
+            "................",
+        ),
+    },
+    "asking": {
+        "color": 0xF2C14E,
+        "accent": 0xFFC79E,
+        "say": "A question for you.",
+        "pixels": (
+            "................",
+            "..........####..",
+            "...##...........",
+            "..####......##..",
+            "..####.....####.",
+            "..####.....####.",
+            "...##.......##..",
+            "................",
+            ".......##.......",
+            ".......##.......",
+        ),
+    },
+    "alert": {
+        "color": 0xF2C14E,
+        "accent": 0xFF6B80,
+        "say": "Needs your OK.",
+        "pixels": (
+            "................",
+            "..####....####..",
+            "..####....####..",
+            "..####....####..",
+            "..####....####..",
+            "..####....####..",
+            "................",
+            "......####......",
+            "......#..#......",
+            "......####......",
+        ),
+    },
+    "sad": {
+        "color": 0xFF6B80,
+        "accent": 0x7AA2F7,
+        "say": "A session failed.",
+        "pixels": (
+            "................",
+            "................",
+            "....##....##....",
+            "..##........##..",
+            "..####....####..",
+            "..####....####..",
+            "...o............",
+            "...o............",
+            "......####......",
+            ".....#....#.....",
+        ),
+    },
+    "happy": {
+        "color": 0x4EBA65,
+        "accent": 0xD97757,
+        "say": "All done. Nice!",
+        "pixels": (
+            "................",
+            "................",
+            "...##......##...",
+            "..#..#....#..#..",
+            ".#....#..#....#.",
+            "................",
+            ".oo..........oo.",
+            "....#......#....",
+            ".....######.....",
+            "................",
+        ),
+    },
+    "sleepy": {
+        "color": 0x8A8A8A,
+        "accent": 0xB1B9F9,
+        "say": "No sessions. Napping.",
+        "pixels": (
+            ".............ooo",
+            "..............o.",
+            ".............ooo",
+            "................",
+            "................",
+            "..####....####..",
+            "................",
+            "................",
+            ".......##.......",
+            "................",
+        ),
+    },
+    "offline": {
+        "color": 0x5A5A5A,
+        "accent": 0xFF6B80,
+        "say": "Lost the server.",
+        "pixels": (
+            "................",
+            "................",
+            "..#..#....#..#..",
+            "...##......##...",
+            "...##......##...",
+            "..#..#....#..#..",
+            "................",
+            "................",
+            ".....######.....",
+            "................",
+        ),
+    },
+}

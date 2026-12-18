@@ -15,6 +15,9 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
   Terminal-style UI since VOS-035 (ADR-021): "needs you" queue with a keyboard question picker,
   sessions, tabs activity/tasks/system, prompt + status line. K10: single home list, A move /
   B pick / hold B send or dismiss (`apps/k10/README.md`).
+- Robot mascot "vibo" (VOS-052, ADR-022, branch `claude/robot-mascot-93f179` on top of VOS-035):
+  Blender-built head in `assets/robot/`, mood-driven pixel face on the dashboard (buddy card,
+  header, prompt, question boxes) and on K10 Home (rects, ASCII fallback). Not run on hardware.
 - `pnpm hooks:install` connects Claude Code; `pnpm codex-hooks:install` connects Codex.
 - K10 endpoint `GET /api/device/summary` with bearer token.
 - Agent control (set `VIBEOS_PROJECT_ROOTS`): propose start/message/interrupt/handoff/approval →

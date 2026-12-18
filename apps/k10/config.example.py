@@ -11,3 +11,6 @@ DEVICE_TOKEN = "paste-token-here"
 DEVICE_ID = "k10-desk"
 
 POLL_SECONDS = 3
+
+# Draw the robot face with rectangles (False = ASCII face only).
+ROBOT = True
