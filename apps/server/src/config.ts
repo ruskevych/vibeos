@@ -9,6 +9,8 @@ export interface Config {
   port: number;
   dbPath: string;
   deviceToken: string | null;
+  /** If set, raw Claude hook payloads are appended here as JSONL (debugging only). */
+  captureDir: string | null;
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -35,5 +37,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       `Refusing to bind ${host} without a strong VIBEOS_DEVICE_TOKEN (>= 24 chars). Run \`pnpm bootstrap\`.`,
     );
   }
-  return { host, port, dbPath, deviceToken };
+  const rawCapture = env.VIBEOS_CAPTURE_DIR?.trim();
+  const captureDir = rawCapture
+    ? isAbsolute(rawCapture)
+      ? rawCapture
+      : join(REPO_ROOT, rawCapture)
+    : null;
+  return { host, port, dbPath, deviceToken, captureDir };
 }

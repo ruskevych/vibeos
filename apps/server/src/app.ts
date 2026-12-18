@@ -1,3 +1,5 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import Fastify, { LogController } from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
@@ -12,7 +14,7 @@ import { registerDashboard } from './dashboard.ts';
 
 export interface AppDeps {
   store: Store;
-  config: Pick<Config, 'deviceToken'>;
+  config: Pick<Config, 'deviceToken'> & Partial<Pick<Config, 'captureDir'>>;
   logger?: boolean;
   now?: () => Date;
 }
@@ -79,6 +81,14 @@ export async function buildApp({ store, config, logger = false, now = () => new 
    */
   app.post('/hooks/claude-code', { preHandler: requireLocal() }, async (req, reply) => {
     try {
+      if (config.captureDir) {
+        // Debug aid for mapping work (VOS-011). Raw payloads are unredacted: keep local.
+        mkdirSync(config.captureDir, { recursive: true });
+        appendFileSync(
+          join(config.captureDir, 'claude-code.jsonl'),
+          `${JSON.stringify(req.body)}\n`,
+        );
+      }
       const event = normalizeHook(req.body, now());
       if (event) ingest(event);
       else req.log.warn('ignored invalid claude-code hook payload');

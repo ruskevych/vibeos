@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import type { AgentEvent } from '@vibeos/core';
 import { buildApp } from '../src/app.ts';
@@ -150,6 +152,19 @@ describe('server', () => {
       event: { id: 'ws-1', seq: 1 },
       session: { key: 'codex:thr_1' },
     });
+  });
+});
+
+describe('raw capture', () => {
+  it('appends raw hook payloads when captureDir is set', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vibeos-capture-'));
+    const s = new Store(':memory:');
+    const a = await buildApp({ store: s, config: { deviceToken: TOKEN, captureDir: dir } });
+    await a.inject({ method: 'POST', url: '/hooks/claude-code', payload: fixture[0] });
+    const lines = readFileSync(join(dir, 'claude-code.jsonl'), 'utf8').trim().split('\n');
+    expect(JSON.parse(lines[0]!)).toEqual(fixture[0]);
+    await a.close();
+    s.close();
   });
 });
 

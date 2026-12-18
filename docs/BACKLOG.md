@@ -5,11 +5,17 @@ Pick the highest-priority `todo` whose dependencies are `done`. Keep entries sho
 
 ## Open
 
-### VOS-011 · P1 · todo — Capture interactive Claude Code payloads
+### VOS-011 · P1 · in-progress — Capture interactive Claude Code payloads
 
 Install hooks for real (ask the user first: it edits `~/.claude/settings.json`), run an
 interactive session that triggers a permission prompt, an idle/elicitation notification, a tool
 failure and an interrupt. Also check whether `SessionStart` fires for `http` hooks interactively.
+
+Progress 2026-12-18: hooks installed in `~/.claude/settings.json` (user-approved; backup
+`settings.json.vibeos-backup-*`). Raw capture on via `VIBEOS_CAPTURE_DIR=data/captures` in `.env`
+→ `data/captures/claude-code.jsonl`. Desktop-app sessions already deliver PreToolUse with
+`prompt_id`, `effort`, `scratchpad_dir`. Waiting for permission/notification/failure samples.
+Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 
 - AC: sanitized fixtures for PermissionRequest, Notification, PostToolUseFailure (+ StopFailure if
   reproducible) in `packages/integrations/claude-code/fixtures/`; tests use them; mapping table in

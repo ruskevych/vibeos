@@ -33,10 +33,16 @@ Settings `allowedHttpHookUrls` (if the user has it) must include the URL.
 | other              | —                                               | notification                                                                                               | defensive; not installed                                                                      |
 
 Common fields observed on every captured payload: `session_id`, `transcript_path`, `cwd`,
-`hook_event_name`; `permission_mode` on most. `prompt_id` (documented) was **absent** on 2.1.170.
+`hook_event_name`; `permission_mode` on most. `prompt_id` (documented) was **absent** on CLI
+2.1.170 but **present** (with `effort`, `scratchpad_dir`) in Claude desktop-app sessions.
 Project = `basename(cwd)`. Subagent tool calls share the parent `session_id` (docs; `agent_id` set).
 
 Ids: tool events `claude-code:<session>:<hook>:<tool_use_id>`; others hash the payload.
+
+## Debug capture
+
+Set `VIBEOS_CAPTURE_DIR=data/captures` in `.env` and restart: raw hook bodies are appended to
+`claude-code.jsonl` there. Unredacted — sanitize before turning them into fixtures.
 
 ## Known gaps
 

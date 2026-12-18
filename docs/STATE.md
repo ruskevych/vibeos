@@ -22,7 +22,7 @@ M4 basic ✅ · M5 drafted, not on hardware. See `docs/ROADMAP.md`.
 - K10 code never run on a device; K10 API details partly inferred from examples.
 - No event retention; sessions without SessionEnd go inactive only after 2h.
 
-**Blockers:** none for VOS-011 (needs user OK to edit `~/.claude/settings.json`).
+**Blockers:** VOS-011 in progress — hooks installed, raw capture on, waiting for real permission/notification/failure payloads.
 VOS-012 needs Codex CLI installed. VOS-020 needs the physical K10.
 
-**Next recommended task:** VOS-011 — capture interactive Claude Code payloads.
+**Next recommended task:** finish VOS-011 — turn captured payloads in `data/captures/` into fixtures.
