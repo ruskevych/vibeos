@@ -1,27 +1,29 @@
-# Session handoff — 2026-12-18 (VOS-062 community files)
+# Session handoff — 2026-12-18 (VOS-063 K10 release + setup guide)
 
-On `main`. The repository is public (VOS-060); history was rewritten before that, so local
-worktree branches still hold the old history: never push them.
+On `main`. The repository is public; local worktree branches still hold pre-rewrite history:
+never push them.
 
 ## What changed
 
-- `CONTRIBUTING.md`: what helps most, setup, tests and real sanitized fixtures, commits/PRs,
-  agent-written PRs; points to `AGENTS.md` rather than repeating it.
-- `SECURITY.md`: private reporting via GitHub "Report a vulnerability" (private vulnerability
-  reporting enabled on the repo with `gh api -X PUT …/private-vulnerability-reporting`), the
-  security model in short (full one in `docs/ARCHITECTURE.md`), out of scope (incl. bearer token
-  over plain HTTP when bound to the network).
-- `CODE_OF_CONDUCT.md`: adopts Contributor Covenant 2.1 by link; reports by email to the
-  maintainer via their GitHub profile (no address in the repo, by the user's choice).
-- `.github/ISSUE_TEMPLATE/` (bug and feature forms, security contact link), PR template.
-- `package.json`: `repository`, `homepage`, `bugs`. README links the new files. Render notes no
-  longer name an internal branch.
+- `scripts/lib/k10.ts` (+ tests): device file list, `config.py` renderer and validation, LAN
+  address choice, mpremote arguments, a reproducible zip writer (Node built-ins only).
+- `pnpm k10:bundle` (`scripts/k10-bundle.ts`): `dist/vibeos-k10-v<version>.zip` (gitignored) with
+  the device files, `config.example.py`, the K10 README, LICENSE and `INSTALL.txt`. No config.
+- `pnpm k10:install` (`scripts/k10-install.ts`): asks Wi-Fi (password hidden), token/port from
+  `.env`, suggests the Mac's LAN IP, writes `apps/k10/config.py` (0600), uploads with mpremote
+  (`uvx mpremote` fallback) and resets. Reuses an existing config, refuses a token mismatch;
+  `--reconfigure`, `--device`, `--host`, `--dry-run`.
+- `docs/SETUP.md`: server, Claude Code, Codex, K10 (flash, install, check), troubleshooting,
+  removal. README, `apps/k10/README.md` and `AGENTS.md` point to it and the new commands.
 
 ## Tested
 
-`pnpm typecheck` ✅ · `pnpm lint` (eslint + prettier) ✅ · `pnpm test` 144 ✅ · `pnpm test:k10` ✅.
-Docs and config only; the issue forms were not previewed on GitHub.
+`pnpm typecheck` ✅ · `pnpm lint` ✅ · `pnpm test` 154 ✅ · `pnpm test:k10` 70 ✅. Zip: `unzip -t`,
+`ditto -x -k`, `py_compile` of every file, byte-identical rebuild. Installer: driven through
+`expect` (prompts, hidden password, dry run, config write + 0600, reuse, token mismatch) with a
+fake `mpremote`. **Not run against a real K10 or a real mpremote.**
 
 ## Exact next step
 
-Back to product work: see `docs/STATE.md` "Next recommended task".
+Release v0.1.0: tag, `pnpm k10:bundle`, `gh release create v0.1.0 dist/vibeos-k10-v0.1.0.zip`.
+Then VOS-020 with the device (also proves `pnpm k10:install` end to end).
