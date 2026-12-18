@@ -6,6 +6,7 @@ import type { WebSocket } from 'ws';
 import type { AgentEvent, Session, StoredEvent } from '@vibeos/core';
 import { agentEventSchema, attentionQueue, deviceSummary, overview } from '@vibeos/core';
 import { normalizeHook } from '@vibeos/claude-code';
+import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
 import type { Config } from './config.ts';
 import { VERSION } from './config.ts';
 import type { IngestResult, Store } from './db/store.ts';
@@ -164,6 +165,28 @@ export async function buildApp({ store, config, logger = false, now = () => new 
     websocketClients: sockets.size,
     devices: [...devices.values()],
   }));
+
+  // --- Voice ---------------------------------------------------------------------------------
+
+  /**
+   * Answer a voice request. Body: a normalized intent `{intent, slots}` (K10 offline commands)
+   * or `{text}` (a transcript from any speech-to-text engine, parsed by the rules parser).
+   * Read-only: responses may carry UI-only device actions, never agent actions.
+   */
+  app.post('/api/voice/intent', { preHandler: authed }, async (req, reply) => {
+    const body = (req.body ?? {}) as { text?: unknown };
+    let intent;
+    if (typeof body.text === 'string') {
+      intent = parseIntent(body.text.slice(0, 500));
+      if (!intent) return { understood: false, speech: "Sorry, I didn't get that." };
+    } else {
+      const parsed = voiceIntentSchema.safeParse(req.body);
+      if (!parsed.success)
+        return reply.code(400).send({ error: 'invalid intent', issues: parsed.error.issues });
+      intent = parsed.data;
+    }
+    return { understood: true, ...respond(intent, store.listSessions(), now()) };
+  });
 
   // --- Live updates --------------------------------------------------------------------------
 

@@ -131,6 +131,46 @@ describe('server', () => {
     expect(hook.statusCode).toBe(403);
   });
 
+  it('answers voice intents and transcripts without touching agent state', async () => {
+    await app.inject({ method: 'POST', url: '/api/events', payload: event() });
+    const byIntent = await app.inject({
+      method: 'POST',
+      url: '/api/voice/intent',
+      payload: { intent: 'GET_ATTENTION_QUEUE' },
+    });
+    expect(byIntent.json()).toMatchObject({
+      understood: true,
+      speech: 'Codex on vibeos wants approval.',
+      deviceAction: { type: 'show_attention' },
+    });
+    const byText = await app.inject({
+      method: 'POST',
+      url: '/api/voice/intent',
+      payload: { text: 'tell codex to approve it' },
+    });
+    expect(byText.json()).toMatchObject({ supported: false, requiresConfirmation: true });
+    expect(store.getSession('codex:thr_1')?.status).toBe('waiting_for_approval');
+    const unknown = await app.inject({
+      method: 'POST',
+      url: '/api/voice/intent',
+      payload: { text: 'hmm' },
+    });
+    expect(unknown.json()).toEqual({ understood: false, speech: "Sorry, I didn't get that." });
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/voice/intent',
+      payload: { intent: 'APPROVE' },
+    });
+    expect(bad.statusCode).toBe(400);
+    const remote = await app.inject({
+      method: 'POST',
+      url: '/api/voice/intent',
+      payload: { intent: 'GET_AGENT_STATUS' },
+      remoteAddress: '192.168.1.50',
+    });
+    expect(remote.statusCode).toBe(401);
+  });
+
   it('pushes events over WebSocket', async () => {
     await app.listen({ host: '127.0.0.1', port: 0 });
     const { port } = app.server.address() as { port: number };

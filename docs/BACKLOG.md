@@ -47,6 +47,44 @@ Flash firmware, upload `apps/k10`, verify against `apps/k10/README.md` "API assu
 - AC: device shows Overview/Sessions/Detail/Attention/System from a live server over Wi-Fi with
   token auth; buttons and LEDs behave as documented; README corrected with verified facts.
 
+### VOS-022 · P1 · todo — Probe K10 firmware for speech APIs · deps: device on hand
+
+Run `apps/k10/tools/probe.py` on the K10 (MicroPython 0.9.8+). Also test whether a file written
+by `mic.recode_sys`/`recode_tf` can be read with `open()` and its WAV header (rate/bits/channels).
+
+- AC: probe output summarized in `docs/integrations/voice.md`; capability table updated with
+  verified/absent per API. No speculative bindings.
+
+### VOS-023 · P1 · blocked — Decide K10 voice platform · deps: VOS-022
+
+If MicroPython has no ASR: choose between an Arduino K10 client (documented offline ASR, no
+documented TTS) and MicroPython without on-device recognition. Needs the user's decision; record
+as ADR. If ASR exists: bind it to `on_voice_command` in `main.py` with tests for the table.
+
+### VOS-024 · P2 · todo — Mode B audio transport · deps: VOS-022
+
+If WAV files are readable: push-to-talk → record → upload `POST /api/voice/audio` (token auth,
+size cap, WAV only) → STT → `parseIntent` → response.
+
+- AC: end-to-end on hardware; server rejects non-WAV/oversized bodies; audio not persisted.
+
+### VOS-025 · P2 · todo — Speech-to-text provider (Mac, local first)
+
+Configurable via `.env` (`VIBEOS_STT_PROVIDER`), default a local engine (evaluate whisper.cpp /
+macOS speech). No cloud default; cloud providers opt-in with keys only in `.env`.
+
+- AC: ADR with the choice; provider swap without touching intent code; test with a fixture WAV.
+
+### VOS-026 · P3 · todo — Spoken responses without on-device TTS
+
+Evaluate synthesizing on the Mac (e.g. macOS `say` → stereo WAV) and having the K10 fetch and play
+it (`speaker.play_tf_music` needs a TF card and stereo WAV). Only after VOS-022/023.
+
+### VOS-027 · P3 · todo — LLM intent parser (optional)
+
+Parse free text with a configurable LLM into the same `voiceIntentSchema`; the rules parser stays
+the default and fallback. Must not add any intent that changes agent state.
+
 ### VOS-015 · P2 · todo — Event retention
 
 Prune events older than N days (default 14) and cap rows; never prune the latest event of an
@@ -98,3 +136,5 @@ destructive ops, audit log. Design only; implementation is separate tasks.
 - VOS-006 Codex mapper (docs-based) + capability doc.
 - VOS-007 Dashboard: overview, attention queue, session cards, detail + dismiss, live timeline.
 - VOS-008 K10 client draft (pure logic tested under CPython).
+- VOS-009 Voice foundation: `packages/voice` (intents, rules parser, responses),
+  `POST /api/voice/intent`, K10 `voice.py` + focus/mute + button fallback, `tools/probe.py`.

@@ -35,10 +35,19 @@ def fmt_ago(seconds):
     return "%dh" % (seconds // 3600)
 
 
-def led_color(summary, online):
+URGENT = ("approval", "input", "error")
+
+
+def led_color(summary, online, focus=False):
     if not online or summary is None:
         return None
-    return LED_COLORS.get(summary.get("indicator"), None)
+    level = summary.get("indicator")
+    if focus and level == "attention":
+        # Focus mode: completed-awaiting-review does not light yellow.
+        urgent = any(s.get("att") in URGENT for s in summary.get("sessions", []))
+        if not urgent:
+            level = "ok"
+    return LED_COLORS.get(level, None)
 
 
 class Nav:
@@ -51,7 +60,10 @@ class Nav:
         self.summary = None
         self.online = False
         self.error = ""
-        self.last_ok_ms = None
+        self.muted = False
+        self.focus = False
+        self.message = ""  # current toast line (stands in for speech output: no TTS API)
+        self.last_message = ""
 
     def items(self):
         if not self.summary:
@@ -94,6 +106,52 @@ class Nav:
         self.screen = SCREENS[(i + 1) % len(SCREENS)]
         self.cursor = 0
 
+    def say(self, text):
+        """Output a short response. Shown on screen; spoken once a TTS API is verified."""
+        if text:
+            self.message = text
+            self.last_message = text
+
+    def clear_message(self):
+        self.message = ""
+
+    def set_muted(self, on, announce=True):
+        self.muted = on
+        if announce:
+            self.say("Notifications muted." if on else "Notifications on.")
+
+    def set_focus(self, on, announce=True):
+        self.focus = on
+        if announce:
+            self.say("Focus mode on." if on else "Focus mode off.")
+
+    def show_attention(self):
+        self.screen = "attention"
+        self.cursor = 0
+
+    def step_session(self, delta):
+        """Next/previous session; opens the session list if not already browsing one."""
+        if self.screen not in ("sessions", "attention", "detail"):
+            self.screen = "sessions"
+            self.cursor = 0 if delta > 0 else max(0, len(self.items()) - 1)
+            return
+        n = len(self.items())
+        if n:
+            self.cursor = (self.cursor + delta) % n
+
+    def select_key(self, key):
+        self.screen = "sessions"
+        for i, s in enumerate(self.items()):
+            if s.get("k") == key:
+                self.cursor = i
+                self.detail_from = "sessions"
+                self.screen = "detail"
+                return
+
+    def long_a(self):
+        """Button equivalent of "previous session"."""
+        self.step_session(-1)
+
     def press_b(self):
         if self.screen == "overview":
             self.screen = "attention" if self.summary and self.summary.get("attention") else "sessions"
@@ -108,8 +166,13 @@ class Nav:
             self.screen = "overview"
 
     def long_b(self):
-        """Returns the session key to dismiss, if the current selection has attention."""
-        if self.screen in ("attention", "detail"):
+        """Hold B. Overview: toggle mute. System: toggle focus. Attention/Detail: returns the
+        session key whose attention should be dismissed (the caller does the network call)."""
+        if self.screen == "overview":
+            self.set_muted(not self.muted)
+        elif self.screen == "system":
+            self.set_focus(not self.focus)
+        elif self.screen in ("attention", "detail"):
             s = self.selected()
             if s and s.get("att"):
                 return s.get("k")
@@ -117,7 +180,14 @@ class Nav:
 
 
 def render(nav, system_lines=()):
-    """Returns (title, [(text, color), ...]) for the current screen."""
+    """Returns (title, [(text, color), ...]) for the current screen, plus the toast line."""
+    title, lines = _render(nav, system_lines)
+    if nav.message:
+        lines = lines[:7] + [(clip(nav.message), ACCENT)]
+    return title, lines
+
+
+def _render(nav, system_lines):
     s = nav.summary or {}
     if not nav.online and nav.screen != "system":
         return ("OFFLINE", [("Server unreachable", RED), (clip(nav.error), DIM), ("", DIM), ("A: system screen", DIM)])
@@ -129,7 +199,7 @@ def render(nav, system_lines=()):
                 ("%d active sessions" % s.get("active", 0), WHITE),
                 ("%d need attention" % s.get("attention", 0), YELLOW if s.get("attention") else DIM),
                 ("status: %s" % s.get("indicator", "?"), ACCENT),
-                ("", DIM),
+                (("muted " if nav.muted else "") + ("focus" if nav.focus else ""), DIM),
                 ("A next  B open", DIM),
             ],
         )
@@ -164,7 +234,10 @@ def render(nav, system_lines=()):
         return ("DETAIL", lines)
 
     # system
-    lines = [("online" if nav.online else "OFFLINE", GREEN if nav.online else RED)]
+    lines = [
+        ("online" if nav.online else "OFFLINE", GREEN if nav.online else RED),
+        ("focus %s  mute %s" % ("on" if nav.focus else "off", "on" if nav.muted else "off"), DIM),
+    ]
     if nav.error:
         lines.append((clip(nav.error), RED))
     for line in system_lines:

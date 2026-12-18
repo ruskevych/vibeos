@@ -20,6 +20,7 @@ K10 (MicroPython)  ◀── GET /api/device/summary (poll, bearer token) ◀─
 | ----------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `packages/core`                     | Normalized model and pure logic. No I/O, no agent specifics.     | `model.ts` (schema, statuses, event types), `reducer.ts` (status/attention rules), `summary.ts` (attention queue, overview, indicator, device summary) |
 | `packages/integrations/claude-code` | Hook payload → `AgentEvent`; settings.json merge                 | `normalize.ts`, `settings.ts`, `fixtures/` (real payloads)                                                                                             |
+| `packages/voice`                    | Voice intents, rules parser, spoken responses (pure)             | `intents.ts`, `parse.ts`, `respond.ts`                                                                                                                 |
 | `packages/integrations/codex`       | app-server message → `AgentEvent` (docs-based, unverified)       | `normalize.ts`                                                                                                                                         |
 | `apps/server`                       | Fastify app, auth, SQLite store, WS broadcast, dashboard hosting | `app.ts` (all routes), `db/store.ts`, `auth.ts`, `config.ts`, `migrations/`                                                                            |
 | `apps/dashboard/public`             | Static debug UI (vanilla JS, no build)                           | `app.js`                                                                                                                                               |
@@ -47,20 +48,21 @@ cleared by subsequent agent activity, by session end, or by user dismissal (`POS
 
 ## HTTP API (apps/server/src/app.ts)
 
-| Method | Path                                  | Auth                       | Purpose                                                             |
-| ------ | ------------------------------------- | -------------------------- | ------------------------------------------------------------------- |
-| GET    | `/health`                             | none                       | liveness + DB ping                                                  |
-| POST   | `/hooks/claude-code`                  | loopback only              | Claude hook target; always `204`, empty body                        |
-| POST   | `/api/events`                         | local or token             | ingest a normalized event (`202 {seq}` / `{duplicate}`)             |
-| GET    | `/api/overview`                       | local or token             | overview + attention + sessions + 50 recent events                  |
-| GET    | `/api/sessions`, `/api/sessions/:key` | local or token             | sessions; one session + its events                                  |
-| POST   | `/api/sessions/:key/dismiss`          | local or token             | clear attention flag                                                |
-| GET    | `/api/attention`                      | local or token             | attention queue                                                     |
-| GET    | `/api/events?since=&limit=&session=`  | local or token             | event log (cursor = `seq`)                                          |
-| GET    | `/api/device/summary`                 | local or token             | compact K10 snapshot; records `X-Device-Id`                         |
-| GET    | `/api/system`                         | local or token             | db stats, WS clients, devices last seen                             |
-| WS     | `/ws`                                 | local or token (`?token=`) | `hello`, then `{type:'event', event, session}` / `{type:'session'}` |
-| GET    | `/`, `/app.js`, `/styles.css`         | none                       | dashboard files (no data)                                           |
+| Method | Path                                  | Auth                       | Purpose                                                                                                |
+| ------ | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| GET    | `/health`                             | none                       | liveness + DB ping                                                                                     |
+| POST   | `/hooks/claude-code`                  | loopback only              | Claude hook target; always `204`, empty body                                                           |
+| POST   | `/api/events`                         | local or token             | ingest a normalized event (`202 {seq}` / `{duplicate}`)                                                |
+| GET    | `/api/overview`                       | local or token             | overview + attention + sessions + 50 recent events                                                     |
+| GET    | `/api/sessions`, `/api/sessions/:key` | local or token             | sessions; one session + its events                                                                     |
+| POST   | `/api/sessions/:key/dismiss`          | local or token             | clear attention flag                                                                                   |
+| GET    | `/api/attention`                      | local or token             | attention queue                                                                                        |
+| GET    | `/api/events?since=&limit=&session=`  | local or token             | event log (cursor = `seq`)                                                                             |
+| GET    | `/api/device/summary`                 | local or token             | compact K10 snapshot; records `X-Device-Id`                                                            |
+| POST   | `/api/voice/intent`                   | local or token             | `{intent, slots}` or `{text}` → `{speech, deviceAction?, supported, requiresConfirmation}` (read-only) |
+| GET    | `/api/system`                         | local or token             | db stats, WS clients, devices last seen                                                                |
+| WS     | `/ws`                                 | local or token (`?token=`) | `hello`, then `{type:'event', event, session}` / `{type:'session'}`                                    |
+| GET    | `/`, `/app.js`, `/styles.css`         | none                       | dashboard files (no data)                                                                              |
 
 Clients resync with `GET /api/overview` on every (re)connect; `seq` lets them detect gaps.
 The K10 polls a full snapshot, so it cannot miss state while disconnected.

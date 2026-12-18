@@ -1,0 +1,52 @@
+import { z } from 'zod';
+
+/**
+ * Normalized voice actions. Every voice front end (K10 offline commands, speech-to-text +
+ * rule parser, a future LLM parser) must produce one of these; nothing downstream knows how
+ * the intent was detected.
+ */
+export const VOICE_INTENTS = [
+  'GET_AGENT_STATUS',
+  'GET_SESSION_DETAILS',
+  'GET_ATTENTION_QUEUE',
+  'SWITCH_SESSION',
+  'SUMMARIZE_ACTIVITY',
+  'SEND_AGENT_INSTRUCTION',
+  'MUTE_NOTIFICATIONS',
+  'ENABLE_FOCUS_MODE',
+] as const;
+export type VoiceIntentName = (typeof VOICE_INTENTS)[number];
+
+export const voiceIntentSchema = z.object({
+  intent: z.enum(VOICE_INTENTS),
+  slots: z
+    .object({
+      /** 'next' | 'previous' | a project or agent name. */
+      target: z.string().max(80).optional(),
+      /** For SEND_AGENT_INSTRUCTION only. */
+      instruction: z.string().max(500).optional(),
+      /** For MUTE_NOTIFICATIONS / ENABLE_FOCUS_MODE: false turns it off. Default true. */
+      on: z.boolean().optional(),
+    })
+    .default({}),
+});
+export type VoiceIntent = z.infer<typeof voiceIntentSchema>;
+
+/** Actions the device applies locally (UI state only; never agent state). */
+export type DeviceAction =
+  | { type: 'switch_session'; target: 'next' | 'previous' }
+  | { type: 'select_session'; key: string }
+  | { type: 'show_attention' }
+  | { type: 'mute'; on: boolean }
+  | { type: 'focus'; on: boolean };
+
+export interface VoiceResponse {
+  intent: VoiceIntentName;
+  /** Short sentence suitable for TTS or a one-line display. */
+  speech: string;
+  deviceAction?: DeviceAction;
+  /** False when the intent is recognized but deliberately not implemented. */
+  supported: boolean;
+  /** True for intents that would change agent state; such intents never execute without it. */
+  requiresConfirmation: boolean;
+}

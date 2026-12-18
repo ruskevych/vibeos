@@ -29,6 +29,7 @@ apps/k10/           MicroPython client for the K10 (polls /api/device/summary)
 packages/core/      Pure domain: event schema, statuses, reducer, attention, summaries. No I/O
 packages/integrations/claude-code/   Hook payload → AgentEvent; settings.json merge
 packages/integrations/codex/         app-server message → AgentEvent (client not built yet)
+packages/voice/     Voice intents, rules parser, spoken responses (docs/integrations/voice.md)
 scripts/            bootstrap, hook installer, demo events
 docs/               STATE, BACKLOG, ARCHITECTURE, DECISIONS, ROADMAP, SESSION_HANDOFF, integrations/
 ```

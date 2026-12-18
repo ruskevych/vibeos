@@ -70,3 +70,14 @@ it runs; observing the user's interactive Codex TUI sessions may require Codex h
 
 Prompts and messages truncated to ≤ 200 chars, `NAME=secret` patterns redacted, tool output never
 stored. The DB is local but may be shared in bug reports; keep it boring.
+
+### ADR-013 Voice: provider-independent intents, server-composed responses (2026-12-18)
+
+Official K10 docs document no MicroPython speech recognition or TTS (ASR exists in Arduino and
+Mind+; TTS only as a Mind+ block). So: (1) all voice front ends emit one normalized
+`{intent, slots}` schema (`packages/voice`); (2) the Mac composes the spoken/displayed response,
+keeping firmware small; (3) device actions are UI-only; (4) `SEND_AGENT_INSTRUCTION` is recognized
+but never executed until a control ADR exists; (5) no hardware speech call is written until
+`apps/k10/tools/probe.py` verifies it on the device; until then responses are shown on screen and
+every voice command has a button equivalent. Whether to move the K10 client to Arduino for
+documented ASR is deferred to VOS-023 (user decision).

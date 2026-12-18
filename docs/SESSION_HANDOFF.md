@@ -1,32 +1,33 @@
-# Session handoff — 2026-12-18 (initial build, Claude Code)
+# Session handoff — 2026-12-18 (voice foundation, Claude Code)
 
 ## Implemented
 
-Repository from scratch: pnpm monorepo, core domain, Fastify/SQLite server with WS, Claude Code
-http-hook adapter + installer, Codex mapper (docs-based), static dashboard, K10 MicroPython client
-draft, AI-native docs, CI.
+- Claude Code hooks installed globally (user-approved), raw capture on (`VIBEOS_CAPTURE_DIR`).
+- Voice (M8) foundation per user request: `packages/voice` (8 normalized intents, rules parser,
+  TTS-friendly responses), `POST /api/voice/intent`, K10 `voice.py` (offline command table +
+  dispatcher), focus/mute state, hold-A = previous session, hold-B mute/focus, on-screen
+  response line, focus-aware LEDs, `apps/k10/tools/probe.py`. CI actions bumped to Node 24 majors.
 
-## Changed
+## Key finding
 
-Everything is new. Key entry points: `apps/server/src/app.ts`, `packages/core/src/reducer.ts`,
-`packages/integrations/claude-code/src/normalize.ts`, `apps/k10/main.py`.
+Official K10 docs document **no MicroPython speech recognition or TTS**. ASR is documented for
+Arduino and Mind+ only; TTS only as a Mind+ block. Nothing calls a speech API yet (ADR-013).
 
 ## Tested
 
-- `pnpm typecheck`, `pnpm lint`, `pnpm test` (vitest: core, claude-code, codex, server incl. WS),
-  `pnpm test:k10` (CPython unittest) — all passing at commit time.
-- Real e2e: `claude -p` (Claude Code 2.1.170, haiku) with a temp `--settings` file → live server:
-  UserPromptSubmit, PreToolUse, PostToolUse, Stop, SessionEnd ingested; session shown on dashboard.
-- Dashboard checked in a browser: live updates, detail panel, dismiss.
-- NOT tested: K10 hardware, Codex (not installed), interactive-only Claude hooks.
-- `pnpm hooks:install` was only run against temp files, never the user's real settings.
+- `pnpm check`: typecheck, lint, vitest (voice parser/responses, voice endpoint incl. auth and
+  "never executes instructions"), K10 unittest (voice table, local commands, button fallback,
+  focus LEDs) — passing at commit time.
+- Live: K10 Python client (CPython) → running server: summary GET, voice intents, empty-body dismiss.
+- NOT tested: anything on K10 hardware; speech recognition/TTS (no API); Mode B audio.
 
 ## Outstanding
 
-See `docs/STATE.md` → Known limitations.
+- VOS-011 still waiting for interactive permission/notification/failure payloads (captures so far:
+  PreToolUse, PostToolUse, Stop, UserPromptSubmit only).
+- VOS-023 needs a user decision once the probe has run (Arduino vs MicroPython for voice).
 
 ## Exact next step
 
-VOS-011: ask the user to run `pnpm hooks:install`, start an interactive Claude session that hits a
-permission prompt, capture payloads (temporarily log raw bodies or use a capture server), add
-sanitized fixtures, update the mapping doc.
+With the K10 on hand: VOS-020 bring-up and VOS-022 probe (same session). Without it: VOS-012
+(install Codex, generate app-server types).

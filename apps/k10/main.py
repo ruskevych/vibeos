@@ -8,6 +8,7 @@ from unihiker_k10 import button, rgb, screen
 
 import config
 import ui
+import voice
 from vibeos_client import request
 
 LONG_PRESS_MS = 800
@@ -42,11 +43,26 @@ bt_b.event_pressed = on_press("b")
 bt_b.event_released = on_release("b")
 
 
+def asr_status():
+    """Report only: no official MicroPython ASR API is documented, so nothing is called.
+    Run tools/probe.py on the device to find out what the firmware actually exposes."""
+    try:
+        import unihiker_k10
+
+        return "asr attr found (unverified)" if hasattr(unihiker_k10, "asr") else "no asr api"
+    except ImportError:
+        return "no asr api"
+
+
+VOICE_STATUS = asr_status()
+
+
 def draw(wifi):
     sys_lines = [
         "server %s:%d" % (config.SERVER_HOST, config.SERVER_PORT),
         "device %s" % config.DEVICE_ID,
         "wifi %s" % ("up" if wifi.status() else "down"),
+        "voice: %s" % VOICE_STATUS,
     ]
     title, lines = ui.render(nav, sys_lines)
     screen.show_bg(color=0x07090D)
@@ -57,15 +73,28 @@ def draw(wifi):
 
 
 def set_led():
-    color = ui.led_color(nav.summary, nav.online)
+    color = ui.led_color(nav.summary, nav.online, nav.focus)
     if color is None:
         rgb.clear()
     else:
         rgb.write(color=color)
 
 
-def api(method, path):
-    return request(config.SERVER_HOST, config.SERVER_PORT, method, path, config.DEVICE_TOKEN, config.DEVICE_ID)
+def api(method, path, body=None):
+    return request(
+        config.SERVER_HOST, config.SERVER_PORT, method, path, config.DEVICE_TOKEN, config.DEVICE_ID, body=body
+    )
+
+
+def on_voice_command(cmd_id):
+    """Entry point for a recognizer binding (none yet — see voice.py STATUS)."""
+    intent = voice.handle_command(cmd_id, nav)
+    if intent:
+        try:
+            status, body = api("POST", "/api/voice/intent", {"intent": intent})
+            voice.apply_response(body if status == 200 else None, nav)
+        except OSError:
+            nav.say("Server offline.")
 
 
 def poll():
@@ -80,8 +109,11 @@ def poll():
 
 
 def handle(action):
-    if action == "a" or action == "a_long":
+    nav.clear_message()
+    if action == "a":
         nav.press_a()
+    elif action == "a_long":
+        nav.long_a()
     elif action == "b":
         nav.press_b()
     elif action == "b_long":

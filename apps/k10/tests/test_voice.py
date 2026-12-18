@@ -1,0 +1,80 @@
+import unittest
+
+import ui
+import voice
+from tests.test_ui import SUMMARY
+
+
+class VoiceTest(unittest.TestCase):
+    def setUp(self):
+        self.nav = ui.Nav()
+        self.nav.set_summary(SUMMARY)
+
+    def test_command_table_follows_engine_constraints(self):
+        ids = [c[0] for c in voice.COMMANDS]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(0 <= i <= 199 for i in ids))
+        self.assertTrue(all(len(c[1].split()) >= 2 for c in voice.COMMANDS))
+
+    def test_local_commands_work_without_server(self):
+        self.assertIsNone(voice.handle_command(1, self.nav))  # next session
+        self.assertEqual(self.nav.screen, "sessions")
+        voice.handle_command(1, self.nav)
+        self.assertEqual(self.nav.cursor, 1)
+        voice.handle_command(2, self.nav)  # previous
+        self.assertEqual(self.nav.cursor, 0)
+        voice.handle_command(4, self.nav)
+        self.assertTrue(self.nav.focus)
+        voice.handle_command(5, self.nav)
+        self.assertTrue(self.nav.muted)
+        self.assertEqual(self.nav.message, "Notifications muted.")
+        self.nav.clear_message()
+        voice.handle_command(6, self.nav)  # repeat
+        self.assertEqual(self.nav.message, "Notifications muted.")
+        self.assertIsNone(voice.handle_command(99, self.nav))
+
+    def test_server_commands_and_responses(self):
+        self.assertEqual(voice.handle_command(0, self.nav), "GET_AGENT_STATUS")
+        self.assertEqual(voice.handle_command(3, self.nav), "GET_ATTENTION_QUEUE")
+        self.assertEqual(self.nav.screen, "attention")
+        voice.apply_response(
+            {"speech": "Showing Claude on vibeos.", "deviceAction": {"type": "select_session", "key": "claude-code:s1"}},
+            self.nav,
+        )
+        self.assertEqual((self.nav.screen, self.nav.selected()["k"]), ("detail", "claude-code:s1"))
+        self.assertEqual(self.nav.message, "Showing Claude on vibeos.")
+        voice.apply_response({"speech": "Focus mode on.", "deviceAction": {"type": "focus", "on": True}}, self.nav)
+        self.assertTrue(self.nav.focus)
+        voice.apply_response(None, self.nav)
+        self.assertEqual(self.nav.message, "No answer from server.")
+
+    def test_unknown_device_actions_are_ignored(self):
+        before = (self.nav.screen, self.nav.cursor, self.nav.muted, self.nav.focus)
+        voice.apply_response({"speech": "x", "deviceAction": {"type": "approve", "key": "codex:t1"}}, self.nav)
+        self.assertEqual(before, (self.nav.screen, self.nav.cursor, self.nav.muted, self.nav.focus))
+
+
+class ButtonFallbackTest(unittest.TestCase):
+    def setUp(self):
+        self.nav = ui.Nav()
+        self.nav.set_summary(SUMMARY)
+
+    def test_hold_buttons_cover_voice_commands(self):
+        self.assertIsNone(self.nav.long_b())  # overview: mute
+        self.assertTrue(self.nav.muted)
+        self.nav.screen = "system"
+        self.nav.long_b()  # system: focus
+        self.assertTrue(self.nav.focus)
+        self.nav.screen = "overview"
+        self.nav.long_a()  # previous session from overview opens the last item
+        self.assertEqual((self.nav.screen, self.nav.cursor), ("sessions", 2))
+
+    def test_focus_mode_led_ignores_review_only(self):
+        review_only = dict(SUMMARY, sessions=[dict(SUMMARY["sessions"][1], att="review")])
+        self.assertEqual(ui.led_color(review_only, True, focus=False), 0xFFB000)
+        self.assertEqual(ui.led_color(review_only, True, focus=True), 0x00FF40)
+        self.assertEqual(ui.led_color(SUMMARY, True, focus=True), 0xFFB000)  # approval still alerts
+
+
+if __name__ == "__main__":
+    unittest.main()

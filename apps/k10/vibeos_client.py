@@ -8,8 +8,10 @@ except ImportError:  # pragma: no cover - very old MicroPython
     import usocket as socket
 
 
-def request(host, port, method, path, token, device_id, timeout=5):
-    """Returns (status_code, parsed_json_or_None). Raises OSError on network failure."""
+def request(host, port, method, path, token, device_id, timeout=5, body=None):
+    """Returns (status_code, parsed_json_or_None). `body` is JSON-encoded if given.
+    Raises OSError on network failure."""
+    payload = json.dumps(body).encode() if body is not None else b""
     addr = socket.getaddrinfo(host, port)[0][-1]
     s = socket.socket()
     s.settimeout(timeout)
@@ -17,9 +19,18 @@ def request(host, port, method, path, token, device_id, timeout=5):
         s.connect(addr)
         req = (
             "%s %s HTTP/1.0\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\n"
-            "X-Device-Id: %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        ) % (method, path, host, port, token, device_id)
-        s.send(req.encode())
+            "X-Device-Id: %s\r\n%sContent-Length: %d\r\nConnection: close\r\n\r\n"
+        ) % (
+            method,
+            path,
+            host,
+            port,
+            token,
+            device_id,
+            "Content-Type: application/json\r\n" if payload else "",
+            len(payload),
+        )
+        s.send(req.encode() + payload)
         chunks = []
         while True:
             data = s.recv(1024)

@@ -12,6 +12,8 @@ is unit-tested under CPython (`pnpm test:k10`).
 | `ui.py`              | Pure navigation/render/LED logic (no hardware imports)     |
 | `vibeos_client.py`   | Raw-socket HTTP client (MicroPython + CPython)             |
 | `config.example.py`  | Copy to `config.py` (gitignored)                           |
+| `voice.py` | Offline voice command table + dispatcher (no recognizer bound yet) |
+| `tools/probe.py` | Run once on the device: lists speech/audio APIs the firmware exposes |
 
 ## Setup
 
@@ -20,7 +22,7 @@ is unit-tested under CPython (`pnpm test:k10`).
 2. On the Mac, let the device reach the server: set `VIBEOS_HOST=0.0.0.0` in `.env`
    (the server refuses to start that way without a strong `VIBEOS_DEVICE_TOKEN`), then `pnpm start`.
 3. `cp config.example.py config.py` and fill in Wi-Fi, the Mac's LAN IP and the token.
-4. In Thonny (interpreter: ESP32), save `ui.py`, `vibeos_client.py`, `config.py` and `main.py`
+4. In Thonny (interpreter: ESP32), save `ui.py`, `vibeos_client.py`, `voice.py`, `config.py` and `main.py`
    to the device. `main.py` runs on boot.
 
 ## Controls
@@ -29,7 +31,8 @@ is unit-tested under CPython (`pnpm test:k10`).
 | ------------ | ---------------------------------------------------------------------- |
 | A            | Next screen (Overview → Sessions → Attention → System); next item in lists |
 | B            | Open (Overview → Attention/Sessions, list → Detail); back from Detail  |
-| Hold B ≥0.8s | Dismiss the selected session's attention flag (Attention/Detail)       |
+| Hold B ≥0.8s | Overview: mute · System: focus mode · Attention/Detail: dismiss attention |
+| Hold A ≥0.8s | Previous session |
 
 LEDs: red = failed session, yellow = attention needed, blue = agents working,
 green = sessions alive and idle, off = nothing active **or server unreachable** (screen shows OFFLINE).
