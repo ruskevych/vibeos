@@ -209,5 +209,93 @@ def export_stls():
     return files
 
 
+# ---------------------------------------------------------------- carabiner variant
+CARABINER_DEVICE = ["Front_Shell", "Carabiner_Back_Shell", "Button_Cap_A", "Button_Cap_B", "Battery_Retainer"]
+
+
+def carabiner_prop(xc=-0.48, y0=57.0, zc=-16.3, r_in=5.5, wire=2.0, length=38.0):
+    """Render-only wire loop (4 mm rod, 11 mm inside width) seated on the eye; a mesh, so show() hides it."""
+    import bmesh
+
+    old = bpy.data.objects.get("Carabiner_Prop")
+    if old:
+        bpy.data.objects.remove(old, do_unlink=True)
+    R = r_in + wire
+    path = []  # centreline in (y, z): bottom bend, back leg, top bend, front leg
+    for k in range(25):
+        a = math.pi * k / 24
+        path.append((y0 - R * math.sin(a), zc + R * math.cos(a)))
+    path.append((y0 + length / 2, zc - R))
+    for k in range(25):
+        a = math.pi * k / 24
+        path.append((y0 + length - R * math.sin(-a), zc - R * math.cos(a)))
+    path.append((y0 + length / 2, zc + R))
+    bm = bmesh.new()
+    rings = []
+    n = len(path)
+    for i, (y, z) in enumerate(path):
+        y1, z1 = path[(i + 1) % n]
+        y_, z_ = path[i - 1]
+        t = Vector((0, y1 - y_, z1 - z_)).normalized()
+        nrm = Vector((0, -t.z, t.y))
+        rings.append([bm.verts.new(Vector((xc, y, z)) + wire * (math.cos(2 * math.pi * j / 16) * Vector((1, 0, 0)) + math.sin(2 * math.pi * j / 16) * nrm)) for j in range(16)])
+    for i in range(n):
+        a, b = rings[i], rings[(i + 1) % n]
+        for j in range(16):
+            bm.faces.new((a[j], a[(j + 1) % 16], b[(j + 1) % 16], b[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Carabiner_Prop")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Carabiner_Prop", me)
+    SC.collection.objects.link(ob)
+    ob.color = (0.72, 0.74, 0.77, 1)
+    for p in me.polygons:
+        p.use_smooth = True
+    return ob
+
+
+def render_carabiner():
+    """11: hanging from a carabiner, front three-quarter. 12: the eye from the back and top."""
+    reset_positions()
+    setup()
+    bpy.data.objects["Carabiner_Back_Shell"].color = COLORS["Back_Shell"]
+    cam = camera()
+    prop = carabiner_prop()
+    board = ["K10_Board_Ref"]
+    hang = Matrix.Rotation(math.pi / 2, 4, "X")  # model +Y (top edge) up, screen towards -Y
+    restore = transformed(CARABINER_DEVICE + board + ["Carabiner_Prop"], hang)
+    show(CARABINER_DEVICE + board + ["Carabiner_Prop"])
+    look(cam, (170, -240, 120), (0, 0, 22), lens=62)
+    shot(cam, "11_carabiner_hanging.png")
+    show(CARABINER_DEVICE)
+    look(cam, (120, 190, 160), (-0.5, 12, 40), lens=85)
+    shot(cam, "12_carabiner_eye.png")
+    restore()
+    bpy.data.objects.remove(prop, do_unlink=True)
+
+
+def export_carabiner_stl():
+    """Back down, like Back_Shell; centred in X/Y and sitting on z = 0."""
+    name = "Carabiner_Back_Shell"
+    me = bpy.data.objects[name].data.copy()
+    lo = [min(v.co[i] for v in me.vertices) for i in range(3)]
+    hi = [max(v.co[i] for v in me.vertices) for i in range(3)]
+    me.transform(Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])))
+    tmp = bpy.data.objects.new(name + "_export", me)
+    SC.collection.objects.link(tmp)
+    bpy.ops.object.select_all(action="DESELECT")
+    tmp.select_set(True)
+    bpy.context.view_layer.objects.active = tmp
+    path = os.path.join(HERE, "stl", f"k10_{name.lower()}.stl")
+    bpy.ops.wm.stl_export(filepath=path, export_selected_objects=True, ascii_format=False, apply_modifiers=True, global_scale=1.0, use_scene_unit=False)
+    bpy.data.objects.remove(tmp, do_unlink=True)
+    bpy.data.meshes.remove(me)
+    return {os.path.basename(path): [round(h - l, 2) for l, h in zip(lo, hi)]}
+
+
 render_all()
 result = {"stl": export_stls()}
+if bpy.data.objects.get("Carabiner_Back_Shell"):
+    render_carabiner()
+    result["stl"].update(export_carabiner_stl())

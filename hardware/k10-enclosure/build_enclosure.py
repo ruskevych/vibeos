@@ -438,6 +438,58 @@ def build_cradle():
     return base
 
 
+# ---------------------------------------------------------------- carabiner back-shell variant
+# Optional back shell with a D-shaped carabiner eye on the top edge (+Y). The eye is a flat
+# plate in the bottom (bed-side) layers of the back shell; the slot runs along Z, so it prints
+# with vertical walls and no bridge, and the hanging load (+Y) stays in the layer plane.
+# Placement on the top face: centred on the device (x -0.48), between the lanyard channel
+# (x -29.48) and the "CHG" label (x >= 14.5); the band ends at z -13.3, below the K10 USB-C
+# recess (z >= -3.6), the "USB" label (z >= -7.6) and the charge-port recess (z >= -12.75).
+CB_XC = USB_K10[0]  # eye centred on the device's centre of mass line: it hangs level
+CB_Z = (ZK, -13.3)  # eye thickness 6.0 mm, bed side
+CB_RI, CB_RO = 6.0, 11.0  # slot / outer arch radius -> 5 mm bar around the carabiner
+CB_FLOOR, CB_RFI = 0.5, 1.5  # slot floor pad above the top face, fillets inside the slot
+CB_RF = CB_FLOOR + CB_RFI  # concave root fillets outside (centres level with the arch centre)
+CB_C, CB_CS = 1.0, 0.6  # 45-degree chamfers: outer edges / slot edges
+CB_YIN = YT - 2.2  # eye base sunk into the 2.4 mm top wall (inner face y 41.8)
+
+
+def _arc(cx, cy, r, a0, a1, n):
+    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+
+
+def carabiner_outline(g):
+    """Outer eye outline (x, y), CCW, inset by g; arc centres stay fixed so every g has the same points."""
+    yc = YT + CB_RF
+    xl, xr = CB_XC - CB_RO - CB_RF, CB_XC + CB_RO + CB_RF  # root fillet centres
+    pts = [(xl, CB_YIN), (xr, CB_YIN)]
+    pts += _arc(xr, yc, CB_RF + g, 270, 180, 6)
+    pts += _arc(CB_XC, yc, CB_RO - g, 0, 180, 32)[1:-1]
+    pts += _arc(xl, yc, CB_RF + g, 360, 270, 6)
+    return pts
+
+
+def carabiner_slot(g):
+    """D-shaped slot (x, y), CCW, grown by g: flat floor CB_FLOOR above the top face, round arch."""
+    yc = YT + CB_RF
+    pts = _arc(CB_XC + CB_RI - CB_RFI, yc, CB_RFI + g, 270, 360, 6)
+    pts += _arc(CB_XC, yc, CB_RI + g, 0, 180, 32)[1:-1]
+    pts += _arc(CB_XC - CB_RI + CB_RFI, yc, CB_RFI + g, 180, 270, 6)
+    return pts
+
+
+def build_carabiner_back():
+    """Back shell + carabiner eye. Same geometry as build_back() below the top face."""
+    shell = build_back()
+    shell.name = "Carabiner_Back_Shell"
+    z0, z1 = CB_Z
+    eye = loft("cb_eye", [(z0, carabiner_outline(CB_C)), (z0 + CB_C, carabiner_outline(0)), (z1 - CB_C, carabiner_outline(0)), (z1, carabiner_outline(CB_C))])
+    slot = loft("cb_slot", [(z0 - 1, carabiner_slot(CB_CS + 1)), (z0 + CB_CS, carabiner_slot(0)), (z1 - CB_CS, carabiner_slot(0)), (z1 + 1, carabiner_slot(CB_CS + 1))])
+    diff(eye, slot)
+    union(shell, eye)
+    return shell
+
+
 # ---------------------------------------------------------------- run
 def clear_parts():
     for name in (PARTS, TMP):
@@ -484,6 +536,7 @@ def build_all():
     col(PARTS)
     col(TMP)
     parts = [build_front(), build_back(), build_cap("A"), build_cap("B"), build_retainer(), build_cradle()]
+    parts.append(build_carabiner_back())  # optional variant, same place as Back_Shell
     tmp = bpy.data.collections.get(TMP)
     leftovers = [o.name for o in tmp.objects] if tmp else []
     return {p.name: check_manifold(p) for p in parts}, leftovers

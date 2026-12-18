@@ -312,6 +312,82 @@ the 14.1 mm callout: the round part on the back is 14.1 mm from the USB edge.
 - **Measure these parts and change the parameters** at the top of `build_enclosure.py` if
   yours differ.
 
+## Carabiner variant (optional)
+
+| ![Hanging from a carabiner](previews/11_carabiner_hanging.png) | ![Carabiner eye, back view](previews/12_carabiner_eye.png) |
+| -------------------------------------------------------------- | ---------------------------------------------------------- |
+
+An alternative back shell, `stl/k10_carabiner_back_shell.stl`, with a D-shaped eye on the top
+edge so the device clips onto a bag strap or belt loop with a small carabiner. Print it instead
+of `k10_back_shell.stl`; every other part, the screws and the assembly are unchanged. Below the
+top face it is identical to the normal back shell (checked vertex for vertex).
+
+`build_carabiner_back()` in `build_enclosure.py` builds it as `Carabiner_Back_Shell`, in the same
+place as `Back_Shell`. `render_previews.py` renders previews 11–12 and exports its STL. The
+saved `k10_enclosure.blend` doesn't contain it yet: run the build script to get it.
+
+**The eye**
+
+- Centred on the device (x −0.48), so the device hangs level. The arch is round, so the
+  carabiner slides to its top and stays there.
+- Slot: 12 mm wide, 7.5 mm high at the centre, 6 mm deep. That fits a carabiner rod up to
+  about 6 mm.
+- Bar around the carabiner: 5 × 6 mm. The carabiner's gate must open at least 5 mm and its
+  inside must be wider than 6 mm, which most mini carabiners (about 40–50 mm long) meet.
+- It sticks out 13 mm above the top edge; the part is 101.4 mm long instead of 88.4.
+- It sits in the bottom 6 mm of the back shell (the back face side), between the lanyard
+  channel and the "CHG" label. It stays below the K10 USB-C opening, the "USB" label and the
+  charge-port recess, so all three are unchanged. The charge port is free to use while the
+  device hangs. The K10 USB-C port is directly below the carabiner: a plug may fit beside a thin
+  carabiner (about 3 mm of space in the model), but you'll probably need to unclip to program
+  the board.
+- The lanyard channel stays. It's clear of the eye and gives a second option (wrist strap or
+  backup tether), and keeping it means the shell is unchanged elsewhere.
+
+**Printing**
+
+- The same orientation and settings as the back shell: back down, no supports. The eye lies
+  flat on the bed and adds about 140 mm² of bed contact.
+- The slot runs straight up, so there is no bridge. Its walls are vertical. The edges have 45°
+  chamfers (1.0 mm outside, 0.6 mm on the slot), which also blunt the edge the carabiner
+  rubs on. The checker found no new faces steeper than 45°.
+- Use at least 4 perimeters. The bar is 5 mm wide, so 4 perimeters per side make it almost
+  solid PETG. 100% infill for the eye region (a modifier volume) is a cheap extra.
+
+**Why it is strong enough**
+
+- **Layer lines are not pulled apart.** The device hangs from the eye, so the load runs along
+  +Y. In print orientation that is in the layer plane: each layer of the bar, the legs and the
+  root is one continuous loop of extrusion, carrying load along the filament. FDM parts are
+  weakest across layers, and no layer interface is in tension under a hanging load.
+- **The load goes straight into the back plate.** The eye is in the same layers as the 2 mm
+  back plate and the 2.4 mm top wall it joins, so the load flows within each layer into the
+  plate and walls. An eye at mid-height, or one on the back face, would hang off layer bonds.
+- **Wide root, no sharp corners.** The eye's base is 26 mm wide and is sunk 2.2 mm into the
+  top wall. Each leg is 5 mm wide, with 2 mm concave fillets where the outside meets the top
+  face and 1.5 mm fillets in the slot corners, where the legs would otherwise crack first.
+- **Estimate (hand calculation, not tested):**
+  - The device weighs about 150–170 g: printed parts about 45–65 g, 103450 cell about 40 g,
+    and the K10 board, charge module and wiring assumed at about 60 g.
+  - The weak point is bending at the crown of the arch, M ≈ 0.32·P·R with R = 8.5 mm.
+    The section modulus is 25 mm³.
+  - With PETG taken as 30 MPa in the layer plane (well below datasheet values, to allow for
+    FDM), the crown yields at roughly 250–300 N. That is about 25–30 kgf, or roughly 150 times
+    the device's weight.
+  - The legs (2 × 30 mm²) and the root are stronger than the crown.
+  - A sideways pull (the strap pulling the device away from the bag) bends the eye across its
+    6 mm thickness. That stress still runs along the layers, with only shear between them.
+- **What it is not for:** climbing or load-rated use. The weak case is a sharp snag or twist
+  that pries the eye; PETG bends before it snaps, which is why PETG and not PLA.
+- **How it hangs:** the eye is on the back side of the case, behind the centre of mass. The
+  device hangs with its screen tipped up by a few degrees (about 8° estimated), and its back
+  rests against the bag.
+
+**Not verified:** the eye has not been printed or load-tested, and was not tried with real
+carabiners. The strength figures are hand estimates. The fit in the desk cradle was not
+checked in Blender: the cradle holds only the lower half of the device, so the eye should not
+interfere.
+
 ## Design notes and credits
 
 Ideas were taken from these projects (no geometry was copied; everything was modelled from
