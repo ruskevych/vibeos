@@ -36,8 +36,10 @@ screen checked by eye. **Neither run on K10 hardware.**
 - On the device, check the VOS-065 items listed under VOS-020: corner pixels and `HINT` text on
   the real LCD, glyph widths/baseline (`CW`, `ADV`, `MID`), half-drawn regions before
   `show_draw()`, screen-change and blink timing, stalls during the 3 s poll (VOS-066).
-- The K10 screen images in `docs/media/k10-screens/` and `site/media/screen-*.webp` must match
-  the current preview (`python3 apps/k10/tools/preview.py`).
+- K10 screen images were regenerated from the VOS-065 preview (`docs/media/k10-screens/*.png`,
+  `site/media/screen-*.webp`; recipe in `docs/design/blender-render-notes.md` and
+  `site/README.md`). The Blender product renders (`k10-hero`, `k10-lineup`, `k10-screens.jpg`, …)
+  still show the pre-VOS-065 screens on the device glass; re-render only if that matters.
 
 ## Exact next step
 
