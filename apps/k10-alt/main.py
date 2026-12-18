@@ -53,7 +53,8 @@ def draw(tick, progress=0):
         fill(x, y, w, h, bg)
         for kind, x, y, first, second, value in ops:
             if kind == "t":
-                screen.draw_text(text=value, x=x, y=y, font_size=first, color=second)
+                for left, top, run in view.chip_runs(x, y, value, first):
+                    screen.draw_text(text=run, x=left, y=top, font_size=first, color=second)
             else:
                 fill(x, y, first, second, value)
     if dirty:

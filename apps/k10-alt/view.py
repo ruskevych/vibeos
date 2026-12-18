@@ -29,6 +29,20 @@ def text(ops, x, y, value, color=PAPER, size=16, end=RIGHT, center=False):
         ops.append(("t", x, y, size, color, value))
 
 
+def chip_runs(x, y, value, size):
+    """Align the K10 font's raised descenders. The SVG font already has a baseline."""
+    offset = 1 if size == 16 else 2
+    start = 0
+    low = value[0] in "gjpqy"
+    for i, c in enumerate(value):
+        if (c in "gjpqy") != low:
+            run = value[start:i]
+            yield x, y + (offset if low else -offset), run
+            x += width(run, size)
+            start, low = i, not low
+    yield x, y + (offset if low else -offset), value[start:]
+
+
 def rect(ops, x, y, w, h, color):
     ops.append(("r", x, y, w, h, color))
 
@@ -51,7 +65,10 @@ def top(nav, regions, title):
     color = MINT if nav.online else ROSE
     if nav.muted or nav.focus:
         text(ops, 146, 9, ("M" if nav.muted else "") + ("F" if nav.focus else ""), GOLD, end=168)
-    text(ops, 169, 9, "LIVE" if nav.online else "OFFLINE", color)
+    if nav.online is None:
+        text(ops, 169, 9, "WAIT", MUTED)
+    else:
+        text(ops, 169, 9, "LIVE" if nav.online else "OFFLINE", color)
     if nav.online:
         for i in range(3):
             rect(ops, 208 + 6 * i, 16 - i * 3, 4, 5 + i * 3, color)
@@ -106,6 +123,16 @@ def track(ops, y, selected, total, color, needed=0):
         rect(ops, x, y, end - x, 4, c)
 
 
+def task_text(session):
+    # Older summaries may end mid-block, before the original task is available.
+    task = (session.get("t") or "").strip()
+    if task.startswith("<task-notification>"):
+        return "Background task update"
+    if task.startswith("<system-reminder>"):
+        return ""
+    return task
+
+
 def home(nav, regions, tick):
     mood = ui.mood(nav)
     top(nav, regions, "vibo  /  " + mood)
@@ -117,7 +144,9 @@ def home(nav, regions, tick):
     kind = nav.track[nav.index][0]
     item = nav.item()
     color = GOLD if nav.index < nav.needed else MINT
-    if not nav.online:
+    if nav.online is None:
+        tag, title, info = "STARTUP", "Connecting", "Wi-Fi and server"
+    elif not nav.online:
         color = ROSE
         tag, title, info = "NO SIGNAL", "Reconnecting", nav.error
     elif kind == "system":
@@ -130,7 +159,7 @@ def home(nav, regions, tick):
     else:
         tag = "QUESTION" if kind == "question" else (item.get("att") or item["s"]).upper()
         title = item["p"]
-        info = item.get("why") or item.get("t") or item["a"]
+        info = item.get("why") or task_text(item) or item["a"]
     track(ops, 169, nav.index, len(nav.track), color, nav.needed)
     tag_end = RIGHT
     if nav.online:
@@ -218,7 +247,7 @@ def session(nav, regions):
     color = GOLD if s.get("att") else SKY
     text(ops, M, 102, s["s"].replace("_", " ").upper(), color)
     rect(ops, M, 124, RIGHT - M, 3, color)
-    paragraph(ops, 140, s.get("t") or "No task reported.", 3)
+    paragraph(ops, 140, task_text(s) or "No task reported.", 3)
     paragraph(ops, 199, s.get("why") or "No alerts.", 2, color)
     if s.get("att") == "approval":
         text(ops, M, 250, "Approve only in terminal", MUTED)

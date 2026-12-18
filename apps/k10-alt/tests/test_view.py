@@ -41,6 +41,50 @@ def layouts():
 
 
 class Display(unittest.TestCase):
+    def test_truncated_legacy_task_markup_on_home_and_details(self):
+        for task, home, details in (
+            ("<task-notification>\\n<task-id>demo...", "Background task update", "Background task update"),
+            (" <system-reminder>Linked...", "claude-code", "No task reported."),
+            ("Review <button> labels", "Review <button> labels", "Review <button> labels"),
+        ):
+            session = preview.stock.sess("demo", "web", "completed", t=task)
+            nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
+            for y, expected in ((234, home), (140, details)):
+                rows = [op[-1] for r in view.frame(nav, {})[1] for op in r[-1]
+                        if op[0] == "t" and op[2] == y]
+                self.assertEqual(rows, [expected])
+                nav.tap("b")
+
+    def test_startup_is_not_a_lost_connection(self):
+        nav = ui.Nav()
+
+        def labels():
+            return [op[-1] for r in view.frame(nav, {})[1] for op in r[-1] if op[0] == "t"]
+
+        first = labels()
+        self.assertIn("Connecting", first)
+        self.assertFalse({"OFFLINE", "Lost the server.", "NO SIGNAL", "Reconnecting"}.intersection(first))
+        nav.offline("Check Wi-Fi and server.")
+        self.assertIn("Reconnecting", labels())
+        nav.update(preview.WORKING)
+        self.assertIn("LIVE", labels())
+
+    def test_chip_descenders_share_the_lowercase_top_and_preserve_width(self):
+        for size, normal_top, raised_top, dot_top in ((16, 9, 7, 5), (24, 10, 6, 2)):
+            for value in ("Reconnecting", "Connecting", "gypqj", "landing-page-c9..."):
+                runs = list(view.chip_runs(14, 39, value, size))
+                self.assertEqual("".join(run for _, _, run in runs), value)
+                left = 14
+                for x, y, run in runs:
+                    self.assertEqual(x, left)
+                    for c in run:
+                        if c == "j":
+                            self.assertEqual(y + dot_top, 45 if size == 16 else 43)
+                        elif c in "gnpqy":
+                            self.assertEqual(y + (normal_top if c == "n" else raised_top), 47)
+                    left += view.width(run, size)
+                self.assertEqual(left, 14 + view.width(value, size))
+
     def test_measured_titles_clip_before_the_firmware_wraps(self):
         # Full string advances measured independently with lv.text_get_width on 0.9.8.
         for title, pixels, clipped in (
@@ -96,6 +140,9 @@ class Display(unittest.TestCase):
                         strip = (u, v, 240 - u, a + 2)
                         self.assertFalse(any(overlaps(strip, r) for r in previous), (context, value))
                         p, q = view.width(value, a), a + 2
+                        for left, top, run in view.chip_runs(u, v, value, a):
+                            self.assertTrue(y <= top and top + q <= y + h, (context, run))
+                            self.assertLessEqual(left + view.width(run, a), view.RIGHT)
                         self.assertLessEqual(u + p, view.RIGHT, (context, value))
                         if name == "keys":
                             self.assertFalse(value.endswith("..."), (context, value))

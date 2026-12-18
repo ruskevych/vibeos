@@ -87,6 +87,7 @@ def scenarios():
 
 
 def extras():
+    yield "home-startup", ui.Nav(), {}
     long_name = stock.sess("demo:2", "landing-page-c94987", "working",
                            t="Check that the project title stays above this summary.", ago=50)
     for name in ("home-long-title", "session-long-title"):

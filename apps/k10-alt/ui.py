@@ -11,6 +11,8 @@ def working(s):
 
 
 def mood(nav):
+    if nav.online is None:
+        return "thinking"
     if not nav.online:
         return "offline"
     if nav.screen == "confirm":
@@ -36,6 +38,8 @@ def mood(nav):
 
 
 def speech(nav):
+    if nav.online is None:
+        return "Just a moment."
     if nav.message:
         return nav.message
     face = mood(nav)
@@ -139,7 +143,8 @@ def lines(value):
 class Nav:
     def __init__(self, voice=False):
         self.has_voice = voice
-        self.online = self.focus = self.muted = False
+        self.online = None  # The first poll has not completed yet.
+        self.focus = self.muted = False
         self.screen = "home"
         self.summary = {}
         self.sessions, self.actions = [], []
@@ -151,7 +156,7 @@ class Nav:
         self.picks = []
         self.rows, self.page = [], 0
         self.remaining = None
-        self.error = "Connecting"
+        self.error = ""
 
     def home(self, message="", flash=""):
         self.screen = "home"

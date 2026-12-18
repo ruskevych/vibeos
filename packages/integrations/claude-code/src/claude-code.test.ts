@@ -59,6 +59,18 @@ describe('normalizeHook', () => {
     expect(applyEvent(applyEvent(undefined, task), update).currentTask).toBe('Check API_KEY=***');
   });
 
+  it('keeps task notifications out of the current task', () => {
+    // Sanitized example written from observation of the K10 summary, not a captured hook.
+    const hook = { hook_event_name: 'UserPromptSubmit', session_id: 'demo' };
+    const notice = '<task-notification>\n<task-id>demo</task-id>\n</task-notification>';
+    const prompt = notice + 'Review the layout<system-reminder>Internal</system-reminder>';
+    const task = normalizeHook({ ...hook, prompt }, at)!;
+    expect(task.payload.text).toBe('Review the layout');
+    const update = normalizeHook({ ...hook, prompt: notice }, at)!;
+    expect(update.payload).not.toHaveProperty('text');
+    expect(applyEvent(applyEvent(undefined, task), update).currentTask).toBe('Review the layout');
+  });
+
   it('produces stable ids for identical payloads (dedup)', () => {
     expect(normalizeHook(fixture[0], at)!.id).toBe(normalizeHook(fixture[0], new Date())!.id);
   });

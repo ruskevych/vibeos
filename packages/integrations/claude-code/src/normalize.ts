@@ -53,7 +53,7 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
       return { type: 'session.ended', payload: { reason: h.reason } };
     case 'UserPromptSubmit': {
       const prompt = s(h.prompt)
-        ?.replace(/<system-reminder>.*?<\/system-reminder>/gs, '')
+        ?.replace(/<(system-reminder|task-notification)>.*?<\/\1>/gs, '')
         .trim();
       return {
         type: 'prompt.submitted',
