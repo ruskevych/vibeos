@@ -14,7 +14,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/dashboard/public/**/*.js'],
+    files: ['apps/dashboard/public/**/*.js', 'site/**/*.js'],
     languageOptions: { globals: { ...globals.browser } },
   },
 );

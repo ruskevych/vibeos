@@ -17,6 +17,13 @@
     "checkJs": true,
     "resolveJsonModule": true
   },
-  "include": ["apps/server", "apps/dashboard/public", "packages", "scripts", "*.config.ts"],
+  "include": [
+    "apps/server",
+    "apps/dashboard/public",
+    "site/js",
+    "packages",
+    "scripts",
+    "*.config.ts"
+  ],
   "exclude": ["**/node_modules"]
 }

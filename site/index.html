@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VibeOS: who needs you? A command center for your AI coding agents</title>
+    <meta
+      name="description"
+      content="VibeOS is a local-first command center for Claude Code and Codex, with a web dashboard and a UNIHIKER K10 desk buddy that tells you which agent needs you. Open source, MIT."
+    />
+    <meta name="theme-color" content="#0f0f0f" />
+    <meta property="og:title" content="VibeOS" />
+    <meta
+      property="og:description"
+      content="A local-first command center for your AI coding agents, with a desk buddy that tells you who needs you."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="media/robot-idle.webp" type="image/webp" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="content/release.js" defer></script>
+    <script src="content/features.js" defer></script>
+    <script src="content/roadmap.js" defer></script>
+    <script src="content/news.js" defer></script>
+    <script src="js/main.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <nav class="wrap top-row" aria-label="Main">
+        <a class="brand" href="#top" aria-label="VibeOS, back to top">
+          <img src="media/robot-idle.webp" alt="" width="28" height="28" />
+          <span>VibeOS</span>
+          <span class="pill" data-release="pill">pre-release</span>
+        </a>
+        <ul class="nav-links">
+          <li><a href="#features">Features</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#start">Get started</a></li>
+          <li><a href="#security">Security</a></li>
+          <li><a href="#roadmap">Roadmap</a></li>
+          <li><a href="#news">News</a></li>
+          <li>
+            <a class="nav-gh" href="https://github.com/ruskevych/vibeos">GitHub</a>
+          </li>
+        </ul>
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="prompt"><span class="c-accent">❯</span> vibeos status</p>
+            <h1 id="hero-title">
+              Your agents are working.<br /><span class="c-accent">One of them needs you.</span>
+            </h1>
+            <p class="lead">
+              VibeOS is a local-first command center for Claude Code and Codex. It watches every
+              agent session on your Mac and works out which ones need you: an approval, a question,
+              a failure or finished work to review. You see them on a web dashboard and on
+              <strong>vibo</strong>, a small robot on a UNIHIKER K10 in a 3D-printed case.
+            </p>
+            <div class="cta">
+              <a class="btn btn-primary" href="https://github.com/ruskevych/vibeos">
+                <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
+                  <path
+                    fill="currentColor"
+                    d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+                  />
+                </svg>
+                GitHub
+              </a>
+              <a class="btn" data-release="link" href="https://github.com/ruskevych/vibeos/releases"
+                >Latest release</a
+              >
+              <a class="btn" href="https://github.com/ruskevych/vibeos/blob/main/docs/SETUP.md"
+                >Setup guide</a
+              >
+            </div>
+            <ul class="facts">
+              <li>Local only, no accounts</li>
+              <li>Never auto-approves</li>
+              <li>MIT licensed</li>
+            </ul>
+            <p class="honest" data-release="summary">
+              Pre-release. The server, hooks and dashboard work; the K10 client has not run on real
+              hardware yet.
+            </p>
+          </div>
+          <figure class="hero-media">
+            <img
+              src="media/k10-hero.webp"
+              width="1600"
+              height="900"
+              alt="Three VibeOS K10 devices in printed cases: one on a desk cradle showing an agent question, one on a fold-out kickstand showing the robot and the needs-you queue, one lying flat."
+              fetchpriority="high"
+            />
+            <figcaption>Render of the printed case. The board is a stand-in model.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- What it answers -->
+      <section class="section" id="answers" aria-labelledby="answers-title">
+        <div class="wrap">
+          <p class="kicker">// three questions</p>
+          <h2 id="answers-title">What it answers</h2>
+          <div class="cards-3">
+            <article class="card answer">
+              <img src="media/robot-thinking.webp" alt="" width="96" height="96" loading="lazy" />
+              <h3>What are my agents doing?</h3>
+              <p>
+                Every Claude Code and Codex session on your Mac, live: the project, the last prompt,
+                the tool running now and how long it has been going.
+              </p>
+              <pre
+                class="term"
+                aria-label="Example session list"
+              ><code><span class="c-green">●</span> billing  claude  Bash   2m
+<span class="c-blue">●</span> web      codex   think  40s
+<span class="c-dim">○</span> docs     claude  done   5m</code></pre>
+            </article>
+            <article class="card answer">
+              <img src="media/robot-alert.webp" alt="" width="96" height="96" loading="lazy" />
+              <h3>Who needs me?</h3>
+              <p>
+                One queue, sorted by urgency: approvals, questions, failures and finished work, each
+                with its reason and how long it has waited.
+              </p>
+              <pre
+                class="term"
+                aria-label="Example needs-you queue"
+              ><code><span class="c-yellow">?</span> vibeos   question  12s
+  <span class="c-dim">Which chart library?</span>
+<span class="c-red">!</span> billing  failed    40s</code></pre>
+            </article>
+            <article class="card answer">
+              <img src="media/robot-happy.webp" alt="" width="96" height="96" loading="lazy" />
+              <h3>What should I do next?</h3>
+              <p>
+                Answer a question with two buttons, confirm a queued action by holding one, or copy
+                the command that resumes the session in your terminal.
+              </p>
+              <pre
+                class="term"
+                aria-label="Example action"
+              ><code><span class="c-accent">❯</span> 2. Chart.js
+  <span class="c-dim">hold B to send</span></code></pre>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Device -->
+      <section class="section alt" id="device" aria-labelledby="device-title">
+        <div class="wrap">
+          <p class="kicker">// the desk buddy</p>
+          <h2 id="device-title">vibo, on a UNIHIKER K10</h2>
+          <p class="section-lead">
+            Two keys do everything. <kbd>A</kbd> moves (hold: previous). <kbd>B</kbd> picks.
+            Anything that changes state, such as sending an answer or running a confirmed action,
+            needs <kbd>B</kbd> <strong>held down</strong>. vibo’s face follows the mood of your
+            agents.
+          </p>
+          <ul class="screens">
+            <li>
+              <figure>
+                <img
+                  src="media/screen-home-needs-you.webp"
+                  width="240"
+                  height="320"
+                  loading="lazy"
+                  alt="K10 home screen: the robot says one agent waits for approval; the needs-you card shows a question from Claude in the vibeos project."
+                />
+                <figcaption>home: needs you</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <img
+                  src="media/screen-question.webp"
+                  width="240"
+                  height="320"
+                  loading="lazy"
+                  alt="K10 question screen: which chart library, with options and next/pick keys."
+                />
+                <figcaption>answer a question</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <img
+                  src="media/screen-confirm.webp"
+                  width="240"
+                  height="320"
+                  loading="lazy"
+                  alt="K10 confirm screen: send to Claude (web): run the tests, expires in 1:44, hold B to confirm; voice never confirms."
+                />
+                <figcaption>hold B to confirm</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <img
+                  src="media/screen-home-working.webp"
+                  width="240"
+                  height="320"
+                  loading="lazy"
+                  alt="K10 home screen: the robot says two agents are at work; the web session is working on adding pagination."
+                />
+                <figcaption>agents at work</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <img
+                  src="media/screen-session.webp"
+                  width="240"
+                  height="320"
+                  loading="lazy"
+                  alt="K10 session detail: a Codex approval in the billing project to run pnpm db:migrate, with back and hold-to-dismiss keys."
+                />
+                <figcaption>session detail</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <img
+                  src="media/screen-voice-reply.webp"
+                  width="240"
+                  height="320"
+                  loading="lazy"
+                  alt="K10 voice screen: you asked what needs me; the robot answers that vibeos asks which library and billing needs approval to run the migration."
+                />
+                <figcaption>voice reply</figcaption>
+              </figure>
+            </li>
+          </ul>
+          <p class="note">
+            These screens are rendered off-device from the K10 client’s own display list, not
+            photographed. The client has not run on real hardware yet.
+          </p>
+        </div>
+      </section>
+
+      <!-- Features (data: content/features.js) -->
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="wrap">
+          <p class="kicker">// features</p>
+          <h2 id="features-title">What’s in it</h2>
+          <p class="section-lead">Each feature says how far it has been verified.</p>
+          <ul class="legend" aria-label="Status legend">
+            <li><span class="badge s-works">works</span> verified end to end</li>
+            <li><span class="badge s-partial">partly verified</span> some paths not tried live</li>
+            <li>
+              <span class="badge s-unverified">not verified live</span> built and tested with mocks
+            </li>
+            <li>
+              <span class="badge s-hardware">not yet on hardware</span> no real K10 or print yet
+            </li>
+          </ul>
+          <div class="feature-groups" data-render="features">
+            <noscript>
+              <p class="noscript">
+                The feature list is loaded by JavaScript. Without it, read the
+                <a href="https://github.com/ruskevych/vibeos#features"
+                  >feature list in the README</a
+                >
+                and the <a href="https://github.com/ruskevych/vibeos#status">status section</a>.
+              </p>
+            </noscript>
+          </div>
+        </div>
+      </section>
+
+      <!-- How it works -->
+      <section class="section alt" id="how" aria-labelledby="how-title">
+        <div class="wrap">
+          <p class="kicker">// architecture</p>
+          <h2 id="how-title">How it works</h2>
+          <div class="how-grid">
+            <pre
+              class="term diagram"
+              role="img"
+              aria-label="Data flow: Claude Code, Codex and your own agent send events; they are normalized into AgentEvents, stored in SQLite and reduced into sessions and attention, which go to the dashboard over WebSocket and to the K10 by polling."
+            ><code>Claude Code ──┐  HTTP hooks
+Codex ────────┤  hooks / app-server
+your agent ───┤  POST /api/events
+              ▼
+        normalize*()
+              ▼
+     AgentEvent → SQLite
+              ▼
+           reducer
+              ▼
+    sessions + attention
+              ├──► dashboard (WebSocket)
+              └──► K10 (polls a snapshot)</code></pre>
+            <ol class="steps">
+              <li>
+                <strong>Observe.</strong> Agents report through hooks they already have. Claude Code
+                uses native HTTP hooks; Codex uses hooks or its app-server.
+              </li>
+              <li>
+                <strong>Normalize.</strong> Each integration is one pure function from the agent’s
+                payload to a small shared event shape. The core never sees agent-specific fields.
+              </li>
+              <li>
+                <strong>Reduce.</strong> Events go into SQLite. One reducer works out each session’s
+                status and what needs you.
+              </li>
+              <li>
+                <strong>Push.</strong> The dashboard gets live updates over WebSocket. The K10 polls
+                one compact snapshot, so it stays stateless.
+              </li>
+            </ol>
+          </div>
+          <p class="note">
+            Fastify, built-in <code>node:sqlite</code> and plain ES modules. TypeScript runs
+            directly through Node’s type stripping, so there is no build step. More in
+            <a href="https://github.com/ruskevych/vibeos/blob/main/docs/ARCHITECTURE.md"
+              >ARCHITECTURE.md</a
+            >.
+          </p>
+        </div>
+      </section>
+
+      <!-- Get started -->
+      <section class="section" id="start" aria-labelledby="start-title">
+        <div class="wrap">
+          <p class="kicker">// about 20 minutes</p>
+          <h2 id="start-title">Get started</h2>
+          <p class="section-lead">
+            You need a Mac (the server also runs on Linux) with Node.js 24 or later, pnpm 10, and
+            Claude Code or Codex. Steps 1 to 3 give you the dashboard; step 4 adds the K10.
+          </p>
+          <ol class="start">
+            <li class="card">
+              <h3><span class="num">1</span> Get it and start the server</h3>
+              <pre class="term"><code>git clone https://github.com/ruskevych/vibeos.git
+cd vibeos
+pnpm install
+pnpm bootstrap
+pnpm start     <span class="c-dim"># http://localhost:7420</span></code></pre>
+            </li>
+            <li class="card">
+              <h3><span class="num">2</span> Connect your agents</h3>
+              <pre
+                class="term"
+              ><code>pnpm hooks:install         <span class="c-dim"># Claude Code</span>
+pnpm codex-hooks:install   <span class="c-dim"># Codex, then trust in /hooks</span></code></pre>
+              <p>Both back up your config first and accept <code>--dry-run</code>.</p>
+            </li>
+            <li class="card">
+              <h3><span class="num">3</span> Look around</h3>
+              <pre
+                class="term"
+              ><code>pnpm demo      <span class="c-dim"># fake sessions</span></code></pre>
+              <p>Or start a new agent session: it shows up within a second or two.</p>
+            </li>
+            <li class="card">
+              <h3><span class="num">4</span> Add the K10 <span class="c-dim">(optional)</span></h3>
+              <p>
+                Flash DFRobot’s K10 MicroPython firmware, set <code>VIBEOS_HOST=0.0.0.0</code> in
+                <code>.env</code>, plug the K10 in and run:
+              </p>
+              <pre class="term"><code>pnpm k10:install</code></pre>
+              <p>
+                No repo on that machine? Use
+                <a data-release="asset" href="https://github.com/ruskevych/vibeos/releases"
+                  >the K10 zip from the latest release</a
+                >
+                with Thonny.
+              </p>
+            </li>
+          </ol>
+          <div class="cta">
+            <a
+              class="btn btn-primary"
+              href="https://github.com/ruskevych/vibeos/blob/main/docs/SETUP.md"
+              >Full setup guide</a
+            >
+            <a class="btn" data-release="link" href="https://github.com/ruskevych/vibeos/releases"
+              >Latest release</a
+            >
+          </div>
+        </div>
+      </section>
+
+      <!-- Printable case -->
+      <section class="section alt" id="case" aria-labelledby="case-title">
+        <div class="wrap">
+          <p class="kicker">// hardware</p>
+          <h2 id="case-title">Print the case</h2>
+          <div class="case-grid">
+            <figure class="case-main">
+              <img
+                src="media/k10-lineup.webp"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="The three back shells side by side: plain with a desk cradle, fold-out kickstand, and carabiner eye."
+              />
+            </figure>
+            <div class="case-copy">
+              <p>
+                A battery-powered case for the UNIHIKER K10 (DFRobot DFR0992): front bezel, back
+                shell, button caps and a bay for a 103450 LiPo with a USB-C charge module. Pick a
+                back shell with a desk cradle, a fold-out kickstand or a carabiner eye.
+              </p>
+              <p>
+                STLs are in print orientation, with no supports. One Blender script rebuilds every
+                part, so the battery bay and the stand angle are yours to change.
+              </p>
+              <p class="status-line">
+                <span class="badge s-hardware">not yet on hardware</span>
+                Designed and checked in Blender (manifold, clearances, overhangs). Not printed or
+                fitted on a real board yet. Prints, photos and fixes are very welcome.
+              </p>
+              <div class="cta">
+                <a
+                  class="btn"
+                  href="https://github.com/ruskevych/vibeos/blob/main/hardware/k10-enclosure/README.md"
+                  >Parts, wiring and assembly</a
+                >
+                <a
+                  class="btn"
+                  href="https://github.com/ruskevych/vibeos/tree/main/hardware/k10-enclosure/stl"
+                  >STL files</a
+                >
+              </div>
+            </div>
+          </div>
+          <div class="case-row">
+            <figure>
+              <img
+                src="media/k10-kickstand.webp"
+                width="960"
+                height="720"
+                loading="lazy"
+                alt="Close-up of the fold-out kickstand hinge at 30 degrees."
+              />
+              <figcaption>Fold-out kickstand, 30°</figcaption>
+            </figure>
+            <figure>
+              <img
+                src="media/k10-carabiner.webp"
+                width="960"
+                height="720"
+                loading="lazy"
+                alt="Close-up of the carabiner eye on the back shell."
+              />
+              <figcaption>Carabiner eye</figcaption>
+            </figure>
+            <figure>
+              <video
+                class="turntable"
+                src="media/k10-turntable.mp4"
+                poster="media/k10-turntable-poster.webp"
+                width="400"
+                height="300"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="none"
+                aria-label="Turntable animation of the kickstand variant."
+              ></video>
+              <figcaption>Kickstand variant, turntable</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- Security -->
+      <section class="section" id="security" aria-labelledby="security-title">
+        <div class="wrap">
+          <p class="kicker">// security model</p>
+          <h2 id="security-title">It watches. It never decides for you.</h2>
+          <ul class="sec-list">
+            <li>
+              <h3>Local by default</h3>
+              <p>
+                The server binds <code>127.0.0.1</code>. Requests from other machines need the
+                device token, the Host header is checked against DNS rebinding, and the server
+                refuses to listen on the network without a strong token.
+              </p>
+            </li>
+            <li>
+              <h3>Hooks only observe</h3>
+              <p>
+                Observation endpoints are loopback-only and always reply with an empty
+                <code>204</code>, so they can never block or steer an agent. The one opt-in
+                exception returns a question’s answer, and only after a person chose it.
+              </p>
+            </li>
+            <li>
+              <h3>Propose, then confirm</h3>
+              <p>
+                No endpoint runs arbitrary commands. Actions are proposed with fixed parameters,
+                expire after 2 minutes, and run only after you confirm on the local dashboard or
+                hold B on the K10. A spoken “yes” never confirms.
+              </p>
+            </li>
+            <li>
+              <h3>Agents stay in their folders</h3>
+              <p>
+                Agents run only inside <code>VIBEOS_PROJECT_ROOTS</code>, with a scrubbed
+                environment, and never with <code>bypassPermissions</code>.
+              </p>
+            </li>
+            <li>
+              <h3>Read-only integrations</h3>
+              <p>
+                Slack is read-only. OAuth tokens stay in <code>data/secrets/</code> (mode 0600) and
+                are never returned by any API or sent to the K10.
+              </p>
+            </li>
+            <li>
+              <h3>Minimal data</h3>
+              <p>
+                Prompts are truncated, obvious secrets redacted, and tool output never stored.
+                Everything stays in SQLite on your disk.
+              </p>
+            </li>
+          </ul>
+          <p class="note">
+            Full model in
+            <a
+              href="https://github.com/ruskevych/vibeos/blob/main/docs/ARCHITECTURE.md#security-model"
+              >ARCHITECTURE.md</a
+            >. Found a hole?
+            <a href="https://github.com/ruskevych/vibeos/security/advisories/new"
+              >Report it privately</a
+            >
+            (<a href="https://github.com/ruskevych/vibeos/blob/main/SECURITY.md">SECURITY.md</a>).
+          </p>
+        </div>
+      </section>
+
+      <!-- Roadmap (data: content/roadmap.js) -->
+      <section class="section alt" id="roadmap" aria-labelledby="roadmap-title">
+        <div class="wrap">
+          <p class="kicker">// status</p>
+          <h2 id="roadmap-title">Roadmap</h2>
+          <div class="roadmap-grid">
+            <div>
+              <h3 class="sub">Milestones</h3>
+              <noscript
+                ><p class="noscript">
+                  Milestones are loaded by JavaScript. See
+                  <a href="https://github.com/ruskevych/vibeos/blob/main/docs/ROADMAP.md"
+                    >ROADMAP.md</a
+                  >.
+                </p></noscript
+              >
+              <ol class="milestones" data-render="milestones"></ol>
+            </div>
+            <div>
+              <h3 class="sub">Next up</h3>
+              <noscript
+                ><p class="noscript">
+                  See
+                  <a href="https://github.com/ruskevych/vibeos/blob/main/docs/BACKLOG.md"
+                    >BACKLOG.md</a
+                  >
+                  for open tasks.
+                </p></noscript
+              >
+              <ul class="next" data-render="next"></ul>
+              <p class="note">
+                Live picture:
+                <a href="https://github.com/ruskevych/vibeos/blob/main/docs/STATE.md">STATE.md</a>
+                ·
+                <a href="https://github.com/ruskevych/vibeos/blob/main/docs/BACKLOG.md"
+                  >BACKLOG.md</a
+                >
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- News (data: content/news.js) -->
+      <section class="section" id="news" aria-labelledby="news-title">
+        <div class="wrap">
+          <p class="kicker">// changelog</p>
+          <h2 id="news-title">News</h2>
+          <noscript
+            ><p class="noscript">
+              News is loaded by JavaScript. See the
+              <a href="https://github.com/ruskevych/vibeos/releases">releases</a> and the
+              <a href="https://github.com/ruskevych/vibeos/commits/main">commit log</a>.
+            </p></noscript
+          >
+          <ol class="news" data-render="news"></ol>
+        </div>
+      </section>
+
+      <!-- Contributing -->
+      <section class="section alt" id="contribute" aria-labelledby="contribute-title">
+        <div class="wrap contribute">
+          <img src="media/robot-sleepy.webp" alt="" width="128" height="128" loading="lazy" />
+          <div>
+            <p class="kicker">// contributing</p>
+            <h2 id="contribute-title">Help vibo wake up</h2>
+            <p>What helps most right now:</p>
+            <ul class="ticks">
+              <li>a K10 owner running the client on a real board and reporting what breaks;</li>
+              <li>a first print of the case, with photos and fixes;</li>
+              <li>new agent integrations, and real captured hook payloads (sanitized);</li>
+              <li>Codex and Slack users checking the paths that are mocked today.</li>
+            </ul>
+            <p>
+              Start with
+              <a href="https://github.com/ruskevych/vibeos/blob/main/CONTRIBUTING.md"
+                >CONTRIBUTING.md</a
+              >
+              and <a href="https://github.com/ruskevych/vibeos/blob/main/AGENTS.md">AGENTS.md</a>.
+              The repo is developed mostly by AI coding agents, and the docs are written so a person
+              or an agent can pick up where the last one stopped.
+            </p>
+            <div class="cta">
+              <a class="btn btn-primary" href="https://github.com/ruskevych/vibeos/issues"
+                >Open an issue</a
+              >
+              <a class="btn" href="https://github.com/ruskevych/vibeos/blob/main/docs/BACKLOG.md"
+                >Backlog</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <p>
+          <strong>VibeOS</strong> ·
+          <a href="https://github.com/ruskevych/vibeos/blob/main/LICENSE">MIT license</a>
+          (code, enclosure models and renders). DFRobot’s K10 board model is not included.
+        </p>
+        <ul class="foot-links">
+          <li><a href="https://github.com/ruskevych/vibeos">GitHub</a></li>
+          <li><a href="https://github.com/ruskevych/vibeos/releases">Releases</a></li>
+          <li><a href="https://github.com/ruskevych/vibeos/issues">Issues</a></li>
+          <li><a href="https://github.com/ruskevych/vibeos/blob/main/SECURITY.md">Security</a></li>
+          <li>
+            <a href="https://github.com/ruskevych/vibeos/blob/main/CODE_OF_CONDUCT.md"
+              >Code of conduct</a
+            >
+          </li>
+        </ul>
+        <p class="c-dim small">
+          An independent open-source project. Claude Code, Codex and UNIHIKER K10 belong to their
+          respective owners. <span data-release="footer"></span>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
