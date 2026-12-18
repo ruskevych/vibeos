@@ -90,6 +90,11 @@ export const sendMessageInputSchema = z.object({
   cwd: z.string().max(500).optional(),
 });
 export const interruptInputSchema = z.object({ agent: agentIdSchema, sessionId });
+/** ADR-023: the id ends up in a shell script, so only plain characters are accepted. */
+export const openTerminalInputSchema = z.object({
+  agent: agentIdSchema,
+  sessionId: z.string().regex(/^[\w.:-]{1,128}$/, 'unsupported session id'),
+});
 export const handoffInputSchema = z.object({
   fromSessionKey: z.string().min(1).max(250),
   toAgent: agentIdSchema,
@@ -158,6 +163,19 @@ export const BUILTIN_CAPABILITIES: CapabilityDescriptor[] = [
     requiredPermissions: [],
     input: interruptInputSchema,
     output: z.object({ interrupted: z.boolean() }),
+  },
+  {
+    id: 'agent.open_terminal',
+    title: 'Open a session in a terminal',
+    description:
+      'Open a new terminal window on the Mac that resumes the session interactively (ADR-023).',
+    kind: 'tool',
+    level: 'execute',
+    integration: 'vibeos',
+    providers: [...KNOWN_AGENTS],
+    requiredPermissions: [],
+    input: openTerminalInputSchema,
+    output: z.object({ opened: z.boolean() }),
   },
   {
     id: 'agent.resolve_approval',

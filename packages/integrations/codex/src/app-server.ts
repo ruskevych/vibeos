@@ -74,12 +74,14 @@ export class CodexAppServerDriver implements ProviderDriver {
   #starting: Promise<JsonRpcConnection> | null = null;
   #lastError: string | null = null;
   readonly #cwds = new Map<string, string>();
+  readonly #bin: string;
   readonly #activeTurns = new Map<string, string>();
   /** requestId (our string form of the RPC id) → method, for pending approvals. */
   readonly #approvals = new Map<string, { rpcId: number | string; method: string }>();
 
   constructor(opts: CodexDriverOptions = {}) {
     const bin = opts.bin ?? 'codex';
+    this.#bin = bin;
     const env = opts.env ?? process.env;
     this.#launch =
       opts.launch ??
@@ -215,6 +217,11 @@ export class CodexAppServerDriver implements ProviderDriver {
 
   knownCwd(sessionId: string): string | undefined {
     return this.#cwds.get(sessionId);
+  }
+
+  /** Interactive resume (ADR-023). Syntax from the Codex CLI docs; not yet run against a real install. */
+  resumeCommand(sessionId: string): string[] {
+    return [this.#bin, 'resume', sessionId];
   }
 
   async #startTurn(conn: JsonRpcConnection, threadId: string, prompt: string): Promise<string> {

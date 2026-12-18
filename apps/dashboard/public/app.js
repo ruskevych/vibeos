@@ -243,6 +243,7 @@ function renderPane() {
         close: () => select(null),
         dismiss,
         answer: focusQuestion,
+        openTerminal,
       }),
     ]);
   } else if (state.tab === 'tasks') {
@@ -348,6 +349,17 @@ function say(text) {
 async function dismiss(key) {
   const r = await post(`/api/sessions/${encodeURIComponent(key)}/dismiss`);
   if (r.ok) upsert(r.data.session);
+}
+
+/** Propose opening the session in a terminal; it runs after confirm (ADR-023). @param {Session} s */
+async function openTerminal(s) {
+  const r = await post(
+    `/api/agents/${encodeURIComponent(s.agent)}/sessions/${encodeURIComponent(s.sessionId)}/terminal`,
+  );
+  if (!r.ok || !r.data?.id) return say(`open in terminal: ${r.data?.error ?? r.status}`);
+  state.actions.set(r.data.id, r.data);
+  say(`${r.data.preview}: confirm it under "needs you"`);
+  render();
 }
 
 /** @param {PendingAction} a @param {'confirm' | 'cancel'} decision */

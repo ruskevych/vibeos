@@ -193,8 +193,11 @@ export function resumeCommand(s, events) {
   return { command: cwd ? `cd ${shellWord(String(cwd))} && ${run}` : run, cwd: cwd && String(cwd) };
 }
 
-/** Resume row: the command as selectable text plus a copy button. @param {Session} s @param {StoredEvent[]} events */
-function resumeRow(s, events) {
+/**
+ * Resume row: the command as selectable text, a copy button and "open in terminal".
+ * @param {Session} s @param {StoredEvent[]} events @param {(s: Session) => void} openTerminal
+ */
+function resumeRow(s, events, openTerminal) {
   const r = resumeCommand(s, events);
   if (!r) return null;
   const copy = btn('copy', async () => {
@@ -230,6 +233,9 @@ function resumeRow(s, events) {
       code,
       ' ',
       copy,
+      r.cwd ? ' ' : null,
+      // Proposes agent.open_terminal; it runs only after confirm (ADR-017, ADR-023).
+      r.cwd ? btn('open in terminal', () => openTerminal(s)) : null,
       r.cwd ? null : h('div', { class: 'c-dim' }, `run it in the ${s.project || 'project'} folder`),
     ),
   );
@@ -238,7 +244,7 @@ function resumeRow(s, events) {
 /**
  * Session detail pane.
  * @param {Session} s @param {StoredEvent[] | null} events @param {string | null} questionId
- * @param {{ close: () => void, dismiss: (key: string) => void, answer: (id: string) => void }} ctx
+ * @param {{ close: () => void, dismiss: (key: string) => void, answer: (id: string) => void, openTerminal: (s: Session) => void }} ctx
  */
 export function detailPane(s, events, questionId, ctx) {
   const [glyph, color] = STATUS[s.status] ?? ['·', 'c-dim'];
@@ -279,7 +285,7 @@ export function detailPane(s, events, questionId, ctx) {
     kv('activity', `${ago(s.lastActivityAt)} ago · ${s.eventCount} events`),
     s.endedAt ? kv('ended', `${clock(s.endedAt)}`) : null,
     kv('session', h('span', { class: 'c-dim' }, s.sessionId)),
-    events ? resumeRow(s, events) : null,
+    events ? resumeRow(s, events, ctx.openTerminal) : null,
     rule('events', events?.length ?? ''),
     ...(events === null
       ? [h('div', { class: 'empty' }, 'Loading…')]

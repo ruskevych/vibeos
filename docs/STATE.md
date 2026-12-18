@@ -22,6 +22,8 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - K10 endpoint `GET /api/device/summary` with bearer token.
 - Agent control (set `VIBEOS_PROJECT_ROOTS`): propose start/message/interrupt/handoff/approval →
   confirm on dashboard or K10 A button → runs. Verified live once with `claude -p`.
+- Session detail: copyable resume command (VOS-053) and "open in terminal" (VOS-054, ADR-023,
+  confirmed action; needs `VIBEOS_PROJECT_ROOTS`, macOS).
 - Tasks: create (dedup), approve/reject; Slack triage → proposed tasks with permalinks.
 - Voice: `/api/voice/converse` (context, follow-ups, corrections), `/audio` (needs
   `VIBEOS_STT_COMMAND`), `/tts` (macOS `say`); `/api/voice/intent` stays read-only.
