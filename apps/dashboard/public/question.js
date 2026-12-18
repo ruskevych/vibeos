@@ -5,6 +5,7 @@
 // Enter selects / sends, Esc twice gives the question back to the terminal. Everything is also
 // clickable. Nothing is sent without an explicit Send (Enter or click on the Submit step).
 import { btn, h, post, span } from './dom.js';
+import { robotIcon } from './robot.js';
 
 /** @typedef {import('../../server/src/questions.ts').QuestionView} QuestionView */
 /** @typedef {{ option: number | null, options: Set<number>, text: string }} Draft */
@@ -131,6 +132,8 @@ async function send(s) {
       : 'Sent. Claude continues.'
     : `Not sent: ${r.data?.error ?? `HTTP ${r.status}`}`;
   rerender(s);
+  // The robot reacts (app.js listens); nothing else depends on this event.
+  if (r.ok) document.dispatchEvent(new CustomEvent('vibeos:answered'));
 }
 
 /** @param {UiState} s */
@@ -321,7 +324,7 @@ function box(s) {
     h(
       'div',
       { class: 'qhead' },
-      h('span', { class: 'c-accent' }, '?'),
+      robotIcon('asking', 18, 'an agent asks'),
       h('span', {}, `${view.agent} · ${view.project || '?'}`),
       h('span', { class: 'grow' }),
       h('span', { class: 'c-dim', 'data-deadline': s.deadline }, left(s.deadline)),

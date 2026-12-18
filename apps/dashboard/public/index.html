@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>VibeOS</title>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="icon" href="/assets/robot/head.webp" type="image/webp" />
   </head>
   <body>
     <header class="top">
-      <span class="c-accent">✻</span>
+      <span id="logo" class="logo"></span>
       <b>VibeOS</b>
       <span class="c-dim tagline">command center for coding agents</span>
       <span class="grow"></span>
@@ -17,6 +18,7 @@
     </header>
     <main class="cols">
       <section class="left" aria-label="Needs you and sessions">
+        <div id="buddy"></div>
         <div id="needs-rule"></div>
         <div id="questions"></div>
         <div id="needs"></div>
@@ -35,6 +37,7 @@
     <footer class="bottom">
       <div id="reply" class="reply"></div>
       <form id="prompt" class="prompt">
+        <span id="prompt-robot" class="prompt-robot"></span>
         <span class="c-dim">❯</span>
         <input
           id="prompt-text"

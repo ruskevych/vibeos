@@ -56,14 +56,27 @@ describe('server', () => {
     expect(page.statusCode).toBe(200);
     expect(page.headers['content-security-policy']).toContain("default-src 'self'");
     // Every module the dashboard imports must be on the allowlist.
-    for (const file of ['app.js', 'dom.js', 'panels.js', 'question.js']) {
+    for (const file of ['app.js', 'dom.js', 'panels.js', 'question.js', 'robot.js']) {
       const res = await app.inject({ url: `/${file}` });
       expect(res.statusCode, file).toBe(200);
       expect(res.headers['content-type']).toMatch(/^text\/javascript/);
       for (const [, dep] of res.body.matchAll(/from '\.\/([\w-]+\.js)'/g))
         expect((await app.inject({ url: `/${dep}` })).statusCode, dep).toBe(200);
+      // JSON imports (robot art) resolve against /<file>, i.e. to the site root.
+      for (const [, json] of res.body.matchAll(/from '((?:\.\.\/)+[\w/-]+\.json)'/g)) {
+        const url = new URL(json ?? '', `http://x/${file}`).pathname;
+        const dep = await app.inject({ url });
+        expect(dep.statusCode, url).toBe(200);
+        expect(dep.headers['content-type'], url).toBe('application/json');
+      }
     }
     expect((await app.inject({ url: '/styles.css' })).statusCode).toBe(200);
+    const head = await app.inject({ url: '/assets/robot/head.webp' });
+    expect(head.statusCode).toBe(200);
+    expect(head.headers['content-type']).toBe('image/webp');
+    expect(head.rawPayload.subarray(8, 12).toString()).toBe('WEBP');
+    expect((await app.inject({ url: '/assets/robot/build_robot.py' })).statusCode).toBe(404);
+    expect((await app.inject({ url: '/assets/robot/idle.webp' })).statusCode).toBe(404);
     expect((await app.inject({ url: '/package.json' })).statusCode).toBe(404);
     expect((await app.inject({ url: '/..%2Fpackage.json' })).statusCode).toBe(404);
   });
