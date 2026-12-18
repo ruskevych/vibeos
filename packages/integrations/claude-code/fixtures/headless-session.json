@@ -18,7 +18,7 @@
       "command": "echo vibeos-hello",
       "description": "Echo the string vibeos-hello"
     },
-    "tool_use_id": "toolu_01TasP8x8HpATgviC746DjPQ"
+    "tool_use_id": "toolu_01HeadlessFixture0000000"
   },
   {
     "session_id": "11111111-2222-3333-4444-555555555555",
@@ -38,7 +38,7 @@
       "isImage": false,
       "noOutputExpected": false
     },
-    "tool_use_id": "toolu_01TasP8x8HpATgviC746DjPQ",
+    "tool_use_id": "toolu_01HeadlessFixture0000000",
     "duration_ms": 571
   },
   {
