@@ -113,6 +113,11 @@ if z-order allows; keep the rect head as fallback. AC: same moods, no extra flic
 Use the light sensor (dark) or accelerometer (face-down / shake) to lock touch and dim the screen
 in a pocket; measure thresholds on the device first. Never a confirm gesture (ADR-024).
 
+### VOS-065 · P2 · in-progress — K10 release polish (every screen)
+
+Refine, don't replace: sharper corners, one spacing scale, readable hint contrast, a fixed footer
+hint, steadier layouts and livelier robot timing. Research + audit: `docs/k10-ui-research.md`.
+
 ### VOS-023 · P1 · blocked — Decide K10 voice platform · deps: VOS-022
 
 If MicroPython has no ASR: choose between an Arduino K10 client (documented offline ASR, no
