@@ -47,15 +47,25 @@ field to `/api/device/summary` (with a server test) rather than computing it on 
 
 ## Rendering and the smoothness budget
 
-- Build screens from `t()`/`r()`/`border()`/`icon()`/`card()`/`compact()` in `view.py`; never put
-  a fill under text (the strip clear punches a hole); keep texts on a strip left to right; draw
-  borders as rect ops (the painter draws a region's texts first, then its rects).
+- Build screens from `t()`/`rt()`/`r()`/`box()`/`icon_on()`/`card()`/`compact()`/`notes()` in
+  `view.py`; never put a fill under text (the strip clear punches a hole); keep texts on a strip
+  left to right; draw borders as rect ops (the painter draws a region's texts first, then its rects).
+- **Grid (VOS-058).** Place everything on the constants at the top of `view.py`, never on bare
+  numbers: `M` 8 (screen margin: boxes, rules, keys, robot), `RIGHT` 232 (the one right edge),
+  `PAD` 8 (box padding; chip and key labels at box x + PAD), `X_ICON` 16 (cursors, status icons,
+  mini robot), `X_TEXT` 30 (every content line, in a box or not), `X_TITLE` 50 (big title after a
+  big icon; top-bar title). Rows are `ROW_H` 20 apart, wrapped lines `LH` 18; boxes use
+  `BOX_TOP`/`BOX_BOT` and `box_h()`, radius `RADIUS` 3 (chips `CHIP_R` 2). Right-align only with
+  `rt()`; centre icons/chips on a text line with `on_line()`/`icon_on()` (`MID`: the line's middle
+  is y+6 at size 16, y+9 at 24, measured on the preview font). `AlignmentTest` checks all of it.
 - Regions are the dirty-rect unit. Give animated parts their own small region (`face`, `lamp`)
   and order regions so no later text strip hits an earlier region (a test checks it).
 - One `show_draw()` per frame; no full clears except on screen change; frames only when state,
   animation frame (`ui.anim`, ≤ 4/s) or hold progress (10 steps) changed; poll stays 3 s.
 - Palette and glyph meaning come from the dashboard (`styles.css`, `dom.js` STATUS/ATTENTION,
   `robot.js` moods and animations). Clip every string with `fit()`; widths are budgets (`CW`).
+  `est_w()` estimates drawn width from Arial advances (the preview's font) for placement only;
+  the chip font's widths are unpublished, so right edges may be a few px off on the device.
 
 ## Preview off-device
 

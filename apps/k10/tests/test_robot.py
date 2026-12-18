@@ -33,7 +33,7 @@ class FacesTest(unittest.TestCase):
             self.assertEqual(mine["say"], face["say"], mood)
 
     def test_mood_lines_fit_the_bubble(self):
-        width = view.chars(view.BUBBLE_W - 18)
+        width = view.chars(view.BUBBLE_TEXT_W)
         navs = [nav_with([sess("a", "working"), sess("b", "working")]), nav_with([sess("a", att="approval")]),
                 nav_with([sess("a", q="q1")]), nav_with([sess("a", att="input")]), nav_with([]),
                 nav_with([sess("a", "failed", "error")]), nav_with([sess("a", "completed")]), ui.Nav()]

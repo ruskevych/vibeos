@@ -16,8 +16,9 @@
 #     must not have an earlier region inside the strip of one of its texts (tests check this).
 #     main.py draws a region's texts before its rects, so borders survive the strip clear.
 #   - Fonts: size 16 = 12 px glyphs (line 18), size 24 = 24 px glyphs (line 26); ASCII advance
-#     is proportional and not documented, so widths below are budgets (CW), not measurements.
-#     Text that passes the screen edge would wrap: every string is clipped to its budget.
+#     is proportional and not documented. Clipping uses budgets (CW); placement uses est_w(), an
+#     estimate from Arial advances (what the preview draws). Text that passes the screen edge
+#     would wrap: every string is clipped to its budget.
 #   - No glyphs for the dashboard's status marks (check, cross, cursor): they are pixel icons.
 
 import ui
@@ -79,14 +80,51 @@ ATTENTION = {
     "review": ("check", GREEN, "review"),
 }
 
-# Layout grid (px). Every screen: top bar, content, two soft keys at the bottom.
+# Layout grid (px, VOS-058). Every screen: top bar, content, two soft keys at the bottom, and
+# every left edge comes from these columns (tests/test_view.py checks it):
+#   M        screen margin: boxes, rules, keys and the big robot start here
+#   RIGHT    the one right edge: box edges and right-aligned text (ages, counters, status) end here
+#   PAD      inner padding of every box; labels inside chips and keys start at box x + PAD
+#   X_ICON   icon column: cursors, status icons, the mini robot (= M + PAD)
+#   X_TEXT   text column: every left-aligned content line, in a box or not (icon 10 px + 4)
+#   X_TITLE  big title after a big icon, and the top-bar title (big icon 15 px + 5)
+# Vertical: list rows are ROW_H apart and wrapped lines LH; a box's first text sits BOX_TOP below
+# its top edge, its bottom edge BOX_BOT below its last text strip (box_h); icons, chips and the
+# mini robot are centred on their text line with on_line().
+M = 8
+RIGHT = W - M
+PAD = 8
+X_ICON = M + PAD
+X_TEXT = X_ICON + 14
+X_TITLE = X_TEXT + 20
+GAP = 6  # between two texts on one line
+RADIUS, CHIP_R = 3, 2  # corner radius of every box / of chips (question header, key letter)
+BOX_TOP, BOX_BOT = 6, 2
+LH_BIG = BIG + 2
+BOX_TEXT_W = RIGHT - PAD - X_TEXT  # text width inside a full-width box
+TEXT_W = RIGHT - X_TEXT  # text width outside boxes
+BODY_Y = 36  # first box or row under the top bar
 TOP_H = 30
+MINI_Y = 2  # mini robot in the top bar (24 x 24; its shell's middle is MINI_Y + 14)
 KEY_Y, KEY_H, KEY_W = 252, 60, 108
-KEY_A_X, KEY_B_X = 8, 124
-CARD_H = 70
+KEY_A_X, KEY_B_X = M, RIGHT - 108
+KEY_CHIP_W, KEY_CHIP_H, KEY_CHIP_Y = 16, 18, 6  # the "A"/"B" chip, y below KEY_Y
 ROW_H = 20
-ROBOT_X, ROBOT_Y = 4, 34  # big robot head on Home and the voice screen (96 x 80)
-BUBBLE_X, BUBBLE_Y, BUBBLE_W, BUBBLE_H = 108, 36, 126, 78
+ROBOT_X, ROBOT_Y = M, 34  # big robot head on Home and the voice screen (96 x 80)
+BUBBLE_X, BUBBLE_Y = ROBOT_X + 96 + 6, ROBOT_Y  # 6 px for the tail
+BUBBLE_W, BUBBLE_H = RIGHT - BUBBLE_X, 80  # as tall as the head
+BUBBLE_TEXT_W = BUBBLE_W - 2 * PAD
+# Visual middle of a text line below its y. Measured on the preview font (caps 0-10 px and x-height
+# 3-10 px under y for size 16; caps 0-17 px for size 24); the chip font is assumed to match.
+MID = {SMALL: 6, BIG: 9}
+
+
+def box_h(lines, big=0):
+    """Height of a box holding `big` size-24 lines and `lines` size-16 lines."""
+    return BOX_TOP + big * LH_BIG + lines * LH + BOX_BOT
+
+
+CARD_H = box_h(2, 1)  # 70
 
 
 def blend(c, base, a):
@@ -106,8 +144,29 @@ def fit(text, width, size=SMALL):
     return ui.clip(text, chars(width, size))
 
 
+# Arial advance widths in 1/100 em for " " .. "~", and the em in 1/10 px per font size (the
+# preview draws Arial at 12.5 and 22 px). The chip font's widths are not published, so on the
+# device a right edge may be a few px off; RIGHT leaves M px before the screen edge for that.
+ADV = bytes((
+    28, 28, 36, 56, 56, 89, 67, 19, 33, 33, 39, 58, 28, 33, 28, 28,  # space ! " # $ % & ' ( ) * + , - . /
+    56, 56, 56, 56, 56, 56, 56, 56, 56, 56,  # 0-9
+    28, 28, 58, 58, 58, 56, 101,  # : ; < = > ? @
+    67, 67, 72, 72, 67, 61, 78, 72, 28, 50, 67, 56, 83, 72, 78, 67, 78, 72, 67, 61, 72, 67, 94, 67, 67, 61,
+    28, 28, 28, 47, 56, 33,  # [ \ ] ^ _ `
+    56, 56, 50, 56, 56, 28, 56, 56, 22, 22, 50, 22, 83, 56, 56, 56, 56, 33, 50, 28, 56, 50, 72, 50, 50, 50,
+    33, 26, 33, 58,  # { | } ~
+))
+EM = {SMALL: 125, BIG: 220}
+
+
 def est_w(text, size=SMALL):
-    return len(text) * CW[size]
+    """Estimated drawn width (px, rounded up) of text: for right-aligning and placing a text
+    after another. Clipping still uses the CW budgets."""
+    n = 0
+    for ch in text:
+        o = ord(ch) - 32
+        n += ADV[o] if 0 <= o < len(ADV) else 56
+    return (n * EM[size] + 999) // 1000
 
 
 # --- primitives ---------------------------------------------------------------------------------
@@ -118,9 +177,24 @@ def t(ops, x, y, text, color, size=SMALL):
         ops.append(("t", x, y, size, color, text))
 
 
+def rt(ops, y, text, color, size=SMALL, right=RIGHT):
+    """Right-aligned text: ends at `right` (by estimate). The one helper for right edges."""
+    t(ops, right - est_w(text, size), y, text, color, size)
+
+
 def r(ops, x, y, w, h, color):
     if w > 0 and h > 0:
         ops.append(("r", x, y, w, h, color))
+
+
+def on_line(ty, h, size=SMALL):
+    """Top y that centres something h px tall on the text line drawn at ty."""
+    return ty + MID[size] - h // 2
+
+
+def box(ops, y, h, color, x=M, w=RIGHT - M, radius=RADIUS):
+    """A content box: full width (M .. RIGHT) unless told otherwise, the shared corner radius."""
+    border(ops, x, y, w, h, color, BG, radius)
 
 
 ROUND = {1: (1,), 2: (2, 1), 3: (3, 1, 1), 4: (4, 2, 1, 1)}
@@ -158,6 +232,11 @@ def icon(ops, name, x, y, color, cell=2):
                 r(ops, x + start * cell, y + row_i * cell, (c - start) * cell, cell, color)
             else:
                 c += 1
+
+
+def icon_on(ops, name, x, ty, color, size=SMALL, cell=2):
+    """An icon centred on the text line drawn at ty (size 16 or 24)."""
+    icon(ops, name, x, on_line(ty, 7 * cell, size), color, cell)
 
 
 def look_of(it):
@@ -278,14 +357,17 @@ def halve(rows):
 
 
 def top_region(nav, mood, title, title_color, right="", right_color=DIM):
-    """Top bar: mini robot, title (or the toast), right-hand status, rule below (like .top)."""
+    """Top bar: mini robot, title (or the toast), right-hand status, rule below (like .top).
+    The texts are centred on the robot's shell."""
     ops = []
     if nav.message:
         title, title_color, right = nav.message, ACCENT, ""
-    t(ops, 36, 7, fit(title, 196 - est_w(right) if right else 196), title_color)
+    ty = MINI_Y + 14 - MID[SMALL]
+    budget = RIGHT - X_TITLE - (est_w(right) + GAP if right else 0)
+    t(ops, X_TITLE, ty, fit(title, budget), title_color)
     if right:
-        t(ops, 232 - est_w(right), 7, right, right_color)
-    mini_robot(ops, mood, 6, 3)
+        rt(ops, ty, right, right_color)
+    mini_robot(ops, mood, X_ICON, MINI_Y)
     r(ops, 0, TOP_H - 1, W, 1, LINE)
     return ("top", 0, 0, W, TOP_H, BG, ops)
 
@@ -298,21 +380,25 @@ def status_right(nav):
 
 
 def rule(ops, y, label, count="", right="", count_color=YELLOW):
-    """'── label count ────── right' (the dashboard's .rule)."""
-    r(ops, 8, y + 9, 12, 1, FAINT)
-    t(ops, 26, y + 1, label, DIM)
-    x = 26 + est_w(label) + 6
+    """'── label count ────── right' (the dashboard's .rule), the lines through the text middle."""
+    ty = y + 1
+    ly = ty + MID[SMALL]
+    r(ops, M, ly, X_TEXT - GAP - M, 1, FAINT)
+    t(ops, X_TEXT, ty, label, DIM)
+    x = X_TEXT + est_w(label) + GAP
     if count:
-        t(ops, x, y + 1, count, count_color)
-        x += est_w(count) + 6
-    end = 232 - (est_w(right) + 6 if right else 0)
+        t(ops, x, ty, count, count_color)
+        x += est_w(count) + GAP
+    end = RIGHT - (est_w(right) + GAP if right else 0)
     if right:
-        t(ops, end + 6, y + 1, right, DIM)
-    r(ops, x, y + 9, end - x, 1, LINE)
+        rt(ops, ty, right, DIM)
+    r(ops, x, ly, end - x, 1, LINE)
 
 
 def keys_regions(nav, ctx):
-    """The two soft keys. ctx["down"] / ctx["hold"]: pressed state and hold progress."""
+    """The two soft keys. ctx["down"] / ctx["hold"]: pressed state and hold progress. Inside a
+    key: the letter chip and the hint share one line (centred on the chip), the label below;
+    the chip and the label start at the key's PAD."""
     (a_label, a_sub), (b_label, b_sub, b_hold) = nav.keys()
     down = ctx.get("down")
     hold = ctx.get("hold", 0)
@@ -325,23 +411,27 @@ def keys_regions(nav, ctx):
         ops = []
         pressed = down in (key, "ab") and bool(label)
         if not label:
-            border(ops, x, KEY_Y, KEY_W, KEY_H, LINE)
+            box(ops, KEY_Y, KEY_H, LINE, x, KEY_W)
             out.append((name, x, KEY_Y, KEY_W, KEY_H, BG, ops))
             continue
         execute = is_hold and nav.pending is not None
         edge = SELECT if pressed else (YELLOW if execute else PRIMARY if key == "b" else LINE)
         color = SELECT if pressed else (YELLOW if execute else SELECT if key == "b" else TEXT)
         # line 1: key chip + hint ("hold", "hold: prev"); line 2: the label, big
-        t(ops, x + 11, KEY_Y + 7, key.upper(), DIM)
-        t(ops, x + 30, KEY_Y + 7, fit(sub, KEY_W - 36), YELLOW if is_hold else FAINT)
-        t(ops, x + 10, KEY_Y + 26, fit(label, KEY_W - 16, BIG), color, BIG)
-        border(ops, x + 6, KEY_Y + 5, 16, 18, LINE, BG, 1)  # the .key chip around the letter
-        border(ops, x, KEY_Y, KEY_W, KEY_H, edge, BG, 3, 2 if pressed else 1)
+        cx, cy = x + PAD, KEY_Y + KEY_CHIP_Y
+        ty = cy + KEY_CHIP_H // 2 - MID[SMALL]
+        letter = key.upper()
+        t(ops, cx + (KEY_CHIP_W - est_w(letter)) // 2, ty, letter, DIM)
+        hx = cx + KEY_CHIP_W + GAP
+        t(ops, hx, ty, fit(sub, x + KEY_W - PAD - hx), YELLOW if is_hold else FAINT)
+        t(ops, x + PAD, cy + KEY_CHIP_H + 3, fit(label, KEY_W - 2 * PAD, BIG), color, BIG)
+        border(ops, cx, cy, KEY_CHIP_W, KEY_CHIP_H, LINE, BG, CHIP_R)  # the .key chip
+        border(ops, x, KEY_Y, KEY_W, KEY_H, edge, BG, RADIUS, 2 if pressed else 1)
         if is_hold:
-            track = KEY_W - 16
-            r(ops, x + 8, KEY_Y + KEY_H - 7, track, 3, LINE)
+            track = KEY_W - 2 * PAD
+            r(ops, x + PAD, KEY_Y + KEY_H - 7, track, 3, LINE)
             if pressed and down == key:
-                r(ops, x + 8, KEY_Y + KEY_H - 7, int(track * hold), 3, YELLOW if execute else SELECT)
+                r(ops, x + PAD, KEY_Y + KEY_H - 7, int(track * hold), 3, YELLOW if execute else SELECT)
         out.append((name, x, KEY_Y, KEY_W, KEY_H, BG, ops))
     return out
 
@@ -360,25 +450,27 @@ def bubble_lines(nav, mood):
     """The robot's words. A spoken reply may run to 7 lines: 3 in the bubble, the rest below it
     on the voice screen (so no "~" cut in the bubble)."""
     speaking = nav.voice is not None and nav.voice["state"] == "speaking"
-    return ui.wrap(ui.mood_line(nav, mood), chars(BUBBLE_W - 18), 7 if speaking else 3)
+    return ui.wrap(ui.mood_line(nav, mood), chars(BUBBLE_TEXT_W), 7 if speaking else 3)
 
 
 def bubble_region(nav, mood, label=None):
     """The robot's speech bubble: 'vibo · mood' and what it says (robot.js robotCard)."""
     x, y, w, h = BUBBLE_X, BUBBLE_Y, BUBBLE_W, BUBBLE_H
+    tx, ty = x + PAD, y + BOX_TOP
     ops = []
-    t(ops, x + 10, y + 6, "vibo", TEXT)
-    t(ops, x + 10 + est_w("vibo") + 4, y + 6, fit(label or mood, w - 52), DIM)
+    t(ops, tx, ty, "vibo", TEXT)
+    mx = tx + est_w("vibo") + GAP
+    t(ops, mx, ty, fit(label or mood, x + w - PAD - mx), DIM)
     for i, line in enumerate(bubble_lines(nav, mood)[:3]):
-        t(ops, x + 10, y + 24 + i * LH, line, TEXT)
+        t(ops, tx, ty + (i + 1) * LH, line, TEXT)
     edge = BUBBLE.get(mood, LINE)
-    border(ops, x, y, w, h, edge, BG, 3)
+    box(ops, y, h, edge, x, w)
     # the tail pointing at the robot (the CSS rotated square): a gap in the border and a "<"
     mid = y + h // 2
     r(ops, x, mid - 4, 1, 9, BG)
     for i in range(5):
-        r(ops, x - 1 - i + 1, mid - 4 + i, 1, 1, edge)
-        r(ops, x - 1 - i + 1, mid + 4 - i, 1, 1, edge)
+        r(ops, x - i, mid - 4 + i, 1, 1, edge)
+        r(ops, x - i, mid + 4 - i, 1, 1, edge)
     return ("bubble", x - 6, y, w + 6, h, BG, ops)  # 6 px on the left for the tail
 
 
@@ -388,27 +480,30 @@ def bubble_region(nav, mood, label=None):
 def card(ops, y, lines, edge=PRIMARY):
     """The highlighted item: a big title line and two small lines in a select-coloured outline
     (the dashboard's .line.sel, as an outline). lines: (icon, icon_color, title, title_color),
-    then up to two (text, color)."""
-    x, w = 8, 224
+    then up to two (text, color). Cursor in the icon column, the big icon on the text column,
+    the title after it (on the text column when there is no icon)."""
     (ic, ic_color, title, title_color) = lines[0]
-    t(ops, x + 34, y + 5, fit(title, w - 42, BIG), title_color, BIG)
+    ty = y + BOX_TOP
+    tx = X_TITLE if ic else X_TEXT
+    t(ops, tx, ty, fit(title, RIGHT - PAD - tx, BIG), title_color, BIG)
     for i, (text, color) in enumerate(lines[1:3]):
-        t(ops, x + 10, y + 32 + i * LH, fit(text, w - 16), color)
-    icon(ops, "cur", x + 6, y + 9, SELECT)
+        t(ops, X_TEXT, ty + LH_BIG + i * LH, fit(text, BOX_TEXT_W), color)
+    icon_on(ops, "cur", X_ICON, ty, SELECT, BIG)
     if ic:
-        icon(ops, ic, x + 17, y + 6, ic_color, 3)
-    border(ops, x, y, w, CARD_H, edge, BG, 3)
+        icon_on(ops, ic, X_TEXT, ty, ic_color, BIG, 3)
+    box(ops, y, CARD_H, edge)
 
 
 def compact(ops, y, ic, ic_color, text, color, right=""):
-    """A plain list row under the card (not a touch target)."""
+    """A plain list row (ROW_H): icon in the icon column, text on the text column, an optional
+    right-aligned value (not a touch target)."""
+    ty = y + 1
+    budget = TEXT_W - (est_w(right) + GAP if right else 0)
+    t(ops, X_TEXT, ty, fit(text, budget), color)
     if right:
-        t(ops, 26, y + 1, fit(text, 200 - 26 - est_w(right)), color)
-        t(ops, 228 - est_w(right), y + 1, right, DIM)
-    else:
-        t(ops, 26, y + 1, fit(text, 200), color)
+        rt(ops, ty, right, DIM)
     if ic:
-        icon(ops, ic, 12, y + 3, ic_color)
+        icon_on(ops, ic, X_ICON, ty, ic_color)
 
 
 def home_card_lines(nav, kind, it):
@@ -419,7 +514,7 @@ def home_card_lines(nav, kind, it):
             ("touch %s" % (("on" if nav.touch_on else "locked") if nav.has_touch else "none"), DIM),
         ]
     if kind == "action":
-        lines = ui.wrap(it.get("preview") or "Confirm action?", chars(208), 2)
+        lines = ui.wrap(it.get("preview") or "Confirm action?", chars(BOX_TEXT_W), 2)
         exp = it.get("exp")
         return [("diamond", YELLOW, "needs your OK", YELLOW)] + [(l, TEXT) for l in lines[:1]] + [
             (lines[1] if len(lines) > 1 else ("expires in %s" % fmt_left(exp) if exp else ""), TEXT if len(lines) > 1 else DIM)
@@ -433,6 +528,12 @@ def home_card_lines(nav, kind, it):
 def fmt_left(seconds):
     seconds = max(0, int(seconds or 0))
     return "%d:%02d" % (seconds // 60, seconds % 60)
+
+
+def notes(ops, y, lines):
+    """Hint lines under a box, on the text column."""
+    for i, (text, color) in enumerate(lines):
+        t(ops, X_TEXT, y + i * LH, text, color)
 
 
 # --- screens ------------------------------------------------------------------------------------
@@ -458,6 +559,10 @@ def frame(nav, ctx=None):
     return sid, regions + keys_regions(nav, ctx), targets
 
 
+def _body(ops):
+    return ("body", 0, TOP_H + 2, W, KEY_Y - TOP_H - 4, BG, ops)
+
+
 def _home(nav, ctx):
     mood = ui.mood_of(nav)
     fa = ui.anim(mood, ctx.get("t", 0))
@@ -476,7 +581,7 @@ def _home(nav, ctx):
             (nav.error or "no answer from the Mac", DIM),
             ("A retry  B system", FAINT),
         ], NEEDS)
-        targets.append((8, y0 + 21, 224, CARD_H, "b", None))
+        targets.append((M, y0 + 21, RIGHT - M, CARD_H, "b", None))
     else:
         rows = nav.home_rows()
         cur = min(nav.cursor, len(rows) - 1)
@@ -494,7 +599,7 @@ def _home(nav, ctx):
             compact(list_ops, y, "mid", DIM, "no active sessions", DIM)
             y += ROW_H
         card(list_ops, y, home_card_lines(nav, kind, it), YELLOW if kind == "action" else PRIMARY)
-        targets.append((8, y, 224, CARD_H, "b", None))
+        targets.append((M, y, RIGHT - M, CARD_H, "b", None))
         y += CARD_H + 2
         for kind2, it2 in rows[cur + 1 : cur + 3]:
             if y + ROW_H > KEY_Y - 2:
@@ -520,49 +625,56 @@ def _question(nav, ctx):
     if nav.confirming:
         regions = [top_region(nav, "asking", "send answer?", TEXT, fit(proj, 80), DIM)]
         ops = []
-        t(ops, 18, 46, fit("to %s  %s" % (proj, short_agent(view.get("agent"))), 200), DIM)
-        y = 70
+        ty = BODY_Y + BOX_TOP
+        t(ops, X_TEXT, ty, fit("to %s  %s" % (proj, short_agent(view.get("agent"))), BOX_TEXT_W), DIM)
+        picks = []
         for i, pick in enumerate(nav.picks[:4]):
             qq = qs[i] if i < len(qs) else {}
             opts = qq.get("options") or []
             label = opts[pick].get("label", "?") if pick < len(opts) else "?"
-            head = qq.get("header") or "Q%d" % (i + 1)
-            t(ops, 18, y, fit(head + ":", 70), DIM)
-            t(ops, 18 + min(est_w(head + ":"), 70) + 6, y, fit(label, 200 - min(est_w(head + ":"), 70)), SELECT)
-            y += LH
-        t(ops, 18, y + 16, "Hold B to send.", YELLOW)
-        t(ops, 18, y + 34, "A starts over.", DIM)
-        border(ops, 8, 36, 224, y - 30, ACCENT, BG, 4)
-        regions.append(("body", 0, TOP_H + 2, W, KEY_Y - TOP_H - 4, BG, ops))
+            picks.append((fit((qq.get("header") or "Q%d" % (i + 1)) + ":", 70), label))
+        vx = X_TEXT + max([est_w(head) for head, _ in picks] or [0]) + GAP  # one value column
+        for i, (head, label) in enumerate(picks):
+            y = ty + (i + 1) * LH
+            t(ops, X_TEXT, y, head, DIM)
+            t(ops, vx, y, fit(label, RIGHT - PAD - vx), SELECT)
+        h = box_h(1 + len(picks))
+        notes(ops, BODY_Y + h + PAD, (("Hold B to send.", YELLOW), ("A starts over.", DIM)))
+        box(ops, BODY_Y, h, ACCENT)
+        regions.append(_body(ops))
         return "send", regions, []
 
     regions = [top_region(nav, "asking", "question %d/%d" % (nav.qi + 1, len(qs)), TEXT, fit(proj, 80), DIM)]
     ops = []
     header = q.get("header") or "Q%d" % (nav.qi + 1)
     chip = fit(header, 120)
-    t(ops, 16, 38, chip, SELECT)
-    t(ops, 16 + est_w(chip) + 18, 38, short_agent(view.get("agent")), DIM)
-    for i, line in enumerate(ui.wrap(q.get("question", ""), chars(220), 3)):
-        t(ops, 10, 62 + i * LH, line, TEXT)
-    border(ops, 8, 35, est_w(chip) + 16, 22, SELECT, BG, 2)  # the .tab.on chip, as an outline
+    chip_h = LH + 2
+    ty = BODY_Y + chip_h // 2 - MID[SMALL]  # chip text centred in the chip
+    cw = est_w(chip) + 2 * PAD
+    t(ops, M + PAD, ty, chip, SELECT)
+    t(ops, M + cw + GAP, ty, short_agent(view.get("agent")), DIM)
+    if q.get("multiSelect"):
+        rt(ops, ty, "pick one", FAINT)
+    qy = BODY_Y + chip_h + GAP
+    for i, line in enumerate(ui.wrap(q.get("question", ""), chars(TEXT_W), 3)):
+        t(ops, X_TEXT, qy + i * LH, line, TEXT)
+    box(ops, BODY_Y, chip_h, SELECT, M, cw, CHIP_R)  # the .tab.on chip, as an outline
 
     entries = nav.question_entries()
     cur = nav.qcur
     kind, _, label, desc = entries[cur]
-    y = 120
+    y = qy + 3 * LH + 2
     num = "%d. " % (cur + 1)
-    dl = ui.wrap(desc, chars(208), 2)
+    dl = ui.wrap(desc, chars(BOX_TEXT_W), 2)
     lines = [(None, None, num + label, SELECT if kind == "opt" else TEXT)] + [(l, DIM) for l in dl]
     card(ops, y, lines)
-    targets = [(8, y, 224, CARD_H, "b", None)]
+    targets = [(M, y, RIGHT - M, CARD_H, "b", None)]
     y += CARD_H + 2
     for n in range(cur + 1, min(len(entries), cur + 4)):
         k2, _, label2, _ = entries[n]
         compact(ops, y, None, None, "%d. %s" % (n + 1, label2), TEXT if k2 == "opt" else DIM)
-        y += ROW_H - 2
-    if q.get("multiSelect"):
-        t(ops, 150, 38, "pick one", FAINT)
-    regions.append(("body", 0, TOP_H + 2, W, KEY_Y - TOP_H - 4, BG, ops))
+        y += ROW_H
+    regions.append(_body(ops))
     return "question", regions, targets
 
 
@@ -570,14 +682,15 @@ def _confirm(nav, ctx):
     p = nav.pending
     regions = [top_region(nav, "alert", "needs your OK", YELLOW, "execute", YELLOW)]
     ops = []
-    for i, line in enumerate(ui.wrap(p.get("preview"), chars(204), 7)):
-        t(ops, 18, 48 + i * LH, line, TEXT)
+    ty = BODY_Y + BOX_TOP
+    for i, line in enumerate(ui.wrap(p.get("preview"), chars(BOX_TEXT_W), 7)):
+        t(ops, X_TEXT, ty + i * LH, line, TEXT)
     if p.get("exp"):
-        t(ops, 18, 176, "expires in %s" % fmt_left(p["exp"]), DIM)
-    t(ops, 18, 202, "Hold B to confirm.", YELLOW)
-    t(ops, 18, 220, "Voice never confirms.", FAINT)
-    border(ops, 8, 38, 224, 160, NEEDS, BG, 4)
-    regions.append(("body", 0, TOP_H + 2, W, KEY_Y - TOP_H - 4, BG, ops))
+        t(ops, X_TEXT, ty + 7 * LH, "expires in %s" % fmt_left(p["exp"]), DIM)
+    h = box_h(8)
+    notes(ops, BODY_Y + h + PAD, (("Hold B to confirm.", YELLOW), ("Voice never confirms.", FAINT)))
+    box(ops, BODY_Y, h, NEEDS)
+    regions.append(_body(ops))
     return "confirm", regions, []
 
 
@@ -587,18 +700,22 @@ def _session(nav, ctx):
     regions = [top_region(nav, mood, it.get("p") or "session", SELECT, short_agent(it.get("a")), DIM)]
     ops = []
     ic, color, label = look_of(it)
-    t(ops, 34, 38, fit(label, 190, BIG), color, BIG)
-    t(ops, 10, 68, "%s ago" % ui.fmt_ago(it.get("ago", 0)), DIM)
-    for i, line in enumerate(ui.wrap(it.get("t") or "(no task text)", chars(220), 4)):
-        t(ops, 10, 92 + i * LH, line, TEXT if it.get("t") else FAINT)
+    ty = BODY_Y + 1
+    t(ops, X_TITLE, ty, fit(label, RIGHT - X_TITLE, BIG), color, BIG)
+    y = ty + LH_BIG
+    t(ops, X_TEXT, y, "%s ago" % ui.fmt_ago(it.get("ago", 0)), DIM)
+    y += LH + GAP
+    for i, line in enumerate(ui.wrap(it.get("t") or "(no task text)", chars(TEXT_W), 4)):
+        t(ops, X_TEXT, y + i * LH, line, TEXT if it.get("t") else FAINT)
     if it.get("att"):
+        by = y + 4 * LH + GAP
         acolor = ATTENTION.get(it["att"], ("", YELLOW, ""))[1]
-        t(ops, 18, 172, it["att"], acolor)
-        for i, line in enumerate(ui.wrap(it.get("why") or "", chars(200), 2)):
-            t(ops, 18, 190 + i * LH, line, TEXT)
-        border(ops, 8, 166, 224, 66, NEEDS if acolor == YELLOW else LINE, BG, 4)
-    icon(ops, ic, 10, 41, color, 3)
-    regions.append(("body", 0, TOP_H + 2, W, KEY_Y - TOP_H - 4, BG, ops))
+        t(ops, X_TEXT, by + BOX_TOP, it["att"], acolor)
+        for i, line in enumerate(ui.wrap(it.get("why") or "", chars(BOX_TEXT_W), 2)):
+            t(ops, X_TEXT, by + BOX_TOP + (i + 1) * LH, line, TEXT)
+        box(ops, by, box_h(3), NEEDS if acolor == YELLOW else LINE)
+    icon_on(ops, ic, X_TEXT, ty, color, BIG, 3)
+    regions.append(_body(ops))
     return "session", regions, []
 
 
@@ -606,25 +723,24 @@ def _system(nav, ctx):
     mood = ui.mood_of(nav)
     regions = [top_region(nav, mood, "system", TEXT)]
     ops = []
-    t(ops, 26, 38, "online" if nav.online else "offline", GREEN if nav.online else RED)
-    y = 38 + LH
+    y = BODY_Y
+    if nav.online:
+        compact(ops, y, "dot", GREEN, "online", GREEN)
+    else:
+        compact(ops, y, "cross", RED, "offline", RED)
     lines = list(ctx.get("sys") or [])
     if nav.error:
         lines = [nav.error] + lines
-    for line in lines[:5]:
-        t(ops, 10, y, fit(line, 220), DIM)
-        y += LH
-    icon(ops, "dot" if nav.online else "cross", 10, 41, GREEN if nav.online else RED)
-    y = 150
+    for i, line in enumerate(lines[:5]):
+        t(ops, X_TEXT, y + 1 + (i + 1) * LH, fit(line, TEXT_W), DIM)
+    y = y + 1 + 6 * LH + 4
     rule(ops, y, "settings")
-    y += 24
+    y += ROW_H + 2
     for i, (kind, label) in enumerate(nav.system_entries()):
         sel = i == nav.scur
-        t(ops, 26, y + 2, label, SELECT if sel else (DIM if kind == "back" else TEXT))
-        if sel:
-            icon(ops, "cur", 12, y + 4, SELECT)
-        y += 22
-    regions.append(("body", 0, TOP_H + 2, W, KEY_Y - TOP_H - 4, BG, ops))
+        compact(ops, y, "cur" if sel else None, SELECT, label, SELECT if sel else (DIM if kind == "back" else TEXT))
+        y += ROW_H
+    regions.append(_body(ops))
     return "system", regions, []
 
 
@@ -636,18 +752,19 @@ def _voice(nav, ctx):
     regions += robot_regions(mood, ROBOT_X, ROBOT_Y, fa)
     regions.append(bubble_region(nav, mood, state))
     ops = []
+    by = 120
+    ty = by + BOX_TOP
     heard = nav.voice.get("heard")
     shown = '"%s"' % heard if heard else ("speak now..." if state == "listening" else "...")
-    t(ops, 30, 136, fit(shown, 190), TEXT if heard else FAINT)
+    t(ops, X_TEXT, ty, fit(shown, BOX_TEXT_W), TEXT if heard else FAINT)
     more = bubble_lines(nav, mood)[3:]
+    ny = by + box_h(1) + PAD
     if more:  # the rest of a long reply, under the prompt box
-        for i, line in enumerate(more):
-            t(ops, 10, 176 + i * LH, line, TEXT)
+        notes(ops, ny, [(line, TEXT) for line in more])
     else:
-        t(ops, 10, 178, "Voice asks; it never confirms.", FAINT)
-        t(ops, 10, 196, "Actions wait for hold B.", FAINT)
-    icon(ops, "cur", 14, 139, ACCENT)
-    border(ops, 8, 126, 224, 38, LINE, BG, 4)  # the dashboard's prompt box
+        notes(ops, ny, (("Voice asks; it never confirms.", FAINT), ("Actions wait for hold B.", FAINT)))
+    icon_on(ops, "cur", X_ICON, ty, ACCENT)
+    box(ops, by, box_h(1), LINE)  # the dashboard's prompt box
     regions.append(("list", 0, 118, W, KEY_Y - 122, BG, ops))
     return "voice", regions, []
 
