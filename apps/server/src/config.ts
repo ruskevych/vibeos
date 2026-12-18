@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 export const VERSION = '0.1.0';
@@ -11,9 +12,24 @@ export interface Config {
   deviceToken: string | null;
   /** If set, raw Claude hook payloads are appended here as JSONL (debugging only). */
   captureDir: string | null;
+  /** Agents may only start inside these directories (ADR-015). Empty = no agent can start. */
+  projectRoots: string[];
+  claude: { enabled: boolean; bin: string; permissionMode: 'default' | 'acceptEdits' | 'plan' };
+  codex: { enabled: boolean; bin: string };
+  slack: {
+    mcpUrl: string;
+    clientId: string | null;
+    clientSecret: string | null;
+    channels: string[];
+    workspaceUrl: string | null;
+    tokenFile: string;
+  };
+  stt: { command: string | null };
+  tts: { provider: 'say' | 'none'; voice: string | null };
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+const PERMISSION_MODES = ['default', 'acceptEdits', 'plan'] as const;
 
 export function isLoopbackHost(host: string): boolean {
   return LOOPBACK_HOSTS.has(host);
@@ -22,6 +38,17 @@ export function isLoopbackHost(host: string): boolean {
 /** Load `.env` from the repo root (if present) into process.env without overriding it. */
 export function loadDotEnv(path = join(REPO_ROOT, '.env')): void {
   if (existsSync(path)) process.loadEnvFile(path);
+}
+
+function expandHome(p: string): string {
+  return p === '~' || p.startsWith('~/') ? join(homedir(), p.slice(1)) : p;
+}
+
+function list(v: string | undefined): string[] {
+  return (v ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -43,5 +70,38 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ? rawCapture
       : join(REPO_ROOT, rawCapture)
     : null;
-  return { host, port, dbPath, deviceToken, captureDir };
+
+  const projectRoots = list(env.VIBEOS_PROJECT_ROOTS).map((r) => resolve(expandHome(r)));
+  if (projectRoots.some((r) => r === '/' || r === homedir()))
+    throw new Error('VIBEOS_PROJECT_ROOTS must list project folders, not / or your home directory');
+  const mode = env.VIBEOS_CLAUDE_PERMISSION_MODE || 'default';
+  if (!(PERMISSION_MODES as readonly string[]).includes(mode))
+    throw new Error('VIBEOS_CLAUDE_PERMISSION_MODE must be default, acceptEdits or plan');
+  const dataDir = dbPath === ':memory:' ? join(REPO_ROOT, 'data') : dirname(dbPath);
+  const tts = env.VIBEOS_TTS || (process.platform === 'darwin' ? 'say' : 'none');
+
+  return {
+    host,
+    port,
+    dbPath,
+    deviceToken,
+    captureDir,
+    projectRoots,
+    claude: {
+      enabled: env.VIBEOS_CLAUDE_CONTROL !== '0',
+      bin: env.VIBEOS_CLAUDE_BIN || 'claude',
+      permissionMode: mode as Config['claude']['permissionMode'],
+    },
+    codex: { enabled: env.VIBEOS_CODEX_APP_SERVER === '1', bin: env.VIBEOS_CODEX_BIN || 'codex' },
+    slack: {
+      mcpUrl: env.VIBEOS_SLACK_MCP_URL || 'https://mcp.slack.com/mcp',
+      clientId: env.SLACK_CLIENT_ID?.trim() || null,
+      clientSecret: env.SLACK_CLIENT_SECRET?.trim() || null,
+      channels: list(env.VIBEOS_SLACK_CHANNELS),
+      workspaceUrl: env.VIBEOS_SLACK_WORKSPACE_URL?.trim() || null,
+      tokenFile: join(dataDir, 'secrets', 'slack.json'),
+    },
+    stt: { command: env.VIBEOS_STT_COMMAND?.trim() || null },
+    tts: { provider: tts === 'say' ? 'say' : 'none', voice: env.VIBEOS_TTS_VOICE?.trim() || null },
+  };
 }

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import Fastify, { LogController } from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
-import type { AgentEvent, Session, StoredEvent } from '@vibeos/core';
+import type { AgentEvent, PendingAction, Session, StoredEvent, Task } from '@vibeos/core';
 import { agentEventSchema, attentionQueue, deviceSummary, overview } from '@vibeos/core';
 import { normalizeHook } from '@vibeos/claude-code';
 import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
@@ -12,12 +12,22 @@ import { VERSION } from './config.ts';
 import type { IngestResult, Store } from './db/store.ts';
 import { requireLocal, requireLocalOrToken } from './auth.ts';
 import { registerDashboard } from './dashboard.ts';
+import { Orchestrator } from './orchestrator.ts';
+import { registerOrchestrationRoutes } from './routes/orchestration.ts';
+import type { SpeechToText, TextToSpeech } from '@vibeos/voice';
+import { VoiceGateway } from './voice-gateway.ts';
 
 export interface AppDeps {
   store: Store;
   config: Pick<Config, 'deviceToken'> & Partial<Pick<Config, 'captureDir'>>;
   logger?: boolean;
   now?: () => Date;
+  /** Orchestration layer (providers, actions, tasks, Slack). Defaults to one with no drivers. */
+  orchestrator?: Orchestrator;
+  stt?: SpeechToText | null;
+  tts?: TextToSpeech | null;
+  /** Receives the app's ingest function (for events produced outside HTTP, e.g. agent drivers). */
+  bindIngest?: (ingest: (event: AgentEvent) => void) => void;
 }
 
 interface DeviceInfo {
@@ -30,9 +40,20 @@ interface DeviceInfo {
 export type ServerMessage =
   | { type: 'hello'; version: string; serverTime: string }
   | { type: 'event'; event: StoredEvent; session: Session }
-  | { type: 'session'; session: Session };
+  | { type: 'session'; session: Session }
+  | { type: 'action'; action: PendingAction }
+  | { type: 'task'; task: Task };
 
-export async function buildApp({ store, config, logger = false, now = () => new Date() }: AppDeps) {
+export async function buildApp({
+  store,
+  config,
+  logger = false,
+  now = () => new Date(),
+  orchestrator,
+  stt = null,
+  tts = null,
+  bindIngest,
+}: AppDeps) {
   const app = Fastify({
     logger,
     logController: new LogController({ disableRequestLogging: true }),
@@ -54,6 +75,7 @@ export async function buildApp({ store, config, logger = false, now = () => new 
       broadcast({ type: 'event', event: result.event, session: result.session });
     return result;
   }
+  bindIngest?.((event) => void ingest(event));
 
   await app.register(websocket);
 
@@ -205,6 +227,21 @@ export async function buildApp({ store, config, logger = false, now = () => new 
       socket.on('close', () => sockets.delete(socket));
     },
   );
+
+  // --- Orchestration (ADR-015..019) ---------------------------------------------------------------
+
+  const orch = orchestrator ?? new Orchestrator({ store, drivers: [], projectRoots: [], now });
+  orch.listener = {
+    onAction: (action) => broadcast({ type: 'action', action }),
+    onTask: (task) => broadcast({ type: 'task', task }),
+  };
+  registerOrchestrationRoutes(app, {
+    orch,
+    gateway: new VoiceGateway(orch, now),
+    authed,
+    stt,
+    tts,
+  });
 
   registerDashboard(app);
   return app;
