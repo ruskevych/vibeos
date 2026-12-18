@@ -202,6 +202,9 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-069 Make Beacon the default for K10 installs, ZIPs and previews (ADR-025).
+  Keep classic available and run both suites in CI.
+
 - VOS-067 [Beacon](k10-alt-ui.md) in `apps/k10-alt/`, separate K10 client with 15 paired
   preview scenarios and hold-only sends. Device testing remains under VOS-020/022.
 

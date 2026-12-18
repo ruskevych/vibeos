@@ -25,7 +25,8 @@ what next.
 ```
 apps/server/        Fastify + node:sqlite + WebSocket. HTTP API, hook endpoint, serves dashboard
 apps/dashboard/     Static, dependency-free ES module UI (no build step), served by the server
-apps/k10/           MicroPython K10 pocket controller (polls /api/device/summary; ADR-024)
+apps/k10-alt/       Beacon, the default MicroPython K10 pocket controller (ADR-025)
+apps/k10/           Classic K10 client and comparison fixtures (ADR-024)
 packages/core/      Pure domain: event schema, statuses, reducer, attention, summaries. No I/O
 packages/core/src/permissions.ts, task.ts   Read/Prepare/Execute levels, pending actions, tasks
 packages/orchestration/  AgentProvider interface, capability registry, project roots, handoffs
@@ -55,7 +56,8 @@ pnpm format             # prettier --write   pnpm check      # all of the above
 pnpm db:migrate         # apply SQL migrations in apps/server/migrations
 pnpm hooks:install      # add Claude Code hooks to ~/.claude/settings.json (backup first)
 pnpm codex-hooks:install # add Codex hooks to ~/.codex/hooks.json (backup first)
-pnpm k10:install        # write apps/k10/config.py, copy the client to a USB K10 (mpremote)
+pnpm k10:install        # write apps/k10-alt/config.py, copy the client to a USB K10 (mpremote)
+pnpm k10:preview        # generate the Beacon gallery and classic comparison
 pnpm k10:bundle         # dist/vibeos-k10-v<version>.zip, the K10 release asset
 ```
 
@@ -73,8 +75,8 @@ with the `.ts` extension. Only erasable syntax: no `enum`, no `namespace`, no pa
 - DB changes: add `apps/server/migrations/NNN_name.sql`. Never edit an applied migration.
 - Dashboard: plain JS with `// @ts-check` + JSDoc types; build DOM with `h()`, never `innerHTML`.
 - K10: MicroPython-compatible Python only. Hardware calls only in `main.py`; state in `ui.py`,
-  layout in `view.py` (both pure, CPython-tested). Two soft keys, only hold B sends, touch is an
-  opt-in flag. Workflow, firmware facts, preview: `.claude/skills/k10-ui/SKILL.md`.
+  layout in `view.py` (both pure, CPython-tested). Two soft keys, only hold B sends. Touch is
+  classic-only. Workflow, firmware facts, preview: `.claude/skills/k10-ui/SKILL.md`.
 
 ## Testing
 
@@ -105,7 +107,7 @@ $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checke
   an empty body (a JSON body is a decision). Only `/hooks/claude-code/ask` may return a body: the
   `AskUserQuestion` answer a person gave on the K10/dashboard (ADR-015). Never a permission.
 - Store minimal, truncated, redacted payloads. Never commit `.env`, `data/`, `apps/k10/config.py`,
-  tokens, API keys, personal data, or captured session contents.
+  `apps/k10-alt/config.py`, tokens, API keys, personal data, or captured session contents.
 
 ## Changing architecture
 

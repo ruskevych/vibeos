@@ -16,15 +16,13 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - `pnpm dev` → http://localhost:7420 dashboard; `pnpm demo` fills it with fake sessions.
   Terminal-style UI since VOS-035 (ADR-021): "needs you" queue with a keyboard question picker,
   sessions, tabs activity/tasks/system, prompt + status line.
-- K10 pocket controller (VOS-055, ADR-024; grid VOS-058; release polish VOS-065): robot + "needs
-  you" card, two soft keys (A move/leave, B pick, only hold B sends), Confirm/Question/Session/
-  System/Voice screens, dirty-rect painter, opt-in push-to-talk and touch (stock K10 has no touch
-  panel). Preview: `python3 apps/k10/tools/preview.py`. Skill: `.claude/skills/k10-ui`.
-- [Beacon](k10-alt-ui.md) (VOS-067) is a separate K10 alternative. Generate the side-by-side
-  comparison with `python3 apps/k10-alt/tools/preview.py`. Stock install unchanged.
+- [Beacon](k10-alt-ui.md) (VOS-067/069, ADR-025) is the default for `pnpm k10:install` and
+  `pnpm k10:bundle`. Hold A to leave, hold B to send. Voice, shake and chirp are opt-in.
+  `pnpm k10:preview` renders Beacon and compares it with the classic client in `apps/k10/`.
+  The published v0.1.0 ZIP still has the classic UI. Skill: `.claude/skills/k10-ui`.
 - Robot mascot "vibo" (VOS-052, ADR-022):
   Blender-built head in `assets/robot/`, mood-driven pixel face on the dashboard (buddy card,
-  header, prompt, question boxes) and on K10 Home (rects, ASCII fallback). Not run on hardware.
+  header, prompt, question boxes) and on K10 Home (pixel rectangles). Not run on hardware.
 - Landing page: `python3 -m http.server -d site`; data in `site/content/*.js`, how-to in
   `site/README.md`; keep its feature statuses in step with this file.
 - `pnpm hooks:install` connects Claude Code; `pnpm codex-hooks:install` connects Codex.

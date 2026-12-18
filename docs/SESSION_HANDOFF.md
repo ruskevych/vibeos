@@ -1,29 +1,21 @@
-# Session handoff — 2026-12-18 · VOS-067
+# Session handoff — 2026-12-18 · VOS-069
 
-Beacon is on local branch `codex/vos-067-k10-beacon`, based on local `main` at
-`6bfb60f`. No push or merge. The existing K10 client, installer, server and API are unchanged.
+Beacon is the standard K10 UI on local branch `codex/vos-067-k10-beacon` (ADR-025).
+No merge, push or release. The published v0.1.0 ZIP and enclosure renders still show
+the classic UI. The classic source tree, server and device API are unchanged.
 
-## What changed
+## Changes
 
-- [Design and I/O](k10-alt-ui.md) and [board setup](../apps/k10-alt/README.md).
-  The large vibo portrait and single-item track are independent of the stock UI.
-- The alternative polls the summary and reads the existing question detail on open.
-  Every POST requires a fresh B hold, including cancel, terminal release and WAV upload.
-  Voice, shake and the optional chirp are off by default.
-- `pnpm check` now includes `pnpm test:k10-alt`. Regenerate the ignored preview on each checkout.
+- `pnpm k10:install` and `pnpm k10:bundle` use `apps/k10-alt/`. The installer can reuse
+  the classic config without changing it. See [setup](SETUP.md#4-put-vibeos-on-the-k10).
+- `pnpm k10:preview` generates 22 Beacon screens and 15 paired comparisons. README and
+  site screenshots now use Beacon. Both test suites run under `pnpm test:k10` and CI.
 
-## Checks and limitations
+## Checks and next step
 
-- Standalone alternative suite passed 20 tests. Full check passed typecheck, ESLint, Prettier,
-  162 Vitest tests, 75 stock K10 tests and 20 alternative tests. The initial sandbox run
-  blocked loopback listeners. The successful run allowed localhost.
-- Inspected all 22 Beacon SVGs and the comparison page in headless Chrome. All 15 shared
-  scenarios have paired SVGs. Device requests and firmware modules were mocked.
-- Nothing ran on K10 hardware. Check real text widths, strip clears, memory, animation and
-  poll latency, button holds and chords, LEDs, shake, sound, Wi-Fi recovery, live question and
-  action expiry, WAV paths and transcription (VOS-020/022).
+Typecheck, ESLint, Prettier, 163 Vitest tests, 20 Beacon tests and 75 classic tests passed.
+Checked uploads with a fake mpremote using both config locations, verified ZIP contents
+against Beacon and inspected the refreshed preview images. No K10 hardware was used.
 
-## Next step
-
-Run `python3 apps/k10-alt/tools/preview.py` and open `apps/k10-alt/preview/compare.html`
-to compare the two designs before trying Beacon on a board. Leave the stock installer alone.
+VOS-020/022 on a board is next. Check boot, fonts, redraw speed, button holds and chords,
+LED order, optional shake and sound, Wi-Fi, live actions and questions, and WAV upload.
