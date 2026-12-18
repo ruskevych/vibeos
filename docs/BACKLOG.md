@@ -167,6 +167,14 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-052 Robot mascot (ADR-022). Original robot head modelled and rendered by a Blender script
+  (`assets/robot/build_robot.py`), 9 pixel faces in `assets/robot/faces.json`. Dashboard: rendered
+  head with a live SVG face in a "buddy" card above "needs you" (speech bubble with mood line or
+  the last prompt reply), small vector heads in the header, prompt box and question boxes; moods
+  from sessions/questions/actions/WS state, thinking while `/api/voice/converse` is pending, a
+  happy/sad reaction after an answer or confirmed action; reduced-motion respected. K10: robot
+  band on Home and the offline screen, drawn with `screen.draw_rect`, ASCII fallback, happy/sad
+  reaction for 3 s; controls unchanged. Not run on K10 hardware.
 - VOS-035 UI rework, terminal style (ADR-021). Dashboard split into ES modules (`app.js`,
   `question.js`, `panels.js`, `dom.js`): "needs you" queue (Claude-style question picker with
   1-9/↑↓/Space/Enter/Esc-Esc + clicks, pending actions, attention, proposed tasks), one-line

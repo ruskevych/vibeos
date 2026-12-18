@@ -214,3 +214,22 @@ server test checks that every imported module is served. Look: monospace, dark, 
 Code terminal (`❯` cursor, numbered options, a status line, a prompt box), with real buttons for
 every keyboard action. Revisit (framework or build step, via a new ADR) only if one module passes
 ~600 lines or the module count passes ~8.
+
+### ADR-022 Robot mascot: shared art in `assets/robot/`, served at the same path (2026-12-18)
+
+Extends ADR-021. The dashboard and the K10 show an original robot head whose pixel face reflects
+agent state (VOS-052). Art lives in `assets/robot/`: `build_robot.py` (Blender generation script,
+the source; no `.blend` is committed), its renders (`<mood>.webp`, `head.webp` ~7 KB each) and
+`head.json` (screen and lamp position in `head.webp`), and `faces.json` (16x10 pixel faces, the
+single source for the moods). Allowlist rule: entries in `apps/server/src/dashboard.ts` are now
+paths relative to the repo root, still fixed and parameter-free; only `faces.json`, `head.json`
+(`application/json`) and `head.webp` (`image/webp`) are served, at `/assets/robot/…`. The
+dashboard imports the JSON as native JSON modules (`with { type: 'json' }`) via a relative path
+that resolves to the same file in the browser and in TypeScript, so there is no copy to drift.
+The K10 cannot import it and holds a Python copy that a test compares. Moods are derived on each
+client from data it already has; no server API change. Mood order (both clients): offline >
+pending prompt/action (dashboard: thinking; K10: alert) > short reaction > approval or pending
+action = alert > question or input = asking > error attention = sad > working = thinking > no
+sessions = sleepy > review or all completed = happy > idle. The K10 draws the head with
+`screen.draw_rect` (documented in the official examples; no image API is documented for
+MicroPython) and falls back to an ASCII face.
