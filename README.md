@@ -250,7 +250,8 @@ add no provider-specific logic outside your package.
   never returned by any API or sent to the K10.
 - Payloads are truncated and redacted before storage; tool output is never stored.
 
-Details: [`docs/ARCHITECTURE.md#security-model`](docs/ARCHITECTURE.md#security-model).
+Details: [`docs/ARCHITECTURE.md#security-model`](docs/ARCHITECTURE.md#security-model). To report
+a vulnerability, see [`SECURITY.md`](SECURITY.md).
 
 ## Status
 
@@ -263,7 +264,8 @@ the plan.
 ## Contributing
 
 Contributions are welcome, especially new agent integrations, real captured hook payloads,
-K10 hardware reports, and photos of printed cases.
+K10 hardware reports, and photos of printed cases. Start with
+[`CONTRIBUTING.md`](CONTRIBUTING.md); everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 - Read [`AGENTS.md`](AGENTS.md) first. It holds the conventions and the non-negotiable security
   rules.

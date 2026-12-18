@@ -44,8 +44,8 @@ describe the technique well.
   measurements in the enclosure README).
 - Material: Principled BSDF, near-black base, roughness 0.04 for glossy glass, the UI image as
   emission colour, strength 2.2.
-- The screen images are the off-device previews of the K10 UI: `apps/k10/tools/preview.py` on
-  branch `claude/k10-ui-overhaul-524703` (VOS-055, not yet in `main`), with the touch-target outlines turned off. They were rasterised at 4× with headless
+- The screen images are the off-device previews of the K10 UI: `apps/k10/tools/preview.py`
+  (VOS-055), with the touch-target outlines turned off. They were rasterised at 4× with headless
   Chrome and stored at 480 × 640 in `docs/media/k10-screens/`.
 - **Light linking** keeps every studio light off the screens. A tilted-back screen otherwise
   mirrors the key softbox and turns grey, which was the biggest problem in early tests. The
