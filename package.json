@@ -34,7 +34,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:k10": "python3 -m unittest discover -s apps/k10/tests -t apps/k10",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:k10"
+    "test:k10-alt": "python3 -m unittest discover -s apps/k10-alt/tests -t apps/k10-alt",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:k10 && pnpm test:k10-alt"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

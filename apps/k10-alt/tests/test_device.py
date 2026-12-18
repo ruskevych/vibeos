@@ -1,0 +1,102 @@
+"""Exercise the actual board entry points under CPython without using hardware or the LAN."""
+import importlib
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+import ui
+from tools.preview import ACTION, BUSY, QUESTION, WORKING, nav_for
+
+
+class Device(unittest.TestCase):
+    def setUp(self):
+        self.board = Mock()
+        config = Mock(VOICE=True, CHIME=True, SHAKE=False, VOICE_SECONDS=4)
+        self.modules = patch.dict(sys.modules, {"config": config, "unihiker_k10": self.board, "k10_base": Mock()})
+        self.modules.start()
+        self.addCleanup(self.modules.stop)
+        self.client = importlib.import_module("main")
+        self.client.api = Mock()
+        self.client.request_file = Mock()
+        self.client.remove_clip = Mock()
+        self.client.nav = nav_for(BUSY)
+
+    def test_edges_only_and_single_flush(self):
+        m = self.client
+        m.b.event_pressed()
+        m.b.event_released()
+        self.assertEqual(m.events, [("b", True), ("b", False)])
+        self.assertFalse(m.screen.mock_calls)
+        m.draw(0)
+        m.draw(0)
+        self.assertEqual(m.screen.show_draw.call_count, 1)
+        m.draw(2)
+        self.assertEqual(m.screen.show_draw.call_count, 2)
+
+    def test_question_get_and_post_payload(self):
+        m = self.client
+        m.api.return_value = (200, QUESTION)
+        m.run(m.nav.tap("b"), 0)
+        m.api.assert_called_once_with("GET", "/api/questions/q1")
+        m.nav.tap("b")
+        m.api.return_value = (200, {"status": "answered"})
+        m.send(("answer", "q1", [{"option": 0}]))
+        m.api.assert_called_with("POST", "/api/questions/q1/answer",
+                                 {"answers": [{"option": 0}], "source": "k10"})
+        self.assertEqual(m.nav.flash, "happy")
+
+    def test_pending_decisions_release_and_encoded_session(self):
+        m = self.client
+        for kind, key, path in (("confirm", "a", "actions/a/confirm"), ("cancel", "b", "actions/b/cancel"),
+                                ("release", "q", "questions/q/release"),
+                                ("dismiss", "codex:2/?", "sessions/codex%3A2%2F%3F/dismiss")):
+            m.api.return_value = (409, {})
+            m.send((kind, key))
+            m.api.assert_called_with("POST", "/api/" + path, None)
+            self.assertEqual(m.nav.flash, "sad")
+
+    def test_no_retry_after_failed_send(self):
+        m = self.client
+        m.api.side_effect = OSError("timeout")
+        m.run(("dismiss", "codex:2"), 0)
+        self.assertEqual(m.api.call_count, 1)
+        self.assertEqual(m.nav.screen, "home")
+        self.assertEqual(m.nav.flash, "sad")
+
+    def test_record_and_upload_are_separate(self):
+        m = self.client
+        m.run(m.nav.tap("ab"), 0)
+        self.board.mic.recode_sys.assert_called_once_with(name=m.WAV, time=4)
+        self.assertEqual(m.nav.stage, "recorded")
+        m.request_file.assert_not_called()
+        m.request_file.return_value = (200, {"speech": "Yes", "deviceAction": {
+            "type": "confirm_action", "actionId": "act1", "preview": "Run tests"}})
+        keys = ui.Keys()
+        keys.edge(m.nav, "b", True)
+        for _ in range(10):
+            intent = keys.tick(m.nav, 80)
+        m.run(intent, 0)
+        self.assertEqual(m.request_file.call_args.args[2], "/api/voice/audio")
+        self.assertEqual(m.request_file.call_args.args[-2:], (m.WAV, "audio/wav"))
+        self.assertEqual(m.nav.screen, "confirm")
+        m.api.assert_not_called()
+        self.assertIsNone(keys.tick(m.nav, 80))
+
+    def test_blocking_poll_cannot_replay_queued_buttons(self):
+        m = self.client
+        m.nav = nav_for(WORKING)
+        def blocked(method, path):
+            self.assertEqual((method, path), ("GET", "/api/device/summary"))
+            m.b.event_pressed()
+            m.b.event_released()
+            return 200, ACTION
+        m.api.side_effect = blocked
+        m.time = Mock(ticks_ms=Mock(return_value=10000), ticks_add=lambda x, y: x+y,
+                      ticks_diff=lambda x, y: x-y, sleep_ms=Mock(side_effect=StopIteration))
+        with self.assertRaises(StopIteration):
+            m.main()
+        self.assertFalse(m.events)
+        self.assertEqual(m.nav.screen, "home")
+        self.assertEqual(m.api.call_count, 1)
+        self.board.speaker.play_sys_music.assert_called_once_with("/beacon.wav")
+        self.assertEqual(self.board.rgb.write.call_count, 3)

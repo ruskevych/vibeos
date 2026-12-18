@@ -1,0 +1,74 @@
+# Beacon for UNIHIKER K10
+
+A separate two-button client for stock MicroPython 0.9.8. See the
+[design and I/O map](../../docs/k10-alt-ui.md). **No hardware testing yet.**
+
+## Compare on a Mac
+
+From the repository root, run these commands with CPython 3 and pnpm.
+
+```sh
+python3 apps/k10-alt/tools/preview.py
+open apps/k10-alt/preview/compare.html
+pnpm test:k10-alt
+```
+
+The generated [comparison](preview/compare.html) pairs all 15 stock scenarios. The
+[gallery](preview/index.html) adds the cancellation, terminal, upload and extra mood screens.
+The preview imports the stock fixtures and renders both display lists locally. Generated files
+stay under this client's ignored preview directory. Arial approximates the chip font.
+
+## Install on a board
+
+1. Follow [setup](../../docs/SETUP.md) for firmware, mpremote and the Mac server. Use a
+   trusted LAN, a strong `VIBEOS_DEVICE_TOKEN` and `VIBEOS_HOST=0.0.0.0`. Run `pnpm start`.
+2. Connect one K10 over USB. Back up files you want to keep. This replaces the same-named
+   files on the **board**. The stock source tree and `pnpm k10:install` are unchanged.
+3. From the repository root, run `cd apps/k10-alt` and `cp config.example.py config.py`.
+   Edit the ignored copy for Wi-Fi, Mac LAN address, port, device ID and matching token.
+4. From that directory, copy the files and reset. The final colon is the device root.
+
+```sh
+mpremote cp faces.py ui.py view.py vibeos_client.py config.py main.py : + reset
+```
+
+To enable the optional chirp, generate the preview first, then run
+`mpremote cp preview/beacon.wav :` from this directory and set `CHIME = True` before step 4.
+Set `SHAKE = True` for the Home shortcut. Voice needs `VOICE = True` and a configured
+`VIBEOS_STT_COMMAND` on the Mac. All three are off initially. To restore the stock client,
+run `pnpm k10:install` from the repository root.
+
+## Use
+
+- **A** advances, **B** opens or picks. **Hold A** to leave any flow. The Home track starts
+  with requests, then sessions, then System. A shake returns to the first item on Home.
+  Offline, A retries and B opens System. Mute silences the cue and Focus hides review-only
+  LED alerts. The M and F indicators last until toggled or rebooted.
+- **Hold B for at least 0.8 seconds** on a labelled screen to send. Release early to stop.
+  The bar must fill. A on the action screen switches between Confirm and Cancel. Both need
+  a hold. Dismiss clears attention and never grants a permission.
+- Questions load on demand. Pick one option per question, read any remaining pages with B,
+  then review all picks. A edits the last pick. Use terminal also requires a hold to release.
+  For free text or multiple selections use the dashboard.
+- **Tap A+B on Home** for a local recording. A discards it or hold B to upload it. An action
+  proposed by voice needs a fresh review and hold. Recording and network operations block
+  the firmware loop. Button edges during them are discarded. The clip is removed after
+  upload, discard or reboot. Network failures never retry a POST.
+
+## Firmware and verification
+
+The [stock API notes](../k10/README.md#api-assumptions) cover the display and HTTP client.
+DFRobot's [board module](https://github.com/DFRobot/K10_Micropython/blob/72d10ce3f9464a72ef4f5fc2d7f5cfe31cb55ce3/ports/esp32/modules/unihiker_k10/_unihiker_k10.py)
+uses zero-based RGB indices and exposes `acce.shake()`. Its
+[base module](https://github.com/DFRobot/K10_Micropython/blob/72d10ce3f9464a72ef4f5fc2d7f5cfe31cb55ce3/ports/esp32/modules/k10_base/_k10_base.py)
+documents the pressed state in code and handles absolute paths for recording and playback.
+Confirm those details on the installed firmware.
+
+`ui.py` owns gestures and navigation. `view.py` builds fixed display bands and compares them
+with the prior frame. `main.py` owns hardware, polling every three seconds, the existing
+question-detail GET on open and hold-gated POSTs. `faces.py` and `vibeos_client.py` are copies.
+
+On a physical board, check boot and RAM, font widths and strip clearing, flush speed and
+animation, edge ordering and hold progress, LED order and brightness, shake sensitivity,
+speaker playback and mute, Wi-Fi recovery and auth, question expiry and action results,
+WAV recording, upload, cleanup and transcription. Use disposable requests for the live checks.

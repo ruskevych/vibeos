@@ -1,0 +1,230 @@
+"""Beacon on K10 firmware 0.9.8. The only module that touches board hardware."""
+import os
+import time
+
+from k10_base import WiFi
+from unihiker_k10 import acce, button, rgb, screen
+
+import config
+import ui
+import view
+from vibeos_client import request, request_file
+
+WAV = "/beacon-voice.wav"
+POLL_MS = 3000
+nav = ui.Nav(getattr(config, "VOICE", False))
+keys = ui.Keys()
+painter = view.Painter()
+wifi = WiFi()
+events = []
+
+
+def edge(key, pressed):
+    def record():
+        events.append((key, pressed))
+    return record
+
+
+a, b = button(button.a), button(button.b)
+a.event_pressed, a.event_released = edge("a", True), edge("a", False)
+b.event_pressed, b.event_released = edge("b", True), edge("b", False)
+
+
+def system_info():
+    return [
+        "server %s:%d" % (config.SERVER_HOST, config.SERVER_PORT),
+        "device " + config.DEVICE_ID,
+        "wifi " + ("up" if wifi.status() else "down"),
+        "voice " + ("push-to-talk (A+B)" if nav.has_voice else "off"),
+    ]
+
+
+def fill(x, y, w, h, color):
+    screen.draw_rect(x=x, y=y, w=w, h=h, bcolor=color, fcolor=color)
+
+
+def draw(tick, progress=0):
+    down = keys.down[0] if len(keys.down) == 1 and not keys.chord else None
+    ctx = {"tick": tick, "down": down, "progress": progress}
+    if nav.screen == "system":
+        ctx["sys"] = system_info()
+    dirty = painter.changed(view.frame(nav, ctx))
+    for _, x, y, w, h, bg, ops in dirty:
+        fill(x, y, w, h, bg)
+        for kind, x, y, first, second, value in ops:
+            if kind == "t":
+                screen.draw_text(text=value, x=x, y=y, font_size=first, color=second)
+            else:
+                fill(x, y, first, second, value)
+    if dirty:
+        screen.show_draw()
+
+
+def api(method, path, body=None):
+    return request(config.SERVER_HOST, config.SERVER_PORT, method, path,
+                   config.DEVICE_TOKEN, config.DEVICE_ID, body=body)
+
+
+def poll():
+    try:
+        if not wifi.status():
+            wifi.connect(ssid=config.WIFI_SSID, psd=config.WIFI_PASSWORD, timeout=10000)
+        status, data = api("GET", "/api/device/summary")
+        if status != 200 or not isinstance(data, dict) or not isinstance(data.get("sessions"), list):
+            nav.offline("Summary HTTP %d" % status)
+            return
+        cue = nav.update(data)
+    except (OSError, ValueError, KeyError, TypeError):
+        nav.offline("Check Wi-Fi and server.")
+        return
+    if cue and getattr(config, "CHIME", False) and nav.screen != "voice":
+        try:
+            from unihiker_k10 import speaker
+            speaker.play_sys_music("/beacon.wav")
+        except Exception:
+            pass  # Optional speaker or sound file unavailable.
+
+
+def remove_clip():
+    try:
+        os.remove(WAV)
+    except OSError:
+        pass
+
+
+def segment(key):
+    # Keep agent-controlled session keys within one URL path segment.
+    out = ""
+    for c in key.encode():
+        if 48 <= c <= 57 or 65 <= c <= 90 or 97 <= c <= 122 or c in (45, 95):
+            out += chr(c)
+        else:
+            out += "%%%02X" % c
+    return out
+
+
+def send(intent):
+    kind, ident = intent[0], segment(intent[1])
+    body = None
+    if kind in ("confirm", "cancel"):
+        path = "/api/actions/%s/%s" % (ident, kind)
+    elif kind == "dismiss":
+        path = "/api/sessions/%s/dismiss" % ident
+    elif kind in ("answer", "release"):
+        path = "/api/questions/%s/%s" % (ident, kind)
+        if kind == "answer":
+            body = {"answers": intent[2], "source": "k10"}
+    else:
+        return
+    status, data = api("POST", path, body)
+    expected = {"confirm": "succeeded", "cancel": "cancelled", "answer": "answered", "release": "released"}
+    if status != 200 or not data:
+        nav.home("Request failed (%d)." % status, "sad")
+    elif kind in expected and data.get("status") != expected[kind]:
+        nav.home("Check the dashboard.", "sad")
+    else:
+        message = {"confirm": "Done.", "cancel": "Cancelled.", "answer": "Answer sent.",
+                   "release": "Use the terminal.", "dismiss": "Dismissed."}
+        nav.home(message[kind], "happy")
+
+
+def run(intent, tick):
+    kind = intent[0]
+    try:
+        if kind == "poll":
+            poll()
+        elif kind == "open":
+            status, data = api("GET", "/api/questions/" + segment(intent[1]))
+            if status == 200 and data and data.get("id") == intent[1] and data.get("questions"):
+                nav.ask(data)
+            else:
+                nav.home("Question closed.")
+        elif kind == "record":
+            draw(tick)
+            remove_clip()
+            try:
+                from unihiker_k10 import mic
+                mic.recode_sys(name=WAV, time=getattr(config, "VOICE_SECONDS", 4))
+                nav.stage = "recorded"
+            except Exception:
+                nav.home("Recording failed.", "sad")
+        elif kind == "upload":
+            draw(tick)
+            status, data = request_file(config.SERVER_HOST, config.SERVER_PORT, "/api/voice/audio",
+                                        config.DEVICE_TOKEN, config.DEVICE_ID, WAV, "audio/wav")
+            if status == 200 and data:
+                nav.voice_result(data)
+            else:
+                nav.home("Voice failed (%d)." % status, "sad")
+        else:
+            send(intent)
+            poll()
+    except (OSError, ValueError, KeyError, TypeError):
+        nav.home("Check server. No retry.", "sad")
+
+
+def main():
+    screen.init(dir=2)
+    screen.show_bg(color=view.BG)
+    remove_clip()
+    tick = 0
+    draw(tick)
+    last = animated = time.ticks_ms()
+    polled = time.ticks_add(last, -POLL_MS)
+    last_lights = None
+    shaking = False
+    while True:
+        now = time.ticks_ms()
+        elapsed = time.ticks_diff(now, last)
+        last = now
+        clip = nav.stage == "recorded"
+        dirty = nav.tick(elapsed)
+        before = keys.progress(nav)
+        intent = None
+        # Start timing only when the edge reaches the loop, never before a blocking call.
+        if events:
+            key, down = events.pop(0)
+            intent = keys.edge(nav, key, down)
+            dirty = True
+        elif keys.down:
+            if keys.down == ["b"] and (not b.status() or a.status()):
+                keys.consumed = True  # Never fire through a missed release or a chord.
+            was = keys.consumed
+            intent = keys.tick(nav, elapsed)
+            dirty |= was != keys.consumed or before != keys.progress(nav)
+        elif getattr(config, "SHAKE", False):
+            moved = acce.shake()
+            if moved and not shaking:
+                dirty |= nav.shake()
+            shaking = moved
+
+        if intent or (not keys.down and not events and time.ticks_diff(now, polled) >= POLL_MS):
+            if intent and intent[0] not in ("poll", "record", "open"):
+                draw(tick, 10)
+            run(intent or ("poll",), tick)
+            # Ignore button edges collected while a network call or the microphone blocked.
+            events.clear()
+            keys.down.clear()
+            polled = time.ticks_ms()
+            dirty = True
+        if (clip or (intent and intent[0] == "record")) and nav.stage != "recorded":
+            remove_clip()
+        if dirty:
+            lights = ui.lights(nav)
+            if lights != last_lights:
+                for i, color in enumerate(lights):
+                    rgb.write(num=i, color=color)
+                last_lights = lights
+        if time.ticks_diff(now, animated) >= 250:
+            animated = now
+            tick = (tick + 1) % 296
+            if nav.screen in ("home", "voice"):
+                face = ui.mood(nav)
+                dirty |= ui.animation(face, tick) != ui.animation(face, tick - 1)
+        if dirty:
+            draw(tick, keys.progress(nav))
+        time.sleep_ms(20)
+
+
+if __name__ == "__main__":
+    main()
