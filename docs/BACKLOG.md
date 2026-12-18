@@ -182,6 +182,13 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-063 K10 release + setup guide. `pnpm k10:bundle` → `dist/vibeos-k10-v<version>.zip`
+  (device files, `config.example.py`, K10 README, LICENSE, `INSTALL.txt`; own reproducible zip
+  writer, no dependency). `pnpm k10:install` asks Wi-Fi (password hidden), takes the token and port
+  from `.env`, suggests the LAN IP, writes `apps/k10/config.py` (0600) and uploads with mpremote
+  (`uvx mpremote` fallback), then resets. Helpers + tests in `scripts/lib/k10.ts`. New
+  `docs/SETUP.md` (server, Claude Code, Codex, K10, troubleshooting). Tested with a fake mpremote
+  and `unzip -t`; not run against a real K10.
 - VOS-062 Community files: `CONTRIBUTING.md`, `SECURITY.md` (private reporting via GitHub
   advisories, now enabled on the repo; security model in short; out of scope), `CODE_OF_CONDUCT.md`
   (adopts Contributor Covenant 2.1 by link; reports to the maintainer by email), issue forms (bug,
