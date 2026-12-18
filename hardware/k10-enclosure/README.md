@@ -1,5 +1,11 @@
 # K10 portable enclosure
 
+> **Superseded as a product option.** VibeOS has one device design: the
+> [all-in-one enclosure](../k10-allinone/README.md), whose single back leaf is the stand, the
+> strap clip and the magnet mount. This folder is its base design. Its power, polarity and LiPo
+> safety sections still apply and are linked from there. The cradle, kickstand and carabiner
+> variants below are kept for reference only.
+
 A 3D-printable, battery-powered handheld case for the UNIHIKER K10 (DFRobot DFR0992), the
 VibeOS desk device. For desk use there are two options: a separate 20° desk cradle that stays on
 the desk, or a [fold-out kickstand](#kickstand-option) built into an alternative back shell.

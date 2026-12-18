@@ -157,19 +157,26 @@
     id: 'case',
     items: [
       {
-        title: 'Battery-powered K10 case',
-        text: 'Front bezel, back shell, button caps and a battery bay for a 103450 LiPo with USB-C charging. No supports needed.',
+        title: 'One battery-powered case',
+        text: 'Front bezel, back shell, leaf and a battery bay for a 103450 LiPo with USB-C charging, printed in PETG.',
         status: 'hardware',
         note: 'Designed and checked in Blender; not printed or fitted yet.',
       },
       {
-        title: 'Cradle, kickstand or carabiner',
-        text: 'Pick a back shell: plain with a 20° desk cradle, a fold-out 30° kickstand, or a carabiner eye for a bag strap.',
+        title: 'Stand, clip and magnets in one leaf',
+        text: 'The back leaf folds out into a 30° stand, clips onto a strap or belt, and holds a MagSafe-pattern magnet ring. A carabiner tunnel sits at the top.',
         status: 'hardware',
+        note: 'Clip and magnet forces are estimates.',
+      },
+      {
+        title: 'Keys you can feel',
+        text: 'A and B sit in recessed wells with different pads, so they are easy to find and hard to press by accident. Room for a coin vibration motor.',
+        status: 'hardware',
+        note: 'The motor has no firmware yet.',
       },
       {
         title: 'Parametric',
-        text: 'One Blender script rebuilds every part, so you can change the battery bay or the stand angle.',
+        text: 'One Blender script rebuilds every part, so you can change the battery bay, the stand angle or the clip.',
         status: 'works',
       },
     ],

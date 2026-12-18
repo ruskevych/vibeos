@@ -1,8 +1,9 @@
 # Blender render notes: K10 product shots
 
-How the marketing renders in `docs/media/` were made, and where the techniques come from. The
-scene is built by `hardware/k10-enclosure/render_hero.py` (Blender 5.3, Cycles on Metal). The
-saved scene is `hardware/k10-enclosure/k10_hero.blend`.
+How the marketing renders in `docs/media/` were made, and where the techniques come from. They
+show the one VibeOS case, the all-in-one enclosure (VOS-071). The scene is built by
+`hardware/k10-allinone/render_hero.py` (Blender 5.3, Cycles on Metal), which reuses the build and
+studio of `render_previews.py` in the same folder. No `.blend` is saved.
 
 ## Sources (annotated)
 
@@ -30,12 +31,11 @@ describe the technique well.
 **Studio**
 
 - Seamless cyclorama: a floor, a 260 mm quarter-circle bend and a wall, all one smooth mesh.
-- Backdrops: charcoal `#2a2a2f` for the hero and turntable (the screens and orange edges pop),
-  peach `#e9a07a` for the lineup, carabiner and flat lay, and cream `#efe4d3` for the kickstand
-  macro.
+- Backdrops: charcoal `#2a2a2f` for the hero and the key and back close-ups (the screens and
+  orange edges pop), cream `#efe4d3` for the three-ways triptych and the turntable, and peach
+  `#e9a07a` for the flat lay.
 - Lights (all area lights): a large warm key on the left (380 × 260 mm), a broad fill on the
-  right, two narrow rim strips behind (one warm, one white) and a soft top light. The hero and
-  turntable add a soft orange spot on the backdrop.
+  right, two narrow rim strips behind (one warm, one white) and a soft top light.
 - The world is a dim warm grey at 0.35, so shadows never go pure black.
 
 **Screens**
@@ -45,8 +45,8 @@ describe the technique well.
 - Material: Principled BSDF, near-black base, roughness 0.04 for glossy glass, the UI image as
   emission colour, strength 2.2.
 - Run `pnpm k10:preview` and render the Beacon SVGs from `apps/k10-alt/preview/` in headless
-  Chrome at 480 × 640 for `docs/media/k10-screens/`. Existing enclosure renders show an
-  earlier UI. The standalone screenshots use Beacon (VOS-069).
+  Chrome at 480 × 640 for `docs/media/k10-screens/`. The case renders load the same files, so
+  re-render them after the screens change.
 - **Light linking** keeps every studio light off the screens. A tilted-back screen otherwise
   mirrors the key softbox and turns grey, which was the biggest problem in early tests. The
   screens still reflect the backdrop and the other devices.
@@ -55,25 +55,31 @@ describe the technique well.
 
 - Principled BSDF with subsurface weight 0.18 (scale 0.8 mm), so thin walls glow slightly.
 - Specular 0.55. Roughness 0.38, varied ±0.08 by a large noise for a satin look.
-- Layer lines are procedural, from object coordinates along the print axis (Z for shells, leaf
-  and cradle, X for the button caps). The height per layer is a round bead profile:
-  `sqrt(1 − (2·fract(z/0.2) − 1)²)`, with 0.2 mm layers (0.12 mm for the caps), fed into a Bump
-  node at 0.035 mm.
-- Edges: smooth shading with sharp edges above 35°, plus a 0.35 mm angle-limited bevel modifier
-  with hardened normals, so chamfers catch a highlight.
+- Layer lines are procedural, from object coordinates along the print axis (Z). The height per
+  layer is a round bead profile: `sqrt(1 − (2·fract(z/0.2) − 1)²)`, with 0.2 mm layers, fed into
+  a Bump node at 0.03 mm.
+- Edges: smooth shading with sharp edges above 35°, plus a 0.3 mm angle-limited bevel modifier
+  with hardened normals, so chamfers catch a highlight. Render-only: the STLs stay exact.
+- Magnets are nickel-plated steel in the marketing shots. The red/blue pole colours are only for
+  the x-ray preview in `hardware/k10-allinone/previews/`.
+- Several devices per shot are copies of the built parts (same meshes), each with its own
+  colourway and screen material. Colourways: vibo (charcoal front, graphite back, orange leaf),
+  cream, ember (orange front) and night.
 
 **Camera and render**
 
 - Lenses: 50–58 mm for wide shots, 85 mm for close-ups.
-- DoF: f/3.2 for the hero (side devices fall off softly), f/4 for close-ups focused on the hinge
-  pin or the carabiner eye, f/8–11 for the lineup and flat lay.
+- DoF: f/3.2 for the hero (side devices fall off softly), f/4 for the key close-up, f/5.6–8 for
+  the triptych tiles and the back, f/11 for the flat lay.
 - Close-up cameras are placed relative to the device (e.g. "left-back of the device"), so they
   stay right when the pose changes.
 - Cycles on GPU, 256 samples, OpenImageDenoise, indirect clamp 8. AgX view transform with the
   "Medium High Contrast" look.
-- Finals are written as PNG and saved as JPEG (quality 84) with `sips`.
-- The turntable renders 48 frames at 48 samples: the device turns 360° while the lights and
-  camera stay fixed. ffmpeg encodes it as a 400 px GIF with a 96-colour palette:
+- Finals are written straight to JPEG (quality 90). The triptych `k10-modes.jpg` is three
+  640 × 1080 portrait tiles (stand, clip, carabiner) joined with ffmpeg `hstack`.
+- The turntable renders 48 frames at 64 samples: the device on its stand turns 360° about its
+  footprint centre while the lights and camera stay fixed. ffmpeg encodes it as a 400 px GIF
+  with a 96-colour palette:
 
 ```bash
 ffmpeg -framerate 16 -i f_%03d.png -vf "scale=400:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" k10-turntable.gif
@@ -81,24 +87,20 @@ ffmpeg -framerate 16 -i f_%03d.png -vf "scale=400:-1:flags=lanczos,split[a][b];[
 
 ## Regenerate
 
-In Blender 5.3, with the `K10_Enclosure` scene built by `build_enclosure.py` (the parts must
-exist, including `Carabiner_Back_Shell`):
-
-```python
-K10_DIR = "<repo>/hardware/k10-enclosure"
-exec(open(K10_DIR + "/render_hero.py").read())
-render_shots()                       # hero, lineup, kickstand, carabiner, screens -> docs/media/*.png
-render_turntable("/tmp/k10-turntable")  # frames for the GIF
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
+    --python hardware/k10-allinone/render_hero.py
 ```
 
-`render_shots()` writes PNGs; convert them to JPEG for the repo, e.g.
-`sips -s format jpeg -s formatOptions 84 k10-hero.png --out k10-hero.jpg`.
+It writes `docs/media/k10-{hero,modes,keys,back,screens}.jpg` and `k10-turntable.gif` (ffmpeg
+must be on the PATH). `HERO_SHOTS=hero,modes` renders a subset, `HERO_SAMPLES=24 HERO_RES=50`
+makes quick drafts and `HERO_OUT=<dir>` writes them elsewhere. A full run takes about 10 minutes
+on an M-series GPU. Then refresh the landing page copies (see `site/README.md`, "Images").
 
 ## Limits
 
 - The board is a stand-in: a PCB slab, a black screen module, three LEDs and four sensor pads.
   It is only seen through the bezel openings. DFRobot's model is not redistributed.
 - The renders show the printed parts as designed. The case has not been printed yet (see the
-  enclosure README).
-- The UI on the screens is the VOS-055 two-key UI, rendered off-device, not photographed from a
-  K10.
+  enclosure README). The clip's bend in the strap tile is drawn from a beam estimate.
+- The UI on the screens is Beacon (VOS-069), rendered off-device, not photographed from a K10.

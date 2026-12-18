@@ -94,7 +94,7 @@
               src="media/k10-hero.webp"
               width="1600"
               height="900"
-              alt="Three VibeOS K10 devices in printed cases: one on a desk cradle showing an agent question, one on a fold-out kickstand showing the robot and the needs-you queue, one lying flat."
+              alt="Three VibeOS K10 devices in the printed all-in-one case: two on their fold-out stands, one showing vibo and the needs-you card, one an agent question; a third lies face down showing the orange leaf."
               fetchpriority="high"
             />
             <figcaption>Render of the printed case. The board is a stand-in model.</figcaption>
@@ -391,41 +391,44 @@ pnpm codex-hooks:install   <span class="c-dim"># Codex, then trust in /hooks</sp
       <section class="section alt" id="case" aria-labelledby="case-title">
         <div class="wrap">
           <p class="kicker">// hardware</p>
-          <h2 id="case-title">Print the case</h2>
+          <h2 id="case-title">One case, three ways</h2>
           <div class="case-grid">
             <figure class="case-main">
               <img
-                src="media/k10-lineup.webp"
+                src="media/k10-modes.webp"
                 width="1280"
                 height="720"
                 loading="lazy"
-                alt="The three back shells side by side: plain with a desk cradle, fold-out kickstand, and carabiner eye."
+                alt="The same case three ways: standing on its fold-out leaf, clipped to a strap by the leaf, and hanging from a carabiner through the tunnel at the top."
               />
             </figure>
             <div class="case-copy">
               <p>
-                A battery-powered case for the UNIHIKER K10 (DFRobot DFR0992): front bezel, back
-                shell, button caps and a bay for a 103450 LiPo with a USB-C charge module. Pick a
-                back shell with a desk cradle, a fold-out kickstand or a carabiner eye.
+                A battery-powered case for the UNIHIKER K10 (DFRobot DFR0992). The orange leaf on
+                the back folds out into a stand, works as a spring clip for a bag strap or a belt,
+                and carries a ring of magnets in the MagSafe pattern, so the device sticks to a
+                fridge. A carabiner tunnel at the top takes a clip or a lanyard.
               </p>
               <p>
-                STLs are in print orientation, with no supports. One Blender script rebuilds every
-                part, so the battery bay and the stand angle are yours to change.
+                The A and B keys sit in recessed wells, so a bag can’t press them, and feel
+                different under your thumb. There is a bay for a 103450 LiPo with USB-C charging and
+                room for a coin vibration motor. One Blender script rebuilds every part.
               </p>
               <p class="status-line">
                 <span class="badge s-hardware">not yet on hardware</span>
-                Designed and checked in Blender (manifold, clearances, overhangs). Not printed or
-                fitted on a real board yet. Prints, photos and fixes are very welcome.
+                Designed and checked in Blender (manifold, leaf swing, fit against DFRobot’s board
+                model). Not printed or fitted on a real board yet; clip and magnet forces are
+                estimates. Prints, photos and fixes are very welcome.
               </p>
               <div class="cta">
                 <a
                   class="btn"
-                  href="https://github.com/ruskevych/vibeos/blob/main/hardware/k10-enclosure/README.md"
+                  href="https://github.com/ruskevych/vibeos/blob/main/hardware/k10-allinone/README.md"
                   >Parts, wiring and assembly</a
                 >
                 <a
                   class="btn"
-                  href="https://github.com/ruskevych/vibeos/tree/main/hardware/k10-enclosure/stl"
+                  href="https://github.com/ruskevych/vibeos/tree/main/hardware/k10-allinone/stl"
                   >STL files</a
                 >
               </div>
@@ -434,23 +437,23 @@ pnpm codex-hooks:install   <span class="c-dim"># Codex, then trust in /hooks</sp
           <div class="case-row">
             <figure>
               <img
-                src="media/k10-kickstand.webp"
+                src="media/k10-keys.webp"
                 width="960"
                 height="720"
                 loading="lazy"
-                alt="Close-up of the fold-out kickstand hinge at 30 degrees."
+                alt="Close-up of the A and B keys in their recessed wells: a round dished A and a ridged pill-shaped B."
               />
-              <figcaption>Fold-out kickstand, 30°</figcaption>
+              <figcaption>Keys you can tell apart by touch</figcaption>
             </figure>
             <figure>
               <img
-                src="media/k10-carabiner.webp"
+                src="media/k10-back.webp"
                 width="960"
                 height="720"
                 loading="lazy"
-                alt="Close-up of the carabiner eye on the back shell."
+                alt="The back of the case with the orange leaf closed and the carabiner tunnel at the top."
               />
-              <figcaption>Carabiner eye</figcaption>
+              <figcaption>The back: leaf closed</figcaption>
             </figure>
             <figure>
               <video
@@ -464,9 +467,9 @@ pnpm codex-hooks:install   <span class="c-dim"># Codex, then trust in /hooks</sp
                 loop
                 playsinline
                 preload="none"
-                aria-label="Turntable animation of the kickstand variant."
+                aria-label="Turntable animation of the device on its stand."
               ></video>
-              <figcaption>Kickstand variant, turntable</figcaption>
+              <figcaption>On its stand, turntable</figcaption>
             </figure>
           </div>
         </div>

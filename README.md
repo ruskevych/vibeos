@@ -1,6 +1,6 @@
 # VibeOS
 
-![VibeOS on a UNIHIKER K10 in its printed case: kickstand, desk cradle and carabiner variants](docs/media/k10-hero.jpg)
+![VibeOS on a UNIHIKER K10 in its printed all-in-one case: two devices on their stands, one face down showing the leaf](docs/media/k10-hero.jpg)
 
 **A local-first command center for your AI coding agents, with a desk buddy that tells you who
 needs you.**
@@ -57,8 +57,8 @@ other attention independently.
 
 ![Four colourways, four screens](docs/media/k10-screens.jpg)
 
-> The individual screens are Beacon previews. The enclosure renders show an earlier UI.
-> The K10 client has not run on real hardware yet.
+> All screens, in the case renders too, are Beacon previews rendered off-device from the K10
+> client's own display list, not photographed. The K10 client has not run on real hardware yet.
 
 ## Features
 
@@ -77,8 +77,8 @@ other attention independently.
   choose (e.g. whisper.cpp), and text-to-speech uses macOS `say`. A spoken "yes" never confirms
   anything.
 - **Slack triage** (optional, read-only): turn threads into proposed tasks with permalinks.
-- **Printable hardware:** a battery-powered K10 case with a desk cradle, a fold-out kickstand or
-  a carabiner eye.
+- **Printable hardware:** one battery-powered K10 case. Its back leaf is a stand, a strap clip and
+  a magnet mount; a carabiner tunnel and big A/B keys are built in.
 
 ## Quick start
 
@@ -152,7 +152,7 @@ your agent ──POST /api/events                     │
 | `packages/orchestration/`       | `AgentProvider` interface, capability registry, project roots, handoffs             |
 | `packages/integrations/<agent>` | One package per agent: payload → `AgentEvent`, plus its driver                      |
 | `packages/voice/`               | Intents, rule parser, conversation context, spoken replies                          |
-| `hardware/k10-enclosure/`       | Parametric Blender build of the printed case, STLs, previews                        |
+| `hardware/k10-allinone/`        | Parametric Blender build of the printed case, STLs, previews, renders               |
 
 Dependencies point one way: `apps → integrations → orchestration → core`. TypeScript runs
 directly through Node's type stripping, so there is no build step. More detail is in
@@ -161,38 +161,48 @@ directly through Node's type stripping, so there is no build step. More detail i
 
 ## Build the device
 
-<p align="center"><img src="docs/media/k10-turntable.gif" width="400" alt="Turntable of the kickstand variant"></p>
+<p align="center"><img src="docs/media/k10-turntable.gif" width="400" alt="Turntable of the K10 in its all-in-one case, on its stand"></p>
 
-![The three back shells: plain with desk cradle, fold-out kickstand, carabiner eye](docs/media/k10-lineup.jpg)
+One case does everything. The orange leaf on the back folds out into a **stand** (the screen
+leans back 30°), works as a **spring clip** for a bag strap or a belt, and carries a ring of
+magnets in the MagSafe pattern so the device sticks to a fridge or a steel plate. A **carabiner
+tunnel** at the top takes a clip or a lanyard. The **A/B keys** sit in recessed wells so a bag
+can't press them, and you can tell them apart by touch. There is room for a coin vibration motor
+(not wired up in software yet).
 
-| Fold-out kickstand, 30°                                   | Carabiner eye                                           |
-| --------------------------------------------------------- | ------------------------------------------------------- |
-| ![Kickstand hinge close-up](docs/media/k10-kickstand.jpg) | ![Carabiner eye close-up](docs/media/k10-carabiner.jpg) |
+![One case, three ways: on its stand, clipped to a strap, hanging from a carabiner](docs/media/k10-modes.jpg)
+
+| Keys in recessed wells                            | The back: the leaf closed, the carabiner tunnel  |
+| ------------------------------------------------- | ------------------------------------------------ |
+| ![A and B keys close-up](docs/media/k10-keys.jpg) | ![The back of the case](docs/media/k10-back.jpg) |
 
 **You need:**
 
 - a [UNIHIKER K10](https://www.unihiker.com/wiki/K10/get-started/) (DFRobot DFR0992);
 - a 103450 LiPo with a protection board;
 - a TP4056/DW01A USB-C charge module, a mini slide switch, M2 heat-set inserts and screws;
+- 26 small disc magnets (4 × 2 mm), 8 steel M4 washers and a 2 mm steel rod for the hinge;
+- optional: a 10 mm coin vibration motor and a few parts for its driver;
 - a printer that handles PETG.
 
-The full bill of materials, wiring, polarity and LiPo safety notes are in the
-[enclosure README](hardware/k10-enclosure/README.md).
+The full bill of materials, assembly, the clip and stand numbers, and the vibration motor wiring
+are in the [enclosure README](hardware/k10-allinone/README.md). Power, polarity and LiPo safety
+notes are shared with the [base case](hardware/k10-enclosure/README.md#power-how-the-k10-runs-on-a-battery).
 
-**Print** (STLs are in print orientation; no supports):
+**Print** (PETG; STLs are in print orientation):
 
-| Part                   | File                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Front shell (bezel)    | [`k10_front_shell.stl`](hardware/k10-enclosure/stl/k10_front_shell.stl)                                                                                                                                                                                                                                                                                                     |
-| Back shell, pick one   | plain [`k10_back_shell.stl`](hardware/k10-enclosure/stl/k10_back_shell.stl), or kickstand [`k10_kickstand_back_shell.stl`](hardware/k10-enclosure/stl/k10_kickstand_back_shell.stl) + [`k10_kickstand_leaf.stl`](hardware/k10-enclosure/stl/k10_kickstand_leaf.stl), or carabiner [`k10_carabiner_back_shell.stl`](hardware/k10-enclosure/stl/k10_carabiner_back_shell.stl) |
-| Button caps A and B    | [`k10_button_cap_a.stl`](hardware/k10-enclosure/stl/k10_button_cap_a.stl), [`k10_button_cap_b.stl`](hardware/k10-enclosure/stl/k10_button_cap_b.stl)                                                                                                                                                                                                                        |
-| Battery retainer       | [`k10_battery_retainer.stl`](hardware/k10-enclosure/stl/k10_battery_retainer.stl)                                                                                                                                                                                                                                                                                           |
-| Desk cradle (optional) | [`k10_desk_cradle.stl`](hardware/k10-enclosure/stl/k10_desk_cradle.stl)                                                                                                                                                                                                                                                                                                     |
+| Part                | File                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| Front shell (bezel) | [`k10_aio_front_shell.stl`](hardware/k10-allinone/stl/k10_aio_front_shell.stl)           |
+| Back shell          | [`k10_aio_back_shell.stl`](hardware/k10-allinone/stl/k10_aio_back_shell.stl)             |
+| Leaf                | [`k10_aio_leaf.stl`](hardware/k10-allinone/stl/k10_aio_leaf.stl)                         |
+| Battery retainer    | [`k10_aio_battery_retainer.stl`](hardware/k10-allinone/stl/k10_aio_battery_retainer.stl) |
 
-The case is parametric: `build_enclosure.py` rebuilds every part in Blender, so you can change
-the battery bay or the stand angle. **Status:** designed and checked in Blender (manifold,
-clearances, overhangs). It has not been printed or fitted on a real board yet. Prints, photos and
-fixes are very welcome.
+The case is parametric: `build_allinone.py` rebuilds every part in Blender, so you can change
+the battery bay, the stand angle or the clip. **Status:** designed and checked in Blender
+(manifold, clearances, leaf swing, fit against DFRobot's board model). It has not been printed or
+fitted on a real board yet, and the clip and magnet forces are estimates. Prints, photos and fixes
+are very welcome.
 
 **Flash the client:** follow [`docs/SETUP.md`](docs/SETUP.md#4-put-vibeos-on-the-k10). In short:
 
@@ -203,7 +213,7 @@ fixes are very welcome.
    [Beacon K10 ZIP](https://github.com/ruskevych/vibeos/releases/download/v0.2.0/vibeos-k10-v0.2.0.zip)
    or build it with `pnpm k10:bundle`. The v0.1.0 ZIP contains the classic UI.
 
-The renders on this page are made with `hardware/k10-enclosure/render_hero.py`; see
+The renders on this page are made with `hardware/k10-allinone/render_hero.py`; see
 [`docs/design/blender-render-notes.md`](docs/design/blender-render-notes.md).
 
 ## Add your own agent

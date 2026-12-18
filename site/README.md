@@ -118,13 +118,20 @@ item for it too.
 
 Images live in `site/media/` so the folder is self-contained: Pages only publishes `site/`, so
 `../docs/media/...` paths would break there. They are smaller copies of `docs/media/` and
-`assets/robot/` (WebP, about 520 KB in total). To refresh one, re-export from the original, for
+`assets/robot/` (WebP, about 400 KB in total). To refresh one, re-export from the original, for
 example:
+
+The device renders (`k10-hero`, `k10-modes`, `k10-keys`, `k10-back`, `k10-screens`,
+`k10-turntable`) come from `hardware/k10-allinone/render_hero.py`; see
+`docs/design/blender-render-notes.md`. After re-rendering, refresh their copies here:
 
 ```bash
 cwebp -q 78 -resize 1600 0 docs/media/k10-hero.jpg -o site/media/k10-hero.webp
+cwebp -q 78 -resize 1280 0 docs/media/k10-modes.jpg -o site/media/k10-modes.webp
+cwebp -q 78 -resize 960 0 docs/media/k10-keys.jpg -o site/media/k10-keys.webp
 cwebp -lossless -z 9 docs/media/k10-screens/question.png -o site/media/screen-question.webp
-ffmpeg -i docs/media/k10-turntable.gif -movflags +faststart -pix_fmt yuv420p -c:v libx264 -crf 26 -an site/media/k10-turntable.mp4
+ffmpeg -i docs/media/k10-turntable.gif -movflags +faststart -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 26 -an site/media/k10-turntable.mp4
+ffmpeg -i site/media/k10-turntable.mp4 -frames:v 1 /tmp/poster.png && cwebp -q 78 /tmp/poster.png -o site/media/k10-turntable-poster.webp
 ```
 
 Give every `<img>` a `width`/`height` (prevents layout shift), `loading="lazy"` below the fold,
