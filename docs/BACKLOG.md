@@ -86,9 +86,11 @@ stdio JSON-RPC client: `thread/list` for discovery, feed
 
 Flash firmware, upload `apps/k10`, verify against `apps/k10/README.md` "API assumptions".
 
-- AC: device shows Overview/Sessions/Detail/Attention/System from a live server over Wi-Fi with
-  token auth; buttons and LEDs behave as documented; README corrected with verified facts.
+- AC: every ADR-024 screen (Home, Confirm, Question/Send, Session, System, Voice) works from a
+  live server over Wi-Fi with token auth; keys, chords and LEDs behave as the README says; README
+  "Still to confirm on a device" resolved (tune `view.CW` to the real font widths).
 - Also check the question screen (VOS-032): open, pick, hold-B confirm, release, close on expiry.
+- Also time a full screen change and a robot blink (flush cost; ADR-024 budget).
 
 ### VOS-022 · P1 · todo — Probe K10 firmware for speech APIs · deps: device on hand
 
@@ -97,6 +99,19 @@ by `mic.recode_sys`/`recode_tf` can be read with `open()` and its WAV header (ra
 
 - AC: probe output summarized in `docs/integrations/voice.md`; capability table updated with
   verified/absent per API. No speculative bindings.
+- VOS-055 wired push-to-talk (`config.VOICE`, `mic.recode_sys` → `/api/voice/audio`): check the
+  `/vibeos.wav` path and that the server's STT accepts the K10's WAV.
+
+### VOS-056 · P3 · todo — K10 robot head as a BMP · deps: VOS-020
+
+`screen.draw_sys_img` shows a BMP from flash (source-verified, one LVGL image object per
+image/position). Try the Blender-rendered `head.webp` as a BMP with the pixel face drawn on top,
+if z-order allows; keep the rect head as fallback. AC: same moods, no extra flicker.
+
+### VOS-057 · P3 · todo — K10 pocket detection · deps: VOS-020
+
+Use the light sensor (dark) or accelerometer (face-down / shake) to lock touch and dim the screen
+in a pocket; measure thresholds on the device first. Never a confirm gesture (ADR-024).
 
 ### VOS-023 · P1 · blocked — Decide K10 voice platform · deps: VOS-022
 
@@ -167,6 +182,14 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 
 ## Done
 
+- VOS-055 K10 UI overhaul (ADR-024): the K10 becomes a pocket controller. Hardware checked
+  against the DFRobot firmware source (no touch panel; `draw_text` strip clear; proportional chip
+  font). New `view.py` (display list + dirty-rect `Painter`), `faces.py`; `ui.py` gains `Keys`
+  (hold fires at 0.8 s, A+B chords), `Touch` (flagged, locked until A+B hold), `anim` (dashboard
+  animations as ≤4 frames/s). Screens Home/Confirm/Question/Send/Session/System/Voice with two
+  soft keys; only hold B sends — the K10 action confirm moved from "press A" to "hold B" (voice
+  says "Hold B to confirm"). `/api/device/summary` lists pending `actions`. Push-to-talk upload.
+  Off-device preview `apps/k10/tools/preview.py`; skill `.claude/skills/k10-ui`. Not on hardware.
 - VOS-054 "open in terminal" (ADR-023): execute capability `agent.open_terminal`, route
   `POST /api/agents/:agent/sessions/:id/terminal`; confirm → `open` of a self-deleting
   `.command` script (`cd` + driver `resumeCommand`) in the default `.command` app (Terminal.app).

@@ -12,5 +12,11 @@ DEVICE_ID = "k10-desk"
 
 POLL_SECONDS = 3
 
-# Draw the robot face with rectangles (False = ASCII face only).
-ROBOT = True
+# Push-to-talk (A+B tap): record VOICE_SECONDS of audio and send it to /api/voice/audio. Needs
+# VIBEOS_STT_COMMAND on the Mac. Unverified on hardware (ADR-024).
+VOICE = False
+VOICE_SECONDS = 4
+
+# The stock K10 has no touch panel. Set True only with your own touch_driver.py on the device
+# (read() -> (x, y) or None). Touch starts locked; hold A+B for 1 s to unlock it.
+TOUCH = False

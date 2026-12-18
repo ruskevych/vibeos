@@ -76,7 +76,7 @@ Wake word is not configurable in any documented MicroPython API; Mind+ uses "Hi 
 | CHECK_SLACK            | —                                          | runs Slack triage (read-only) and speaks the count + first proposed task                                                                                                                         |
 | CREATE_TASK            | instruction                                | creates a task with `approvalStatus: proposed`, source `voice`                                                                                                                                   |
 | LIST_TASKS             | —                                          | counts of proposed/approved tasks                                                                                                                                                                |
-| CONFIRM                | —                                          | **never confirms**: answers "Press A to confirm…"                                                                                                                                                |
+| CONFIRM                | —                                          | **never confirms**: answers "Hold B to confirm…"                                                                                                                                                 |
 | CANCEL                 | —                                          | cancels this device's pending action, `stop_speech`                                                                                                                                              |
 | MUTE_NOTIFICATIONS     | on?                                        | device toggle                                                                                                                                                                                    |
 | ENABLE_FOCUS_MODE      | on?                                        | device toggle; LED stays green for review-only attention                                                                                                                                         |
@@ -99,17 +99,18 @@ POST /api/voice/tts {text} ─▶ TextToSpeech ─▶ WAV (16 kHz, 16-bit, stere
 - STT: `VIBEOS_STT_COMMAND` (local engine, e.g. whisper.cpp; run without a shell). Not configured
   → `/api/voice/audio` answers 503. TTS: macOS `say` (verified output format) or none.
 - Device actions added: `stop_speech`, `confirm_action {actionId, preview}`. The K10 shows a
-  CONFIRM screen; A confirms (POST `/api/actions/:id/confirm` with the device token), B cancels.
+  CONFIRM screen; holding B confirms (POST `/api/actions/:id/confirm` with the device token), A cancels (ADR-024).
 
 ## Safety
 
 Voice never approves operations, runs commands, or bypasses agent permissions. State-changing
-intents only create pending actions; a spoken "yes" never confirms — only the K10 A button or the
+intents only create pending actions; a spoken "yes" never confirms — only a B hold on the K10 or the
 local dashboard does (ADR-017). Agent approval prompts are not answerable by voice.
 
-## Mode B (natural language) — server side built, device side open
+## Mode B (natural language) — server side built, device side wired, unverified
 
 Built: Mac-side STT hook, TTS, conversation context, `/api/voice/audio` + `/api/voice/tts`.
-Still needed: a verified way to get audio off the K10 (record WAV, read and upload it — read
-access unverified) and to play a downloaded WAV (VOS-024..026). An LLM intent parser may be added
+K10 push-to-talk (VOS-055, `config.VOICE`): A+B tap → `mic.recode_sys` → streamed upload →
+reply in the robot's bubble. Not run on a device (VOS-022); playing a downloaded WAV is open
+(VOS-024..026). An LLM intent parser may be added
 behind the same schema; none is wired.

@@ -67,7 +67,7 @@ describe('new intents', () => {
 
   it('respond() never treats a spoken yes as confirmation and stops speech on cancel', () => {
     expect(respond({ intent: 'CONFIRM', slots: {} }, [], now).speech).toBe(
-      'Press A on the device to confirm.',
+      'Hold B on the device to confirm.',
     );
     expect(respond({ intent: 'CANCEL', slots: {} }, [], now).deviceAction).toEqual({
       type: 'stop_speech',

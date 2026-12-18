@@ -25,7 +25,7 @@ what next.
 ```
 apps/server/        Fastify + node:sqlite + WebSocket. HTTP API, hook endpoint, serves dashboard
 apps/dashboard/     Static, dependency-free ES module UI (no build step), served by the server
-apps/k10/           MicroPython client for the K10 (polls /api/device/summary)
+apps/k10/           MicroPython K10 pocket controller (polls /api/device/summary; ADR-024)
 packages/core/      Pure domain: event schema, statuses, reducer, attention, summaries. No I/O
 packages/core/src/permissions.ts, task.ts   Read/Prepare/Execute levels, pending actions, tasks
 packages/orchestration/  AgentProvider interface, capability registry, project roots, handoffs
@@ -70,7 +70,9 @@ with the `.ts` extension. Only erasable syntax: no `enum`, no `namespace`, no pa
 - Status/attention semantics live only in `packages/core/src/reducer.ts`.
 - DB changes: add `apps/server/migrations/NNN_name.sql`. Never edit an applied migration.
 - Dashboard: plain JS with `// @ts-check` + JSDoc types; build DOM with `h()`, never `innerHTML`.
-- K10: MicroPython-compatible Python only; keep hardware calls in `main.py`, logic in `ui.py`.
+- K10: MicroPython-compatible Python only. Hardware calls only in `main.py`; state in `ui.py`,
+  layout in `view.py` (both pure, CPython-tested). Two soft keys, only hold B sends, touch is an
+  opt-in flag. Workflow, firmware facts, preview: `.claude/skills/k10-ui/SKILL.md`.
 
 ## Testing
 

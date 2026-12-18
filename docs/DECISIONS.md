@@ -251,3 +251,56 @@ only) writes a 0700 `.command` script into a fresh private temp directory (`cd -
 login shell, which does not inherit the server's environment (`open` also gets the env without
 `VIBEOS_*`/`SLACK_*`). VibeOS sends nothing into the session; the user drives it in the window.
 Not offered when the project roots are unset, the agent's driver is disabled, or off macOS.
+
+### ADR-024 K10 as its own tier: a pocket controller, two keys, touch behind a combo (2026-12-18)
+
+Extends ADR-022 (robot) and ADR-009 (polling). Tightens, does not loosen, ADR-015/017. Design of
+VOS-055. Hardware facts and sources: `apps/k10/README.md` "API assumptions" (DFRobot
+`K10_Micropython` v0.9.8 source + wiki/spec pages).
+
+- **Place in the hierarchy.** The dashboard (ADR-021) stays the full debug and command surface.
+  The K10 is a separate client tier: a glance-and-act controller carried in a pocket or on a
+  carabiner. It **shows** the robot's mood and what it says, "who needs you" (pending actions,
+  questions, attention), one session, connection state. It **controls**: confirm/cancel a pending
+  execute action, answer a question from its options (ADR-015), dismiss attention, mute/focus, and
+  push-to-talk voice. **Dashboard-only**: activity log, tasks/Slack triage, free-text or
+  multi-option answers, proposing new agent work by hand, open-in-terminal (ADR-023).
+- **Screens.** Home (robot + speech bubble, "needs you" rule, the highlighted item as a big card,
+  the next rows below), Question and Send-answer, Confirm (execute action), Session, Voice
+  (listening/thinking/speaking), System (info + Mute/Focus/Back). Offline is Home with the offline
+  robot (A retries, B opens System).
+- **Two keys everywhere.** Every screen ends in two soft keys that mirror the physical buttons: A
+  (left) moves or leaves, B (right) picks; **only a hold of B sends** (confirm action, send answer,
+  dismiss). The keys show their label, a hold progress bar and a pressed state. Chords: **A+B tap**
+  = push-to-talk, **A+B hold 1 s** = touch lock on/off.
+- **Touch: not on the stock board, so behind a flag and a combo.** The K10's spec lists a plain
+  ILI9341 LCD and the firmware has no touch code. Touch is a capability (`config.TOUCH` +
+  a user-supplied `touch_driver.read()`), off by default. Touch targets are only the two soft keys
+  and the highlighted card, each mapped to a key action (`tap`/`hold`), so nothing is touch-only.
+  Pocket safety: touch starts **locked**; the A+B hold unlocks it; it relocks after 20 s without a
+  touch. Rules: targets ≥ 60×60 px, ≤ 3 per screen, ≥ 6 px from the edges, ≥ 4 px apart; a tap
+  fires on release inside its target (≥ 40 ms), drifting > 10 px out drops it, a new touch within
+  250 ms of the last is ignored; a touch hold must last 1.2 s (button hold: 0.8 s).
+- **Safety.** Execute actions are confirmed only by a hold of B (button 0.8 s, touch 1.2 s), never
+  a single press or tap. This **replaces "press A" from ADR-017** on the K10 (stricter: one
+  consistent send gesture; A now cancels), and the voice gateway says "Hold B to confirm". A spoken
+  "yes" never confirms; a voice turn can only open the Confirm screen; the A+B talk chord is ignored
+  while a Confirm screen is up. Nothing is auto-approved. The summary now lists pending actions
+  (`actions: [{id, preview, exp}]`, at most 3) so the K10 can confirm actions proposed anywhere, as
+  ADR-017 already allowed for the device button.
+- **Voice first, honestly.** The firmware's `asr`/TTS module is Chinese-only and undocumented, so
+  voice is push-to-talk: `mic.recode_sys` records a WAV, the K10 streams it to the existing
+  `POST /api/voice/audio` (Mac-side STT, ADR-020) and shows the reply in the robot's bubble. Opt-in
+  (`config.VOICE`); unverified on hardware.
+- **Rendering and smoothness budget.** `view.py` turns state into regions of draw ops; a painter
+  repaints only regions whose ops changed (plus regions a text strip damaged) and calls
+  `show_draw()` once per frame, never per op; no full clears except on screen change. Firmware
+  constraint: `draw_text` clears a strip to the screen's right edge, so text never sits on a fill,
+  and tests check no text strip hits an earlier region. Robot frames ≤ 4/s (blink, lamp, eye look),
+  each redraws only the face or lamp region; hold progress 10 steps; polling stays 3 s; the loop
+  sleeps 20 ms and rebuilds a frame only when something changed. Button callbacks only record
+  edges (DFRobot FAQ: never draw in callbacks).
+- **Visual language.** Dashboard palette, status glyphs as pixel icons (the K10 font lacks ✓ ✗ ❯),
+  `.rule` lines, `.line.sel` as an outlined card, `.key` chips, the robot head with the shared
+  `faces.json` moods and the dashboard's animations as discrete frames. The font is a proportional
+  1-bit chip font (sizes 16 = 12 px glyphs, 24); widths are budgets and every string is clipped.

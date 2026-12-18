@@ -13,15 +13,18 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 
 - `pnpm dev` → http://localhost:7420 dashboard; `pnpm demo` fills it with fake sessions.
   Terminal-style UI since VOS-035 (ADR-021): "needs you" queue with a keyboard question picker,
-  sessions, tabs activity/tasks/system, prompt + status line. K10: single home list, A move /
-  B pick / hold B send or dismiss (`apps/k10/README.md`).
+  sessions, tabs activity/tasks/system, prompt + status line.
+- K10 pocket controller (VOS-055, ADR-024, branch `claude/k10-ui-overhaul-524703`): robot + "needs
+  you" card, two soft keys (A move/leave, B pick, only hold B sends), Confirm/Question/Session/
+  System/Voice screens, dirty-rect painter, opt-in push-to-talk and touch (stock K10 has no touch
+  panel). Preview: `python3 apps/k10/tools/preview.py`. Skill: `.claude/skills/k10-ui`.
 - Robot mascot "vibo" (VOS-052, ADR-022, branch `claude/robot-mascot-93f179` on top of VOS-035):
   Blender-built head in `assets/robot/`, mood-driven pixel face on the dashboard (buddy card,
   header, prompt, question boxes) and on K10 Home (rects, ASCII fallback). Not run on hardware.
 - `pnpm hooks:install` connects Claude Code; `pnpm codex-hooks:install` connects Codex.
 - K10 endpoint `GET /api/device/summary` with bearer token.
 - Agent control (set `VIBEOS_PROJECT_ROOTS`): propose start/message/interrupt/handoff/approval →
-  confirm on dashboard or K10 A button → runs. Verified live once with `claude -p`.
+  confirm on dashboard or K10 hold B → runs. Verified live once with `claude -p`.
 - Session detail: copyable resume command (VOS-053) and "open in terminal" (VOS-054, ADR-023,
   confirmed action; needs `VIBEOS_PROJECT_ROOTS`, macOS).
 - Tasks: create (dedup), approve/reject; Slack triage → proposed tasks with permalinks.
@@ -40,7 +43,7 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - `SessionStart` did not fire for http hooks in headless mode (Claude Code 2.1.170).
 - Claude PermissionRequest/Notification/StopFailure mappings not checked against live payloads.
 - Claude permission prompts can't be answered from VibeOS (`-p` reports denials).
-- K10 code never run on a device; no documented MicroPython ASR/TTS/audio upload (VOS-022).
+- K10 code never run on a device; text widths are budgets, push-to-talk unverified (VOS-020/022).
 - Answer hook not yet tried in an interactive terminal: the terminal likely waits while the hook
   is held (VOS-034). Codex questions are not answerable via hooks (app-server path: VOS-033).
 - No event retention; sessions without SessionEnd go inactive only after 2h.

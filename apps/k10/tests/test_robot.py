@@ -2,7 +2,9 @@ import json
 import os
 import unittest
 
+import faces
 import ui
+import view
 
 FACES_JSON = os.path.join(os.path.dirname(__file__), "..", "..", "..", "assets", "robot", "faces.json")
 SCREEN_W, SCREEN_H = 240, 320
@@ -22,20 +24,23 @@ class FacesTest(unittest.TestCase):
     def test_copy_matches_assets_faces_json(self):
         with open(FACES_JSON) as f:
             data = json.load(f)
-        self.assertEqual(sorted(ui.FACES), sorted(data["moods"]))
+        self.assertEqual(sorted(faces.FACES), sorted(data["moods"]))
         for mood, face in data["moods"].items():
-            mine = ui.FACES[mood]
+            mine = faces.FACES[mood]
             self.assertEqual(list(mine["pixels"]), face["pixels"], mood)
             self.assertEqual(mine["color"], int(face["color"][1:], 16), mood)
             self.assertEqual(mine["accent"], int(face["accent"][1:], 16), mood)
             self.assertEqual(mine["say"], face["say"], mood)
-            self.assertIn(mood, ui.FACE_TEXT)
 
-    def test_captions_fit_two_lines(self):
-        for mood, face in ui.FACES.items():
-            lines = ui._wrap(face["say"], ui.CAPTION_CHARS, 2)
-            self.assertLessEqual(len(lines), 2, mood)
-            self.assertTrue(all(len(l) <= ui.CAPTION_CHARS and "~" not in l for l in lines), mood)
+    def test_mood_lines_fit_the_bubble(self):
+        width = view.chars(view.BUBBLE_W - 18)
+        navs = [nav_with([sess("a", "working"), sess("b", "working")]), nav_with([sess("a", att="approval")]),
+                nav_with([sess("a", q="q1")]), nav_with([sess("a", att="input")]), nav_with([]),
+                nav_with([sess("a", "failed", "error")]), nav_with([sess("a", "completed")]), ui.Nav()]
+        for nav in navs:
+            mood = ui.mood_of(nav)
+            lines = ui.wrap(ui.mood_line(nav, mood), width, 3)
+            self.assertTrue(lines and "~" not in lines[-1], (mood, lines))
 
 
 class MoodTest(unittest.TestCase):
@@ -72,59 +77,52 @@ class MoodTest(unittest.TestCase):
         self.assertEqual(ui.mood_of(nav), "sad")
 
 
-class BandTest(unittest.TestCase):
-    def test_band_only_on_home_and_offline(self):
+
+class RobotViewTest(unittest.TestCase):
+    def regions(self, nav, t=0):
+        return {r[0]: r for r in view.frame(nav, {"t": t})[1]}
+
+    def test_robot_on_home_and_voice_icon_elsewhere(self):
         nav = nav_with([sess("a", "working")])
-        mood, caption = ui.band(nav)
-        self.assertEqual(mood, "thinking")
-        self.assertEqual(caption[0], ("thinking", ui.FACES["thinking"]["color"]))
-        self.assertEqual([t for t, _ in caption[1:]], ["Agents at", "work."])
-        nav.press_b()  # detail
-        self.assertIsNone(ui.band(nav))
+        self.assertTrue({"head", "face", "lamp", "bubble"} <= set(self.regions(nav)))
+        nav.press_b()  # session screen: only the mini robot in the top bar
+        self.assertNotIn("head", self.regions(nav))
         nav.set_offline("timeout")
-        self.assertEqual(ui.band(nav)[0], "offline")  # the offline screen keeps the robot
-        nav.screen = "system"
-        self.assertIsNone(ui.band(nav))
-        nav = nav_with([])
-        nav.set_pending("act_1", "Start claude")
-        self.assertIsNone(ui.band(nav))  # the confirm screen is modal
+        nav.screen = "home"
+        self.assertIn("head", self.regions(nav))  # the offline home keeps the robot
+        bubble = [op[5] for op in self.regions(nav)["bubble"][6] if op[0] == "t"]
+        self.assertEqual(bubble[:2], ["vibo", "offline"])
 
-    def test_controls_unchanged_with_band(self):
-        nav = nav_with([sess("a", q="q_1"), sess("b", "working")])
-        self.assertEqual(nav.press_b(), ("open", "q_1"))  # B on a question opens it
-        nav = nav_with([sess("a"), sess("b")])
-        nav.press_a()
-        self.assertEqual(nav.selected()["k"], "b")
-        nav.long_a()
-        self.assertEqual(nav.selected()["k"], "a")
+    def test_every_mood_draws_inside_its_regions(self):
+        for mood in faces.FACES:
+            if mood == "blink":
+                continue
+            for name, x, y, w, h, bg, ops in view.robot_regions(mood, view.ROBOT_X, view.ROBOT_Y, ui.anim(mood, 0)):
+                for op in ops:
+                    _, rx, ry, rw, rh, color = op
+                    self.assertTrue(x <= rx and rx + rw <= x + w and y <= ry and ry + rh <= y + h, (mood, name, op))
+                    self.assertTrue(0 <= color <= 0xFFFFFF)
 
-    def test_home_fits_below_band_when_long(self):
-        nav = nav_with([sess("s%d" % i, "working") for i in range(12)])
-        for _ in range(9):
-            nav.press_a()
-        nav.say("A toast")
-        _, lines, _ = ui.render(nav)
-        self.assertLessEqual(len(lines), ui.BODY_ROWS - ui.BAND_ROWS)
-        self.assertTrue(any(t.startswith(">") for t, _ in lines))
-        self.assertEqual(lines[-1], ("A toast", ui.ACCENT))
+    def test_blink_and_lamp_redraw_only_their_regions(self):
+        nav = nav_with([sess("a")])  # idle: blinks
+        self.assertEqual(ui.mood_of(nav), "idle")
+        a, b = self.regions(nav, 1000), self.regions(nav, ui.BLINK_EVERY_MS + 10)
+        self.assertEqual([n for n in a if a[n] != b[n]], ["face"])
+        nav = nav_with([sess("a", "working")])  # thinking: lamp blinks, eyes look around
+        a, b = self.regions(nav, 0), self.regions(nav, ui.LAMP_HALF_MS["thinking"])
+        self.assertEqual([n for n in a if a[n] != b[n]], ["lamp"])
+        a, b = self.regions(nav, 0), self.regions(nav, ui.LOOK_MS)
+        self.assertIn("face", [n for n in a if a[n] != b[n]])
 
-    def test_empty_home_says_no_sessions(self):
-        _, lines, _ = ui.render(nav_with([]))
-        self.assertIn(("  no active sessions", ui.DIM), lines)
-        self.assertEqual(lines[-1][0], "> = System")
-
-
-class RectsTest(unittest.TestCase):
-    def test_every_mood_draws_inside_the_band(self):
-        x, y = 8, 38
-        for mood in ui.FACES:
-            rects = ui.robot_rects(mood, x, y)
-            lit = sum(row.count("#") + row.count("o") for row in ui.FACES[mood]["pixels"])
-            self.assertEqual(len(rects), 14 + lit, mood)
-            for rx, ry, w, h, color in rects:
-                self.assertTrue(x <= rx and rx + w <= x + ui.ROBOT_W <= SCREEN_W, mood)
-                self.assertTrue(y <= ry and ry + h <= y + ui.BAND_ROWS * 22 - 4, mood)
-                self.assertTrue(0 <= color <= 0xFFFFFF)
+    def test_anim_frames_are_throttled(self):
+        for mood in faces.FACES:
+            changes = 0
+            prev = ui.anim(mood, 0)
+            for t in range(0, 10000, 10):
+                cur = ui.anim(mood, t)
+                changes += cur != prev
+                prev = cur
+            self.assertLessEqual(changes, 40, mood)  # <= 4 robot frames per second
 
 
 if __name__ == "__main__":

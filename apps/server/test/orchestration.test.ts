@@ -244,6 +244,17 @@ describe('agent control through confirmed actions', () => {
     expect(claude.sent).toEqual([{ sessionId: 'sess-api', cwd: '/work/api', prompt: 'add tests' }]);
   });
 
+  it('lists pending actions in the device summary for hold-to-confirm (ADR-024)', async () => {
+    const summary = async () =>
+      (await app.inject({ url: '/api/device/summary', ...DEVICE })).json();
+    expect((await summary()).actions).toEqual([]);
+    const a = (await post('/api/agents/codex/sessions', { project: 'web', prompt: 'x' })).json();
+    clock = new Date(clock.getTime() + 20_000);
+    expect((await summary()).actions).toEqual([{ id: a.id, preview: a.preview, exp: 100 }]);
+    await post(`/api/actions/${a.id}/cancel`, undefined, DEVICE);
+    expect((await summary()).actions).toEqual([]);
+  });
+
   it('expires, cancels and rejects unsafe requests', async () => {
     const a = (await post('/api/agents/codex/sessions', { project: 'web', prompt: 'x' })).json();
     clock = new Date(clock.getTime() + 3 * 60_000);
@@ -439,13 +450,13 @@ describe('voice gateway', () => {
     const r = await say('tell claude in api to run the tests');
     expect(r).toMatchObject({
       kind: 'command',
-      speech: 'Send to Claude (api): "run the tests". Press A to confirm.',
+      speech: 'Send to Claude (api): "run the tests". Hold B to confirm.',
       requiresConfirmation: true,
       deviceAction: { type: 'confirm_action', actionId: r.pendingAction.id },
     });
     expect(await say('yes')).toMatchObject({
       kind: 'confirm',
-      speech: expect.stringMatching(/^Press A to confirm/),
+      speech: expect.stringMatching(/^Hold B to confirm/),
     });
     expect(claude.sent).toEqual([]);
     expect(await say('cancel')).toMatchObject({
@@ -461,11 +472,11 @@ describe('voice gateway', () => {
       'Start Codex where? Which project?',
     );
     const r = await say('web');
-    expect(r.speech).toBe('Start Codex in web: "add pagination". Press A to confirm.');
+    expect(r.speech).toBe('Start Codex in web: "add pagination". Hold B to confirm.');
     const corrected = await say('no, I meant claude');
     expect(corrected).toMatchObject({
       kind: 'correction',
-      speech: 'Start Claude in web: "add pagination". Press A to confirm.',
+      speech: 'Start Claude in web: "add pagination". Hold B to confirm.',
     });
   });
 

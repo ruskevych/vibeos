@@ -9,6 +9,7 @@ data/
 .env.*
 !.env.example
 apps/k10/config.py
+apps/k10/preview/
 __pycache__/
 *.pyc
 

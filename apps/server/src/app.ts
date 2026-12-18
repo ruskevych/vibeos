@@ -11,6 +11,7 @@ import {
   deviceSummary,
   overview,
   sessionKey,
+  truncate,
 } from '@vibeos/core';
 import { askHookAnswer, normalizeHook, parseAskUserQuestion } from '@vibeos/claude-code';
 import { normalizeCodexHook } from '@vibeos/codex';
@@ -80,6 +81,7 @@ export async function buildApp({
     for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
   }
 
+  const orch = orchestrator ?? new Orchestrator({ store, drivers: [], projectRoots: [], now });
   const questions = new QuestionBroker({
     now: () => now().getTime(),
     onChange: () => broadcast({ type: 'questions', questions: questions.list() }),
@@ -247,11 +249,14 @@ export async function buildApp({
   app.get('/api/device/summary', { preHandler: authed }, async (req) => {
     const id = String(req.headers['x-device-id'] ?? 'unknown').slice(0, 64);
     devices.set(id, { id, ip: req.ip, lastSeen: now().toISOString() });
-    const summary = deviceSummary(store.listSessions(), now());
+    const at = now();
+    const summary = deviceSummary(store.listSessions(), at);
     // `q`: id of a question the device can answer for that session (ADR-015).
+    // `actions`: pending execute actions the K10 can confirm with a hold (ADR-017, ADR-024).
     return {
       ...summary,
       questions: questions.list().length,
+      actions: deviceActions(orch.actions.list(at, { status: 'pending', limit: 20 }), at),
       sessions: summary.sessions.map((s) => ({ ...s, q: questions.forSession(s.k) })),
     };
   });
@@ -358,7 +363,6 @@ export async function buildApp({
 
   // --- Orchestration (ADR-016..020) ---------------------------------------------------------------
 
-  const orch = orchestrator ?? new Orchestrator({ store, drivers: [], projectRoots: [], now });
   orch.listener = {
     onAction: (action) => broadcast({ type: 'action', action }),
     onTask: (task) => broadcast({ type: 'task', task }),
@@ -373,4 +377,16 @@ export async function buildApp({
 
   registerDashboard(app);
   return app;
+}
+
+/** Pending actions for the K10 (ADR-024): newest first, at most 3, one-line previews, seconds left. */
+export function deviceActions(
+  actions: PendingAction[],
+  at: Date,
+): Array<{ id: string; preview: string; exp: number }> {
+  return actions.slice(0, 3).map((a) => ({
+    id: a.id,
+    preview: truncate(a.preview, 100),
+    exp: Math.max(0, Math.round((Date.parse(a.expiresAt) - at.getTime()) / 1000)),
+  }));
 }

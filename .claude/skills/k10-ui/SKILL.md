@@ -1,0 +1,79 @@
+---
+name: k10-ui
+description: How to work on the UNIHIKER K10 client (apps/k10) — hardware facts, the ui/view/main split, two-key + touch + safety rules, the redraw budget, off-device preview and tests. Use for any change to the K10 screens, input, robot or device API.
+---
+
+The K10 is VibeOS's pocket controller (ADR-024), not a small dashboard. Read ADR-024 (and
+ADR-015/017/022 if you touch questions, actions or the robot) and `apps/k10/README.md` first.
+
+## Hardware facts (verified 2026-12-18; sources in README "API assumptions")
+
+- ESP32-S3, 8 MB PSRAM; MicroPython firmware 0.9.8 (`unihiker_k10`, `k10_base`, LVGL 9 inside).
+- 240×320 ILI9341 LCD, portrait `screen.init(dir=2)`. **No touch panel** on the stock board and
+  no touch API: touch is a flag (`config.TOUCH` + user `touch_driver.read()`), never required.
+- Inputs: buttons A and B (`event_pressed`/`event_released`), accelerometer, light sensor, 2 mics.
+- **`draw_text` clears a strip from x to the right screen edge, `font_size+2` tall, then draws;
+  long text wraps.** `show_bg` only colours behind the canvas. `show_draw()` is the flush.
+- Fonts: 16 (12 px proportional chip glyphs, line 18) and 24. No ✓ ✗ ❯ glyphs → pixel icons.
+- No English on-device speech: voice = record WAV (`mic.recode_sys`) → `POST /api/voice/audio`.
+- Never draw from button callbacks (DFRobot FAQ): callbacks only append edges to a list.
+- Do not guess firmware APIs. Check the DFRobot `K10_Micropython` source; record new facts and
+  their source in the README; anything unchecked goes under "Still to confirm on a device".
+
+## Where code goes
+
+| File       | Holds                                                                   | Rules                                     |
+| ---------- | ----------------------------------------------------------------------- | ----------------------------------------- |
+| `ui.py`    | `Nav` state, `mood_of`/`mood_line`, `anim`, `Keys`, `Touch`, LED colour | pure, no hardware imports                 |
+| `view.py`  | `frame(nav, ctx)` → `(screen_id, regions, targets)`, `Painter`          | pure; the only place with pixels          |
+| `faces.py` | copy of `assets/robot/faces.json`                                       | edit the JSON, then copy; a test compares |
+| `main.py`  | Wi-Fi, buttons, touch/voice hooks, network calls, loop                  | hardware only, no layout or state rules   |
+
+MicroPython only in device files: no f-strings needed, no dataclasses/typing/enum, no `re`
+features beyond basics, keep allocation out of the loop. The server is the source of data; add a
+field to `/api/device/summary` (with a server test) rather than computing it on the device.
+
+## Interaction and safety rules (ADR-024, ADR-015, ADR-017)
+
+- Every screen ends in **two soft keys** = the buttons. `Nav.keys()` returns their labels; A must
+  always offer a way out. Only **hold B** sends (confirm an action, send an answer, dismiss).
+  Short B on a hold screen only explains. Confirm screens never take a single press or tap.
+- Chords: A+B tap = push-to-talk; A+B hold 1 s = touch lock toggle. Talk is ignored on Confirm.
+- Voice never confirms; it may only open the Confirm screen (`deviceAction: confirm_action`).
+- Touch targets: ≥ 60×60, ≤ 3 per screen, ≥ 6 px from edges, ≥ 4 px apart, each mapped to a key
+  action (`tap`, `hold`), so touch adds nothing the buttons cannot do. Touch starts locked,
+  relocks after 20 s idle; touch hold = 1.2 s. Pressed state + hold progress are drawn.
+- Changing any of this changes ADR-017/024 semantics: write a superseding ADR and ask the user.
+
+## Rendering and the smoothness budget
+
+- Build screens from `t()`/`r()`/`border()`/`icon()`/`card()`/`compact()` in `view.py`; never put
+  a fill under text (the strip clear punches a hole); keep texts on a strip left to right; draw
+  borders as rect ops (the painter draws a region's texts first, then its rects).
+- Regions are the dirty-rect unit. Give animated parts their own small region (`face`, `lamp`)
+  and order regions so no later text strip hits an earlier region (a test checks it).
+- One `show_draw()` per frame; no full clears except on screen change; frames only when state,
+  animation frame (`ui.anim`, ≤ 4/s) or hold progress (10 steps) changed; poll stays 3 s.
+- Palette and glyph meaning come from the dashboard (`styles.css`, `dom.js` STATUS/ATTENTION,
+  `robot.js` moods and animations). Clip every string with `fit()`; widths are budgets (`CW`).
+
+## Preview off-device
+
+```bash
+python3 apps/k10/tools/preview.py      # → apps/k10/preview/*.svg + index.html (gitignored)
+```
+
+Open `apps/k10/preview/index.html` in the browser pane (dashed magenta = touch targets). Add a
+scenario to `preview.scenarios()` for every new screen or state; the layout tests iterate them.
+PNG for sharing: pad the SVG to a square, `qlmanage -t -s 640`, then `sips -c 640 480`.
+
+## Test
+
+```bash
+pnpm test:k10        # CPython unittest: nav, gestures, robot, layout invariants, painter, client
+```
+
+`tests/test_view.py` enforces the firmware/touch rules on every preview scenario (inside the
+screen, strip safety, target sizes, ops budget) and checks the painter with a fake screen. Run
+`pnpm check` for server changes. Always say plainly that nothing was verified on K10 hardware
+unless it was.
