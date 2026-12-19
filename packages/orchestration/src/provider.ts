@@ -45,6 +45,8 @@ export interface RunHandle {
   sessionId: string;
   runId: string;
   cwd: string;
+  /** Delivered into the session's open window instead of a VibeOS-run process (ADR-027). */
+  live?: boolean;
 }
 
 export type ApprovalDecision = 'accept' | 'decline';

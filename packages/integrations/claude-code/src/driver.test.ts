@@ -37,7 +37,7 @@ class FakeChild extends EventEmitter implements ChildLike {
   }
 }
 
-function setup() {
+function setup(postToInbox?: (path: string, text: string) => Promise<void>) {
   const calls: { command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv }[] = [];
   const children: FakeChild[] = [];
   const events: AgentEvent[] = [];
@@ -53,6 +53,7 @@ function setup() {
     probe: async () => '2.1.170 (Claude Code)',
     env: { PATH: '/bin', VIBEOS_DEVICE_TOKEN: 'secret', SLACK_CLIENT_SECRET: 's', HOME: '/h' },
     now: () => new Date('2026-01-01T00:00:00.000Z'),
+    postToInbox,
   });
   return { driver, calls, children, events };
 }
@@ -114,6 +115,56 @@ describe('ClaudeCodeDriver', () => {
     children[1]!.emit('exit', 1, null);
     await tick();
     expect(events.at(-1)).toMatchObject({ eventType: 'turn.failed', sessionId: 's2' });
+  });
+
+  it('delivers into the open window when its inbox is known (ADR-027)', async () => {
+    const posted: [string, string][] = [];
+    const { driver, calls } = setup(async (path, text) => void posted.push([path, text]));
+    driver.noteInbox('s1', '/tmp/cc-socks/101.sock');
+    const handle = await driver.sendMessage({ sessionId: 's1', cwd: '/work/demo', prompt: 'hi' });
+    expect(handle).toMatchObject({ sessionId: 's1', cwd: '/work/demo', live: true });
+    expect(posted).toEqual([['/tmp/cc-socks/101.sock', expect.stringMatching(/VibeOS[^]*\nhi$/)]]);
+    expect(calls).toHaveLength(0);
+    expect(driver.knownCwd('s1')).toBe('/work/demo');
+  });
+
+  it('falls back to claude -p when the inbox is gone, and forgets it', async () => {
+    let posts = 0;
+    const { driver, calls, children } = setup(async () => {
+      posts++;
+      throw new Error('ENOENT');
+    });
+    driver.noteInbox('s1', '/tmp/cc-socks/101.sock');
+    const handle = await driver.sendMessage({ sessionId: 's1', cwd: '/w', prompt: 'hi' });
+    expect(handle.live).toBeUndefined();
+    expect(calls[0]!.args.slice(-2)).toEqual(['--resume', 's1']);
+    children[0]!.emit('exit', 0, null);
+    await driver.sendMessage({ sessionId: 's1', cwd: '/w', prompt: 'again' });
+    expect(posts).toBe(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('keeps the window inbox apart from its own runs and from reused socket paths', async () => {
+    const posted: string[] = [];
+    const { driver, children } = setup(async (path) => void posted.push(path));
+    // A socket reported while VibeOS runs the session belongs to that claude -p process.
+    await driver.sendMessage({ sessionId: 's1', cwd: '/w', prompt: 'run' });
+    driver.noteInbox('s1', '/tmp/cc-socks/7.sock');
+    driver.forgetInbox('s1', '/tmp/cc-socks/7.sock');
+    children[0]!.emit('exit', 0, null);
+    driver.noteInbox('s1', '/tmp/cc-socks/1.sock');
+    // The end of some other process of s1 keeps the window's socket.
+    driver.forgetInbox('s1', '/tmp/cc-socks/7.sock');
+    // A newer session claiming the same path takes it over.
+    driver.noteInbox('s2', '/tmp/cc-socks/1.sock');
+    await driver.sendMessage({ sessionId: 's2', cwd: '/w', prompt: 'x' });
+    expect(posted).toEqual(['/tmp/cc-socks/1.sock']);
+    const s1 = await driver.sendMessage({ sessionId: 's1', cwd: '/w', prompt: 'y' });
+    expect(s1.live).toBeUndefined();
+    driver.forgetInbox('s2', '/tmp/cc-socks/1.sock');
+    expect((await driver.sendMessage({ sessionId: 's2', cwd: '/w', prompt: 'z' })).live).toBe(
+      undefined,
+    );
   });
 
   it('reports capabilities honestly', async () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
@@ -131,6 +132,44 @@ describe('server', () => {
       status: 'completed',
       eventCount: 5,
     });
+  });
+
+  it('passes a valid inbox socket from the Claude hook to the driver (ADR-027)', async () => {
+    const calls: string[] = [];
+    const a = await buildApp({
+      store: new Store(':memory:'),
+      config: { deviceToken: TOKEN },
+      claudeInbox: {
+        noteInbox: (id, path) => void calls.push(`note ${id} ${path}`),
+        forgetInbox: (id, path) => void calls.push(`forget ${id} ${path}`),
+      },
+    });
+    // Shaped like Claude's per-user socket directory, which is all the path check accepts.
+    const dir = `/tmp/cc-socks-${process.pid}9`;
+    const sock = join(dir, '9.sock');
+    mkdirSync(dir, { recursive: true });
+    const srv = createServer();
+    await new Promise((r) => srv.listen(sock, () => r(null)));
+    try {
+      const post = (payload: unknown, socket: string) =>
+        a.inject({
+          method: 'POST',
+          url: '/hooks/claude-code',
+          payload: payload as object,
+          headers: { 'x-claude-messaging-socket': socket },
+        });
+      const [prompt, , , , end] = fixture;
+      expect((await post(prompt, sock)).statusCode).toBe(204);
+      await post(prompt, '/tmp/elsewhere.sock'); // rejected: not Claude's socket directory
+      await post(prompt, ''); // the variable was empty: nothing to note
+      expect((await post(end, sock)).body).toBe('');
+      const id = '11111111-2222-3333-4444-555555555555';
+      expect(calls).toEqual([`note ${id} ${sock}`, `forget ${id} ${sock}`]);
+    } finally {
+      await new Promise((r) => srv.close(() => r(null)));
+      rmSync(dir, { recursive: true, force: true });
+      await a.close();
+    }
   });
 
   it('ingests Codex hook payloads (docs-shaped) with an empty 204, loopback only', async () => {

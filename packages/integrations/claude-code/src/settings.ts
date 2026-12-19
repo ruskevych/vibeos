@@ -3,7 +3,18 @@
  * Only hook handlers that VibeOS owns (http handlers whose URL contains HOOK_PATH) are touched.
  */
 
+import { INBOX_ENV, INBOX_HEADER } from './inbox.ts';
+
 export const HOOK_PATH = '/hooks/claude-code';
+
+/**
+ * The observation hook also forwards the session's inbox socket path (ADR-027), so a confirmed
+ * prompt can be delivered live into the open window. Only this one variable is interpolated.
+ */
+const INBOX_HEADERS = {
+  headers: { [INBOX_HEADER]: `$${INBOX_ENV}` },
+  allowedEnvVars: [INBOX_ENV],
+};
 
 /** Hook events VibeOS subscribes to. See docs/integrations/claude-code.md for the mapping. */
 export const HOOK_EVENTS = [
@@ -72,7 +83,7 @@ export function installHooks(settings: Json, url: string, opts: { answers?: bool
   for (const event of HOOK_EVENTS) {
     hooks[event] = [
       ...(hooks[event] ?? []),
-      { hooks: [{ type: 'http', url, timeout: HOOK_TIMEOUT_SECONDS }] },
+      { hooks: [{ type: 'http', url, timeout: HOOK_TIMEOUT_SECONDS, ...INBOX_HEADERS }] },
     ];
   }
   if (opts.answers) {

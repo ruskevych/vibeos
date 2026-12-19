@@ -321,7 +321,7 @@ config and fall back to the original config on upgrade without rewriting it.
 - Keep the existing summary poll, question-detail read, POST routes and rendering limits.
   Run both clients' tests and use the same scenarios to compare their screens.
 
-### ADR-026 Dictate a prompt to the session on the K10's Details screen (2026-12-19)
+### ADR-026 Dictate a prompt to the session on the K10's Details screen (2026-12-19) — delivery superseded by ADR-027
 
 Extends ADR-020 and supersedes ADR-025's "every POST requires a fresh B hold" **for this one
 upload only**. The owner wants to prompt the session they are looking at by voice.
@@ -342,3 +342,33 @@ upload only**. The owner wants to prompt the session they are looking at by voic
   turn or dialog. The open window does not show the new turn live; tools that need approval are
   denied in that run.
 - Unknown session `404`, no speech `422`, STT not configured `503`. Audio is never persisted.
+
+### ADR-027 Deliver a confirmed message live into the open Claude Code window (2026-12-19)
+
+Supersedes ADR-026's "the open window does not show the new turn live" for Claude Code. The owner
+wants a dictated prompt to appear and run in the window they have open (desktop app or terminal).
+
+- **Mechanism.** Claude Code (≥ 2.1.224) binds a per-session cross-session inbox, a Unix socket
+  under `/tmp/cc-socks[-uid]/`, and exports its path to hooks as `CLAUDE_CODE_MESSAGING_SOCKET`.
+  The observation hook now sends that one variable as the `x-claude-messaging-socket` header
+  (`headers` + `allowedEnvVars`; nothing else is interpolated). A line
+  `{"type":"user","message":{"role":"user","content":…}}` posted to the socket starts a turn in
+  the open window. The frame is the example Claude Code embeds for a script posting to its own
+  socket; it is not in the public docs. Verified with the desktop app's Claude Code 2.1.337.
+- **Validation.** The header is external input: the server keeps it only if it matches
+  `/tmp/cc-socks[-N]/<digits>.sock`, is a socket (not a symlink) and is owned by the server's
+  user. The hook still always answers an empty `204`.
+- **Routing.** The driver keeps the latest socket per session from its hooks. It ignores sockets
+  reported while VibeOS itself runs that session (those belong to the `claude -p` process), hands
+  a path to the newest session that reports it (reused process ids), and drops it on a
+  `SessionEnd` from the process that owns it.
+- **Delivery.** `agent.send_message` is unchanged up to confirmation (ADR-017: proposed, confirmed
+  by the K10 B hold or the dashboard; busy sessions still `409`). On run, the driver posts to the
+  socket; on any failure it forgets the socket and falls back to `claude -p --resume` (ADR-016).
+  The action result carries `live: true` when delivered to the window.
+- **What Claude sees.** Claude Code labels the message as coming from another session, not typed
+  by the user, so the text starts with "Prompt from the user via VibeOS". The window's own
+  permission prompts apply (unlike `-p`, which denies). A session that bypasses permissions holds
+  such messages for approval; VibeOS never allows bypass mode anyway.
+- **Cost.** Needs `pnpm hooks:install` again for the header, and sessions started after it. If
+  a Claude Code update changes the frame, delivery falls back to `-p` without breaking.

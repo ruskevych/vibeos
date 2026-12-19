@@ -22,6 +22,8 @@ import type {
   SendMessageInput,
   SkillInfo,
 } from '@vibeos/orchestration';
+import type { InboxPoster } from './inbox.ts';
+import { inboxText, postToInbox } from './inbox.ts';
 import { AGENT_ID } from './normalize.ts';
 
 export interface ChildLike {
@@ -59,6 +61,8 @@ export interface ClaudeDriverOptions {
   skills?: () => SkillInfo[];
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
+  /** Posts to a session's inbox socket (ADR-027). */
+  postToInbox?: InboxPoster;
 }
 
 interface Run {
@@ -91,6 +95,8 @@ export class ClaudeCodeDriver implements ProviderDriver {
   readonly #now: () => Date;
   readonly #runs = new Map<string, Run>();
   readonly #cwds = new Map<string, string>();
+  readonly #inboxes = new Map<string, string>();
+  readonly #post: InboxPoster;
 
   constructor(opts: ClaudeDriverOptions = {}) {
     this.#bin = opts.bin ?? 'claude';
@@ -101,6 +107,7 @@ export class ClaudeCodeDriver implements ProviderDriver {
     this.#skills = opts.skills ?? (() => []);
     this.#env = agentEnv(opts.env ?? process.env);
     this.#now = opts.now ?? (() => new Date());
+    this.#post = opts.postToInbox ?? postToInbox;
   }
 
   async capabilities(): Promise<ProviderCapabilities> {
@@ -116,7 +123,8 @@ export class ClaudeCodeDriver implements ProviderDriver {
       approvals: false,
       skills: this.#skills(),
       notes: [
-        `runs \`claude -p\` (permission mode ${this.#mode}); tools that need approval are denied, not prompted`,
+        'messages go live into the open window when its hook reported an inbox socket (ADR-027)',
+        `otherwise runs \`claude -p\` (permission mode ${this.#mode}); tools that need approval are denied, not prompted`,
         'interrupt works only for runs VibeOS started, not interactive sessions',
         'approvals cannot be answered: hooks must never return a decision (ADR-006)',
         ...(version ? [`version ${version}`] : []),
@@ -140,8 +148,51 @@ export class ClaudeCodeDriver implements ProviderDriver {
     return this.#run(sessionId, input.cwd, input.prompt, args);
   }
 
+  /**
+   * Remember the inbox socket a session's hook reported (ADR-027). Ignored while VibeOS runs
+   * that session itself: that socket belongs to the short-lived `claude -p` process, not to the
+   * window the user has open. A path claimed by a newer session is taken from the older one, so
+   * a reused process id never routes a prompt to the wrong session.
+   */
+  noteInbox(sessionId: string, socketPath: string): void {
+    if (this.#runs.has(sessionId)) return;
+    for (const [other, path] of this.#inboxes) {
+      if (path === socketPath && other !== sessionId) this.#inboxes.delete(other);
+    }
+    this.#inboxes.set(sessionId, socketPath);
+  }
+
+  /**
+   * A process of this session ended. Stop delivering live only if it was the one whose socket we
+   * hold (or it did not say), so the end of a VibeOS `claude -p` run leaves the window's socket.
+   */
+  forgetInbox(sessionId: string, socketPath = ''): void {
+    const known = this.#inboxes.get(sessionId);
+    if (known && (socketPath === '' || socketPath === known)) this.#inboxes.delete(sessionId);
+  }
+
+  /**
+   * Deliver live into the open window when its inbox is known and accepts the message; otherwise
+   * (window closed, socket gone, frame refused) resume headlessly with `claude -p`.
+   */
   async sendMessage(input: SendMessageInput): Promise<RunHandle> {
     if (this.#runs.has(input.sessionId)) throw new Error('session is already running a turn');
+    const inbox = this.#inboxes.get(input.sessionId);
+    if (inbox) {
+      try {
+        await this.#post(inbox, inboxText(input.prompt));
+        this.#cwds.set(input.sessionId, input.cwd);
+        return {
+          agent: this.agent,
+          sessionId: input.sessionId,
+          runId: randomUUID(),
+          cwd: input.cwd,
+          live: true,
+        };
+      } catch {
+        this.#inboxes.delete(input.sessionId);
+      }
+    }
     return this.#run(input.sessionId, input.cwd, input.prompt, ['--resume', input.sessionId]);
   }
 

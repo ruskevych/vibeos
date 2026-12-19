@@ -22,9 +22,10 @@ let ingest: (e: AgentEvent) => void = (e) => store.ingest(e);
 const onEvent = (e: AgentEvent) => ingest(e);
 
 const drivers: ProviderDriver[] = [];
+let claude: ClaudeCodeDriver | undefined;
 if (config.claude.enabled) {
   drivers.push(
-    new ClaudeCodeDriver({
+    (claude = new ClaudeCodeDriver({
       bin: config.claude.bin,
       permissionMode: config.claude.permissionMode,
       onEvent,
@@ -33,7 +34,7 @@ if (config.claude.enabled) {
           { dir: join(homedir(), '.claude'), scope: 'user' },
           ...config.projectRoots.map((r) => ({ dir: join(r, '.claude'), scope: 'project' })),
         ]),
-    }),
+    })),
   );
 }
 if (config.codex.enabled) {
@@ -83,6 +84,7 @@ const app = await buildApp({
   stt: config.stt.command ? new CommandStt(config.stt.command) : null,
   tts: config.tts.provider === 'say' ? new SayTts({ voice: config.tts.voice ?? undefined }) : null,
   bindIngest: (fn) => (ingest = fn),
+  claudeInbox: claude,
 });
 
 const shutdown = async () => {

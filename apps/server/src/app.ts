@@ -13,7 +13,13 @@ import {
   sessionKey,
   truncate,
 } from '@vibeos/core';
-import { askHookAnswer, normalizeHook, parseAskUserQuestion } from '@vibeos/claude-code';
+import {
+  INBOX_HEADER,
+  askHookAnswer,
+  normalizeHook,
+  parseAskUserQuestion,
+  validInboxPath,
+} from '@vibeos/claude-code';
 import { normalizeCodexHook } from '@vibeos/codex';
 import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
 import type { Config } from './config.ts';
@@ -39,6 +45,14 @@ export interface AppDeps {
   tts?: TextToSpeech | null;
   /** Receives the app's ingest function (for events produced outside HTTP, e.g. agent drivers). */
   bindIngest?: (ingest: (event: AgentEvent) => void) => void;
+  /** Receives Claude sessions' inbox sockets from the observation hook (ADR-027). */
+  claudeInbox?: ClaudeInbox;
+}
+
+export interface ClaudeInbox {
+  noteInbox(sessionId: string, socketPath: string): void;
+  /** `socketPath` is the ending process's socket ('' if unknown). */
+  forgetInbox(sessionId: string, socketPath: string): void;
 }
 
 interface DeviceInfo {
@@ -65,6 +79,7 @@ export async function buildApp({
   stt = null,
   tts = null,
   bindIngest,
+  claudeInbox,
 }: AppDeps) {
   const app = Fastify({
     logger,
@@ -134,19 +149,30 @@ export async function buildApp({
   const hookRoute = (
     agent: string,
     normalize: (raw: unknown, receivedAt: Date) => AgentEvent | null,
+    onEvent?: (event: AgentEvent, headers: Record<string, unknown>) => void,
   ) =>
     app.post(`/hooks/${agent}`, { preHandler: requireLocal() }, async (req, reply) => {
       try {
         capture(agent, req.body);
         const event = normalize(req.body, now());
-        if (event) ingest(event);
-        else req.log.warn(`ignored ${agent} hook payload`);
+        if (event) {
+          ingest(event);
+          onEvent?.(event, req.headers);
+        } else req.log.warn(`ignored ${agent} hook payload`);
       } catch (err) {
         req.log.error(err, `failed to ingest ${agent} hook`);
       }
       return reply.code(204).send();
     });
-  hookRoute('claude-code', normalizeHook);
+  hookRoute('claude-code', normalizeHook, (event, headers) => {
+    if (!claudeInbox) return;
+    const header = headers[INBOX_HEADER];
+    if (event.eventType === 'session.ended') {
+      return claudeInbox.forgetInbox(event.sessionId, typeof header === 'string' ? header : '');
+    }
+    const socket = validInboxPath(header);
+    if (socket) claudeInbox.noteInbox(event.sessionId, socket);
+  });
   hookRoute('codex', normalizeCodexHook);
 
   /**

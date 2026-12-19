@@ -120,5 +120,9 @@ shape, sanitized values).
   mode Claude cannot ask for approval, so denied tools are reported, not prompted.
 - Skills: `skills.ts` reads `SKILL.md` frontmatter from `~/.claude/skills` and the project's
   `.claude/skills` for the capability registry (not the same system as Codex skills).
+- Live delivery (ADR-027): if the session's hook sent `x-claude-messaging-socket` (Claude Code
+  ≥ 2.1.224), `sendMessage` posts the prompt to that inbox socket so it runs in the open window;
+  any failure falls back to `-p`. Probe: a `claude -p --settings` run with the header hook sent
+  `/tmp/cc-socks/<pid>.sock` on UserPromptSubmit (desktop app's Claude Code 2.1.337).
 - Verified end to end once (2026-12-18): voice → pending action → dashboard confirm → real
   `claude -p` run in a scratch project; session appeared via the driver's events.
