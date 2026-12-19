@@ -64,8 +64,10 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
 - **Hold B for at least 0.8 seconds** on a labelled screen to send. Release early to stop.
   The bar must fill. A on the action screen switches between Confirm and Cancel. Both need
   a hold. Dismiss clears attention and never grants a permission.
-- Questions load on demand. Pick one option per question, read any remaining pages with B,
-  then review all picks. A edits the last pick. Use terminal also requires a hold to release.
+- Questions load on demand and look like Claude Code's question dialog: a tab per question plus
+  Submit, the question text, then every option as a numbered list with a cursor. A long question
+  is read in pages with B first. A moves the cursor, B picks, and "Answer in terminal" is the last
+  entry (it also needs a hold to release). Review your answers, then hold B to send; A edits.
   For free text or multiple selections use the dashboard.
 - **Tap A+B on Home** for a local recording. A discards it or hold B to upload it. An action
   proposed by voice needs a fresh review and hold. Recording and network operations block

@@ -186,21 +186,91 @@ def paragraph(ops, y, value, count, color=PAPER):
         text(ops, M, y + i * 18, row, color)
 
 
+def pointer(ops, y, color):
+    # The K10 font has no arrow glyphs: draw the list cursor.
+    for j in range(5):
+        rect(ops, M + 2 * min(j, 4 - j), y + 2 + 2 * j, 4, 2, color)
+
+
+def tabs(nav, ops):
+    """Claude Code's header row: one tab per question, then Submit; the current one underlined."""
+    count = len(nav.question["questions"])
+    names = [q.get("header") or "Question %d" % (i + 1) for i, q in enumerate(nav.question["questions"])]
+    names.append("Submit")
+    current = len(nav.picks) if nav.screen == "question" else count
+    gap = width("   ")
+    shown, step = range(len(names)), ""
+    if sum(width(n) for n in names) + gap * (len(names) - 1) > RIGHT - M:
+        shown = [current]  # Too many tabs: the current one and where it is.
+        step = "%d of %d" % (current + 1, count) if current < count else ""
+    x, under = M, None
+    for i in shown:
+        text(ops, x, 34, names[i], MINT if i == current else PAPER if i < current else MUTED)
+        if i == current:
+            under = (x, min(width(names[i]), RIGHT - x))
+        x += width(names[i]) + gap
+    if step and x + width(step) <= RIGHT:
+        text(ops, x, 34, step, MUTED)  # Left to right: a text clears everything to its right.
+    if under:
+        rect(ops, under[0], 55, under[1], 2, MINT)
+
+
+def ask(nav, regions):
+    """Question and review screens laid out like Claude Code's AskUserQuestion dialog."""
+    tag = "QUESTION"
+    if nav.remaining is not None:
+        tag += "  " + ui.span((nav.remaining + 999) // 1000) + " left"
+    top(nav, regions, tag)
+    ops = []
+    tabs(nav, ops)
+    y = 64
+    if nav.screen == "answer":
+        text(ops, M, y, "Review your answers", PAPER)
+        y = 90
+        for role, value in nav.rows[nav.page * 7:nav.page * 7 + 7]:
+            if role == "dim":
+                rect(ops, M + 2, y + 7, 4, 4, MUTED)
+            text(ops, M + 12, y, value, MUTED if role == "dim" else MINT)
+            y += 18
+        text(ops, M, 250, "Read on before sending" if nav.more() else "Hold B to send", MUTED)
+        band(regions, "ask", 28, 244, ops)
+        return
+    q = nav.current()
+    reading = nav.body_pages()
+    if nav.page < reading:
+        for i, (_, row) in enumerate(nav.rows[nav.page * 9:nav.page * 9 + 9]):
+            text(ops, M, y + 18 * i, row)
+        text(ops, M, 250, "Page %d of %d   /   B reads on" % (nav.page + 1, reading), MUTED)
+        band(regions, "ask", 28, 244, ops)
+        return
+    if reading:
+        text(ops, M, y, q["question"], MUTED)  # Already read: one line as a reminder.
+        y += 18
+    else:
+        for _, row in nav.rows:
+            text(ops, M, y, row)
+            y += 18
+    y += 8
+    items = [(o["label"], o.get("description", "")) for o in q["options"]]
+    items.append(("Answer in terminal", "Claude asks in its own dialog."))
+    every = y + 36 * len(items) <= 268  # Every description beats the hint; else only the cursor's.
+    for i, (label, desc) in enumerate(items):
+        chosen = i == nav.choice
+        if chosen:
+            pointer(ops, y, MINT)
+        text(ops, M + 16, y, "%d. %s" % (i + 1, label), MINT if chosen else PAPER)
+        y += 18
+        if desc and (every or chosen):
+            text(ops, M + 16 + width("%d. " % (i + 1)), y, desc, MUTED)
+            y += 18
+    if y <= 246:
+        text(ops, M, 250, "Pick one here" if q.get("multiSelect") else "Hold A to leave", MUTED)
+    band(regions, "ask", 28, 244, ops)
+
+
 def reader(nav, regions):
     ops = []
-    if nav.screen == "question":
-        q = nav.current()
-        tag = "QUESTION   %d/%d" % (len(nav.picks) + 1, len(nav.question["questions"]))
-        title = q.get("header") or nav.question.get("project", "Choose")
-        total = len(q["options"]) + 2
-        note = "Choice %d/%d" % (nav.choice + 1, total - 2) if nav.choice < total - 2 else "Other options"
-        if q.get("multiSelect") and nav.choice < total - 2:
-            note += "   /   Pick one here"
-        color = MINT
-    elif nav.screen == "answer":
-        tag, title, note = "YOUR ANSWER", "Send reply?", nav.question.get("project", "")
-        total, color = 1, MINT
-    elif nav.screen == "terminal":
+    if nav.screen == "terminal":
         tag, title, note = "QUESTION", "Use terminal?", "No answer will be sent."
         total, color = 1, PEACH
         paragraph(ops, 122, "Hand this question back to the agent in your terminal.", 4)
@@ -338,6 +408,8 @@ def frame(nav, ctx):
         session(nav, regions)
     elif nav.screen == "system":
         system(nav, regions, ctx["sys"])
+    elif nav.screen in ("question", "answer"):
+        ask(nav, regions)
     else:
         reader(nav, regions)
     keys(nav, regions, ctx)

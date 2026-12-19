@@ -91,6 +91,57 @@ class Display(unittest.TestCase):
         self.assertIn("Answer in terminal", labels(nav))
         self.assertEqual(nav.hold_label(), "Dismiss")
 
+    def test_question_lists_every_option_like_claude_code(self):
+        def shown(nav):
+            name, regions = view.frame(nav, {})
+            return name, [op for r in regions if r[0] == "ask" for op in r[-1]]
+
+        nav = preview.nav_for(preview.BUSY)
+        nav.ask(dict(preview.QUESTION, expiresInS=200))
+        name, ops = shown(nav)
+        texts = [op[-1] for op in ops if op[0] == "t"]
+        self.assertEqual(name, "question")
+        self.assertEqual(texts[:2], ["Library", "Submit"])
+        self.assertEqual([t for t in texts if t[:2] in ("1.", "2.", "3.", "4.")],
+                         ["1. uPlot", "2. Chart.js", "3. Hand-rolled SVG", "4. Answer in terminal"])
+        self.assertIn("Tiny, fast canvas charts.", texts)
+        cursor = min(op[2] for op in ops if op[0] == "r" and op[3] == 4)
+        first = next(op for op in ops if op[0] == "t" and op[-1] == "1. uPlot")
+        self.assertEqual(first[4], view.MINT)
+        self.assertTrue(first[2] <= cursor < first[2] + 18)
+        top = [op[-1] for r in view.frame(nav, {})[1] if r[0] == "top" for op in r[-1] if op[0] == "t"]
+        self.assertIn("QUESTION 3m left", top)
+        nav.tap("a")
+        self.assertEqual(next(op for op in shown(nav)[1] if op[-1] == "2. Chart.js")[4], view.MINT)
+        for _ in range(4):
+            nav.tap("a")
+        self.assertEqual(nav.choice, 1)  # Four entries: the cursor wraps around.
+        nav.tap("b")
+        name, ops = shown(nav)
+        texts = [op[-1] for op in ops if op[0] == "t"]
+        self.assertEqual(name, "answer")
+        self.assertEqual(texts[:3], ["Library", "Submit", "Review your answers"])
+        self.assertEqual(texts[3:5], ["Library", "Chart.js"])
+        self.assertEqual(texts[-1], "Hold B to send")
+
+    def test_long_question_text_is_read_before_the_list(self):
+        q = dict(preview.QUESTION["questions"][0], question="word " * 80)
+        nav = preview.nav_for(preview.BUSY)
+        nav.ask(dict(preview.QUESTION, questions=[q]))
+        pages = nav.body_pages()
+        self.assertGreater(pages, 1)
+        read = []
+        for page in range(pages):
+            self.assertTrue(nav.more())
+            read += [r for _, r in nav.rows[page * 9:page * 9 + 9]]
+            nav.tap("b")
+        self.assertEqual(" ".join(read).split(), q["question"].split())
+        self.assertFalse(nav.more())
+        texts = [op[-1] for r in view.frame(nav, {})[1] if r[0] == "ask" for op in r[-1] if op[0] == "t"]
+        self.assertIn("1. uPlot", texts)
+        nav.tap("a")
+        self.assertFalse(nav.more())  # Moving the cursor never sends you back to the text.
+
     def test_startup_is_not_a_lost_connection(self):
         nav = ui.Nav()
 
@@ -131,12 +182,9 @@ class Display(unittest.TestCase):
             self.assertEqual(view.width(title, 24), pixels)
             session = preview.stock.sess("demo", title, "working", ago=50)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
-            q = dict(preview.QUESTION["questions"][0], header=title)
-            for screen, y in (("home", 204), ("session", 39), ("question", 39)):
+            for screen, y in (("home", 204), ("session", 39)):
                 if screen == "session":
                     nav.tap("b")
-                elif screen == "question":
-                    nav.ask(dict(preview.QUESTION, questions=[q]))
                 name, regions = view.frame(nav, {})
                 self.assertEqual(name, screen)
                 titles = [op[-1] for region in regions for op in region[-1]

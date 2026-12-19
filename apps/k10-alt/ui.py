@@ -279,27 +279,26 @@ class Nav:
         """Keep long prompts and every chosen label accessible before enabling a send."""
         rows = []
         if self.screen == "question":
-            q = self.current()
-            rows = [("body", s) for s in lines(q["question"])]
-            if self.choice < len(q["options"]):
-                opt = q["options"][self.choice]
-                title, desc = opt["label"], opt.get("description", "")
-            elif self.choice == len(q["options"]):
-                title, desc = "Use terminal", "Return the question to the agent."
-            else:
-                title, desc = "Back", "Leave this question open."
-            rows += [("pick", s) for s in lines(title)]
-            rows += [("dim", s) for s in lines(desc)]
+            # The options are drawn as a list; only the question text needs reading pages.
+            rows = [("body", s) for s in lines(self.current()["question"])]
         elif self.screen == "answer":
             for i, pick in enumerate(self.picks):
                 q = self.question["questions"][i]
-                rows += [("dim", s) for s in lines("%d / %s" % (i + 1, q.get("header") or "Choice"))]
+                rows += [("dim", s) for s in lines(q.get("header") or "Question %d" % (i + 1))]
                 rows += [("pick", s) for s in lines(q["options"][pick]["label"])]
         elif self.screen == "confirm":
             rows = [("body", s) for s in lines(self.action["preview"])]
         self.rows, self.page = rows, 0
 
+    def body_pages(self):
+        """Question text longer than the list screen shows is read in pages first."""
+        if self.screen != "question" or len(self.rows) <= 3:
+            return 0
+        return (len(self.rows) + 8) // 9
+
     def more(self):
+        if self.screen == "question":
+            return self.page < self.body_pages()
         return (self.page + 1) * 7 < len(self.rows)
 
     def hold_label(self):
@@ -392,11 +391,10 @@ class Nav:
         elif self.screen == "question":
             count = len(self.current()["options"])
             if a:
-                self.choice = (self.choice + 1) % (count + 2)
+                self.choice = (self.choice + 1) % (count + 1)  # Options, then "Answer in terminal".
+                return
             elif self.choice == count:
                 self.screen = "terminal"
-            elif self.choice > count:
-                self.home()
             else:
                 self.picks.append(self.choice)
                 self.choice = 0
