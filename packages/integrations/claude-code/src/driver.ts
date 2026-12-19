@@ -75,6 +75,26 @@ interface Run {
   cwd: string;
 }
 
+/** The limits probe: no tools, no settings sources, no persistence (see probeLimits). */
+export const PROBE_ARGS = [
+  '-p',
+  '--model',
+  'haiku',
+  '--setting-sources',
+  '',
+  '--strict-mcp-config',
+  '--tools',
+  '',
+  '--system-prompt',
+  'Reply with one word.',
+  '--no-session-persistence',
+  '--max-turns',
+  '1',
+  '--output-format',
+  'stream-json',
+  '--verbose',
+];
+
 const defaultSpawn: Spawner = (command, args, opts) =>
   nodeSpawn(command, args, { ...opts, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
 
@@ -200,6 +220,51 @@ export class ClaudeCodeDriver implements ProviderDriver {
       }
     }
     return this.#run(input.sessionId, input.cwd, input.prompt, ['--resume', input.sessionId]);
+  }
+
+  /**
+   * Read the account's usage limits with the smallest possible call (ADR-028): Haiku, no tools,
+   * no settings (so no hooks, MCP servers or status line), a one-line system prompt, nothing
+   * saved to session history. It still counts a few hundred tokens against the limit it reads.
+   * Needs a Claude Code that reports `unifiedWindows` (2.1.170 does not; 2.1.337 does).
+   */
+  probeLimits(cwd: string, timeoutMs = 60_000): Promise<ClaudeLimits | null> {
+    return new Promise((resolve) => {
+      let found: ClaudeLimits | null = null;
+      let child: ChildLike;
+      try {
+        child = this.#spawn(this.#bin, PROBE_ARGS, { cwd, env: this.#env });
+      } catch {
+        resolve(null);
+        return;
+      }
+      const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+      let buffer = '';
+      child.stdout?.setEncoding('utf8');
+      child.stdout?.on('data', (chunk: string) => {
+        buffer += chunk;
+        let nl: number;
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, nl);
+          buffer = buffer.slice(nl + 1);
+          try {
+            found = limitsFromStreamEvent(JSON.parse(line)) ?? found;
+          } catch {
+            // Not JSON: ignore.
+          }
+        }
+      });
+      child.on('error', () => {
+        clearTimeout(timer);
+        resolve(null);
+      });
+      child.on('exit', () => {
+        clearTimeout(timer);
+        if (found) this.#onLimits(found);
+        resolve(found);
+      });
+      child.stdin?.end('ok');
+    });
   }
 
   async interrupt(sessionId: string): Promise<boolean> {

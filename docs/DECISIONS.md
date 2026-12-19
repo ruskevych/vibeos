@@ -377,7 +377,7 @@ wants a dictated prompt to appear and run in the window they have open (desktop 
 - **Cost.** Needs `pnpm hooks:install` again for the header, and sessions started after it. If
   a Claude Code update changes the frame, delivery falls back to `-p` without breaking.
 
-### ADR-028 Show Claude usage limits on the K10 (2026-12-19)
+### ADR-028 Show Claude usage limits on the K10 (2026-12-19) — polling superseded by ADR-029
 
 The owner wants Claude's 5-hour and weekly usage on the K10 Home screen.
 
@@ -398,3 +398,23 @@ The owner wants Claude's 5-hour and weekly usage on the K10 Home screen.
   the robot, see the K10 skill), 5h left and 7d right, mint < 70% ≤ gold < 90% ≤ rose. Their
   labels and percentages sit at the ends of vibo's speech line. System lists both with time to
   reset. Without a reading Home looks as before.
+
+### ADR-029 Probe Claude usage limits while the K10 is watching (2026-12-19)
+
+Supersedes ADR-028's "No polling". The desktop app's Code tab does not run status lines, so
+without a probe the K10 shows limits only after terminal sessions or VibeOS runs. The owner asked
+for a periodic probe.
+
+- **The call.** `ClaudeCodeDriver.probeLimits()`: `claude -p --model haiku --setting-sources ''
+--strict-mcp-config --tools '' --system-prompt 'Reply with one word.' --no-session-persistence
+--max-turns 1 --output-format stream-json`, prompt `ok` on stdin, in the empty `data/probe`
+  folder, env without `VIBEOS_*`/`SLACK_*`, killed after 60 s. No tools, no settings (no hooks,
+  so no VibeOS session; no MCP; no status line), nothing in session history. Measured cost: about
+  160 input and 120 output Haiku tokens, ~2 s. It reads the `rate_limit_event` (`unifiedWindows`
+  needs a newer Claude Code than 2.1.170; 2.1.337 verified), otherwise it reports nothing.
+- **Not an agent run.** It has no tools and a fixed prompt, so it does not do work in a project:
+  the `VIBEOS_PROJECT_ROOTS` rule (ADR-016) is about agents that act on files, and it is not
+  proposed or confirmed (ADR-017) because it changes nothing.
+- **When.** Checked every minute; runs only if a K10 (a request with `X-Device-Id`) polled in the
+  last 5 minutes, no reading arrived within `VIBEOS_LIMITS_PROBE_MINUTES` (default 15; 0 = off),
+  none ran within that interval (even a failed one), and none is running.

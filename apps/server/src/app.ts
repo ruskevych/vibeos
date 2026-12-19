@@ -23,7 +23,7 @@ import {
   statusLineText,
   validInboxPath,
 } from '@vibeos/claude-code';
-import { LimitsStore } from './limits.ts';
+import { LimitsProbe, LimitsStore } from './limits.ts';
 import { normalizeCodexHook } from '@vibeos/codex';
 import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
 import type { Config } from './config.ts';
@@ -53,6 +53,9 @@ export interface AppDeps {
   claudeInbox?: ClaudeInbox;
   /** Latest Claude usage limits (ADR-028). Shared with the Claude driver. */
   limits?: LimitsStore;
+  /** Runs one tiny Claude call that reports limits (ADR-028); absent = never probe. */
+  probeLimits?: () => Promise<unknown>;
+  limitsProbeMinutes?: number;
 }
 
 export interface ClaudeInbox {
@@ -87,6 +90,8 @@ export async function buildApp({
   bindIngest,
   claudeInbox,
   limits = new LimitsStore(),
+  probeLimits,
+  limitsProbeMinutes = 0,
 }: AppDeps) {
   const app = Fastify({
     logger,
@@ -426,6 +431,19 @@ export async function buildApp({
   });
 
   registerDashboard(app);
+
+  // Keep Claude limits fresh for a polling K10 when no session reports them (ADR-028).
+  if (probeLimits && limitsProbeMinutes > 0) {
+    const probe = new LimitsProbe(limits, probeLimits, limitsProbeMinutes);
+    const timer = setInterval(() => {
+      const seen = [...devices.values()]
+        .filter((d) => d.id !== 'unknown')
+        .map((d) => Date.parse(d.lastSeen));
+      void probe.tick(now(), seen.length ? Math.max(...seen) : null);
+    }, 60_000);
+    timer.unref();
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
   return app;
 }
 

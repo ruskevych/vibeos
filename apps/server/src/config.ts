@@ -28,9 +28,14 @@ export interface Config {
   tts: { provider: 'say' | 'none'; voice: string | null };
   /** How long an agent question is held open for an answer from the K10/dashboard (ADR-015). */
   answerWindowSeconds: number;
+  /** Minutes between Claude usage-limit probes while a K10 is polling (ADR-028); 0 = off. */
+  limitsProbeMinutes: number;
+  /** Empty working folder for the probe (it has no tools). */
+  probeDir: string;
 }
 
 export const DEFAULT_ANSWER_WINDOW_SECONDS = 60;
+export const DEFAULT_LIMITS_PROBE_MINUTES = 15;
 /** Must stay below the installed answer-hook timeout (300 s). */
 export const MAX_ANSWER_WINDOW_SECONDS = 280;
 
@@ -92,6 +97,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('invalid VIBEOS_ANSWER_WINDOW_SECONDS');
   const answerWindowSeconds = Math.min(window, MAX_ANSWER_WINDOW_SECONDS);
 
+  const rawProbe = env.VIBEOS_LIMITS_PROBE_MINUTES?.trim();
+  const limitsProbeMinutes = rawProbe ? Number(rawProbe) : DEFAULT_LIMITS_PROBE_MINUTES;
+  if (!Number.isFinite(limitsProbeMinutes) || limitsProbeMinutes < 0)
+    throw new Error('invalid VIBEOS_LIMITS_PROBE_MINUTES');
+
   return {
     host,
     port,
@@ -99,6 +109,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     deviceToken,
     captureDir,
     answerWindowSeconds,
+    limitsProbeMinutes,
+    probeDir: join(dataDir, 'probe'),
     projectRoots,
     claude: {
       enabled: env.VIBEOS_CLAUDE_CONTROL !== '0',

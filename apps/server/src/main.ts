@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentEvent } from '@vibeos/core';
@@ -89,6 +90,13 @@ const app = await buildApp({
   bindIngest: (fn) => (ingest = fn),
   claudeInbox: claude,
   limits,
+  probeLimits: claude
+    ? () => {
+        mkdirSync(config.probeDir, { recursive: true });
+        return claude.probeLimits(config.probeDir);
+      }
+    : undefined,
+  limitsProbeMinutes: config.limitsProbeMinutes,
 });
 
 const shutdown = async () => {

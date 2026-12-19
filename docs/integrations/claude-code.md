@@ -128,5 +128,8 @@ shape, sanitized values).
 seven_day.{utilization 0–1, resetsAt}`, observed on 2.1.337, undocumented) feed the K10 gauges.
   The status line installed by `hooks:install` sends the documented `rate_limits` from interactive
   sessions to `/hooks/claude-code/status`.
+- Limits probe (ADR-029): `probeLimits()` runs a tool-less, settings-less Haiku call every
+  `VIBEOS_LIMITS_PROBE_MINUTES` while a K10 polls. Verified 2026-12-19 with 2.1.337: `5h 50%,
+7d 32%` in ~2 s, no VibeOS session created. Claude Code 2.1.170 reports no percentages.
 - Verified end to end once (2026-12-18): voice → pending action → dashboard confirm → real
   `claude -p` run in a scratch project; session appeared via the driver's events.

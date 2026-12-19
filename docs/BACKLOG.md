@@ -232,7 +232,9 @@ from the recorded task; the reply (`why`) is sent up to 240 characters and Detai
 
 ADR-028. Status line + driver feed `lim` in the device summary; Home bars beside vibo, System
 lists time to reset. Tests pass; preview `home-limits`, `system-limits`. Done once the status
-line is installed and the numbers show on hardware. Open: does the desktop app run status lines?
+line is installed and the numbers show on hardware.
+2026-12-19 · The desktop app sent no status line reading, so ADR-029 adds a probe (tiny Haiku
+call, every 15 min while a K10 polls). Needs Claude Code newer than 2.1.170 (`claude update`).
 
 ## Done
 

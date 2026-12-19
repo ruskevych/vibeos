@@ -188,6 +188,49 @@ describe('ClaudeCodeDriver', () => {
     expect(seen).toEqual([{ fiveHour: { pct: 50, resetsAt: 100 } }]);
   });
 
+  it('probes limits with no tools, settings or history, and reports what it read', async () => {
+    const seen: unknown[] = [];
+    const calls: { args: string[]; cwd: string; env: NodeJS.ProcessEnv }[] = [];
+    const children: FakeChild[] = [];
+    const driver = new ClaudeCodeDriver({
+      spawn: (_c, args, opts) => {
+        calls.push({ args, ...opts });
+        const c = new FakeChild();
+        children.push(c);
+        return c;
+      },
+      probe: async () => '2.1.337',
+      env: { PATH: '/bin', VIBEOS_DEVICE_TOKEN: 'secret' },
+      onLimits: (l) => seen.push(l),
+    });
+    const result = driver.probeLimits('/data/probe');
+    const info = { unifiedWindows: { seven_day: { utilization: 0.31, resetsAt: 9 } } };
+    children[0]!.stdout.write(
+      `{"type":"system"}\nnot json\n${JSON.stringify({ type: 'rate_limit_event', rate_limit_info: info })}\n`,
+    );
+    await tick();
+    children[0]!.emit('exit', 0, null);
+    expect(await result).toEqual({ sevenDay: { pct: 31, resetsAt: 9 } });
+    expect(seen).toHaveLength(1);
+    expect(children[0]!.stdinText).toBe('ok');
+    const { args, cwd, env } = calls[0]!;
+    expect(cwd).toBe('/data/probe');
+    expect(env).not.toHaveProperty('VIBEOS_DEVICE_TOKEN');
+    expect(args).toEqual(
+      expect.arrayContaining(['--no-session-persistence', '--strict-mcp-config']),
+    );
+    expect(args[args.indexOf('--tools') + 1]).toBe('');
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
+    expect(args).not.toContain('--resume');
+    // An old Claude Code without percentages: nothing reported.
+    const old = driver.probeLimits('/data/probe');
+    children[1]!.stdout.write(
+      '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}\n',
+    );
+    children[1]!.emit('exit', 0, null);
+    expect(await old).toBeNull();
+  });
+
   it('reports capabilities honestly', async () => {
     const caps = await setup().driver.capabilities();
     expect(caps).toMatchObject({ available: true, approvals: false, interrupt: true });
