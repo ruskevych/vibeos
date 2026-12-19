@@ -14,6 +14,7 @@ import {
   splitNextPrompt,
   uninstallHooks,
   HOOK_EVENTS,
+  K10_PROMPT_TEXT,
   NEXT_PROMPT_TEXT,
   parsePermissionRequest,
   permissionDetail,
@@ -348,14 +349,37 @@ describe('settings merge', () => {
     const withNext = installHooks(existing, url, { nextPrompt: true });
     const start = (withNext.hooks as Record<string, { hooks: Record<string, unknown>[] }[]>)
       .SessionStart!;
-    expect(start).toHaveLength(2);
-    const handler = start[1]!.hooks[0]!;
+    expect(start).toHaveLength(3);
+    const handler = start[2]!.hooks[0]!;
     expect(handler.type).toBe('command');
     expect(handler.command).toBe(`echo '${NEXT_PROMPT_TEXT}' # vibeos-next-prompt`);
     expect(NEXT_PROMPT_TEXT).not.toContain("'"); // stays inside the single-quoted echo
     expect(installHooks(withNext, url, { nextPrompt: true })).toEqual(withNext);
     expect(installHooks(withNext, url)).toEqual(installHooks(existing, url));
     expect(uninstallHooks(withNext)).toEqual(existing);
+  });
+});
+
+describe('K10 prompt instruction (ADR-044)', () => {
+  const url = 'http://127.0.0.1:7420/hooks/claude-code';
+
+  it('is always installed as a SessionStart echo, once, and removed on uninstall', () => {
+    const mine = {
+      hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo hi' }] }] },
+    };
+    const once = installHooks(mine, url);
+    const start = (once.hooks as Record<string, { hooks: Record<string, unknown>[] }[]>)
+      .SessionStart!;
+    const ours = start.flatMap((g) => g.hooks).filter((h) => h.type === 'command');
+    expect(ours.map((h) => h.command)).toEqual([
+      'echo hi',
+      `echo '${K10_PROMPT_TEXT}' # vibeos-k10-prompts`,
+    ]);
+    expect(K10_PROMPT_TEXT).not.toContain("'"); // stays inside the single-quoted echo
+    expect(K10_PROMPT_TEXT).toContain('Prompt from the user via VibeOS'); // matches inbox.ts
+    expect(K10_PROMPT_TEXT).toContain('AskUserQuestion');
+    expect(installHooks(once, url)).toEqual(once);
+    expect(uninstallHooks(once)).toEqual(mine);
   });
 });
 

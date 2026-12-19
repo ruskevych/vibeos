@@ -793,3 +793,23 @@ sample_rate=16000, channels=1)`; the first 32 ms read (the start-up click) is dr
   spoken words on "Send prompt?" and a B hold sent it. The uploaded clip, copied from the K10's
   RAM: 8.256 s, header 1 ch / 16 kHz / 16-bit with `data` equal to the 264 192 PCM bytes, speech
   rms 700–1700 over a noise floor of ~50.
+
+### ADR-044 Tell every Claude session what a K10 prompt is (2026-12-19)
+
+Amends ADR-027's "What Claude sees". Claude Code labels every inbox message as coming from
+another session, and VibeOS cannot change that label. Only this repo's `AGENTS.md` explained the
+"Prompt from the user via VibeOS" prefix, so a session elsewhere, or one that skipped
+`AGENTS.md`, refused the owner's spoken prompts as peer requests, including its own suggested
+replies sent from the K10.
+
+- `installHooks` always adds a SessionStart `command` hook,
+  `echo '<K10_PROMPT_TEXT>' # vibeos-k10-prompts`, next to the observation hooks. Its fixed
+  text says such a message was spoken on the K10 and confirmed with a button hold, so Claude acts
+  on it as the user's request without asking them to retype it.
+- It grants nothing. The same text says the message approves nothing by itself: decisions go
+  through `AskUserQuestion`, answered on the K10 (ADR-015/042), and permission prompts through
+  the K10 confirm screens (ADR-040). Any process able to write to the inbox could use the same
+  prefix, which is why the instruction stops at requests.
+- Not considered: making the message look typed (keystroke injection into the window). That
+  would get around Claude Code's provenance label, which is a safety boundary VibeOS does not own.
+- Sessions pick it up at their next start, resume, clear or compact after `pnpm hooks:install`.

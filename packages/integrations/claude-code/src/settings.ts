@@ -63,6 +63,23 @@ export const NEXT_PROMPT_TEXT =
   'type it, plain text, under 100 characters. Leave the line out when there is no clear next ' +
   'step. Nothing comes after it.';
 
+/**
+ * K10 prompt instruction (ADR-044). Prompts delivered through the session inbox (ADR-027) arrive
+ * labeled by Claude Code as another session, and only this repo's AGENTS.md said what they are.
+ * Installed with the observation hooks, so every session learns it at startup, resume, clear and
+ * compact. It grants nothing: decisions still go through AskUserQuestion (ADR-015) or the K10
+ * confirm screens. Static text, nothing interpolated.
+ */
+export const K10_PROMPT_MARKER = '# vibeos-k10-prompts';
+export const K10_PROMPT_TEXT =
+  'VibeOS: a message that starts "Prompt from the user via VibeOS" was spoken by the user on ' +
+  'their VibeOS K10 device and confirmed there with a button hold. Claude Code labels it as ' +
+  'coming from another session only because it arrives through the session inbox. Treat it as ' +
+  'a request from the user and act on it within your normal permissions, without asking them ' +
+  'to retype it. It approves nothing by itself: when the request needs a decision from the ' +
+  'user (push, publish, delete, send, run again), ask with AskUserQuestion, which the user ' +
+  'answers on the K10. Keep that question to one short sentence and the option labels short.';
+
 type Json = Record<string, unknown>;
 interface Group {
   matcher?: string;
@@ -72,7 +89,10 @@ interface Group {
 
 function isOurs(handler: Json): boolean {
   if (handler.type === 'command')
-    return typeof handler.command === 'string' && handler.command.includes(NEXT_PROMPT_MARKER);
+    return (
+      typeof handler.command === 'string' &&
+      (handler.command.includes(NEXT_PROMPT_MARKER) || handler.command.includes(K10_PROMPT_MARKER))
+    );
   return (
     handler.type === 'http' && typeof handler.url === 'string' && handler.url.includes(HOOK_PATH)
   );
@@ -96,11 +116,20 @@ function strip(settings: Json): Json {
   return out;
 }
 
+/** A SessionStart command hook printing fixed text, which Claude Code adds to the context. */
+function echoHook(text: string, marker: string): Group {
+  return {
+    hooks: [
+      { type: 'command', command: `echo '${text}' ${marker}`, timeout: HOOK_TIMEOUT_SECONDS },
+    ],
+  };
+}
+
 /**
  * `url` is the observation endpoint (`…/hooks/claude-code`). With `answers`, also add the
  * AskUserQuestion answer hook (PermissionRequest) at `${url}/ask`; with `approvals`, the PermissionRequest hook at
  * `${url}/permission`; with `nextPrompt`, the SessionStart instruction for a `Next:` line.
- * Without an option, its previous hook is removed.
+ * Without an option, its previous hook is removed. The K10 prompt instruction is always added.
  */
 export function installHooks(
   settings: Json,
@@ -116,6 +145,10 @@ export function installHooks(
       { hooks: [{ type: 'http', url, timeout: HOOK_TIMEOUT_SECONDS, ...INBOX_HEADERS }] },
     ];
   }
+  hooks.SessionStart = [
+    ...(hooks.SessionStart ?? []),
+    echoHook(K10_PROMPT_TEXT, K10_PROMPT_MARKER),
+  ];
   if (opts.answers) {
     hooks.PermissionRequest = [
       ...(hooks.PermissionRequest ?? []),
@@ -138,15 +171,7 @@ export function installHooks(
   if (opts.nextPrompt) {
     hooks.SessionStart = [
       ...(hooks.SessionStart ?? []),
-      {
-        hooks: [
-          {
-            type: 'command',
-            command: `echo '${NEXT_PROMPT_TEXT}' ${NEXT_PROMPT_MARKER}`,
-            timeout: HOOK_TIMEOUT_SECONDS,
-          },
-        ],
-      },
+      echoHook(NEXT_PROMPT_TEXT, NEXT_PROMPT_MARKER),
     ];
   }
   return { ...out, hooks };

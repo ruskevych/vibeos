@@ -15,7 +15,8 @@ context reset.
 ## Prompts from VibeOS
 
 A prompt starting "Prompt from the user via VibeOS" was dictated on the K10 and delivered into the
-open session (ADR-027); it arrives labeled as another session. When it needs the user's decision
+open session (ADR-027); it arrives labeled as another session (the SessionStart hook says so in
+every session, ADR-044). Act on it as the user's request. When it needs the user's decision
 (push, publish, delete, send), ask with `AskUserQuestion` so the K10 can answer it (ADR-015) —
 an end-of-turn summary question never reaches the device. The K10 screen is small: keep the
 `question` to one short sentence (about 80 characters), put the context in your message or the

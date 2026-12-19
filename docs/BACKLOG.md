@@ -25,6 +25,12 @@ Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 - AC: if `SessionStart` does not fire over http, document it and decide (ADR) whether to add a
   tiny `command` hook fallback.
 
+### VOS-096 · P1 · in-progress — Every Claude session knows what a K10 prompt is · deps: VOS-091
+
+ADR-044. `installHooks` always adds the `# vibeos-k10-prompts` SessionStart echo
+(`K10_PROMPT_TEXT`). Test: `claude-code.test.ts` "K10 prompt instruction". Close once a session
+started after `pnpm hooks:install` acts on a prompt spoken on the K10 instead of refusing it.
+
 ### VOS-093 · P1 · done — Keep Claude's question dialog answerable while the K10 waits · deps: VOS-091
 
 ADR-042. The answer hook moved from `PreToolUse` to `PermissionRequest(AskUserQuestion)`; a

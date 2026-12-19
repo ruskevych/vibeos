@@ -147,6 +147,13 @@ vibeos-next-prompt`) whose stdout Claude Code adds as context. Claude then ends 
 `Next: <prompt>`; the Stop mapping moves that last line from the summary to `payload.next`.
 Not yet observed in a live interactive session.
 
+## K10 prompt instruction (ADR-044)
+
+Every install also adds a SessionStart `command` hook (`echo '<K10_PROMPT_TEXT>' #
+vibeos-k10-prompts`). It tells Claude that a message starting "Prompt from the user via VibeOS"
+(inbox delivery, ADR-027) is the user speaking on the K10, to act on it as a request, and to ask
+decisions with `AskUserQuestion`. `hooks:uninstall` removes it with the other VibeOS handlers.
+
 ## Debug capture
 
 Set `VIBEOS_CAPTURE_DIR=data/captures` in `.env` and restart: raw hook bodies are appended to
