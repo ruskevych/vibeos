@@ -56,6 +56,15 @@ def speech(nav):
     return FACES[face]["say"]
 
 
+LIMIT_WINDOWS = (("h5", "5h"), ("d7", "7d"))
+
+
+def limits(summary):
+    """Claude usage windows the server knows (ADR-028): (label, percent used, seconds to reset)."""
+    lim = (summary or {}).get("lim") or {}
+    return [(label, lim[key], lim.get(key + "r", 0)) for key, label in LIMIT_WINDOWS if key in lim]
+
+
 def animation(face, tick):
     # tick advances once per 250 ms at most, including after a blocking poll.
     blink = face in ("idle", "happy") and tick % 37 in (12, 31)

@@ -24,6 +24,8 @@ import type {
 } from '@vibeos/orchestration';
 import type { InboxPoster } from './inbox.ts';
 import { inboxText, postToInbox } from './inbox.ts';
+import type { ClaudeLimits } from './limits.ts';
+import { limitsFromStreamEvent } from './limits.ts';
 import { AGENT_ID } from './normalize.ts';
 
 export interface ChildLike {
@@ -63,6 +65,8 @@ export interface ClaudeDriverOptions {
   now?: () => Date;
   /** Posts to a session's inbox socket (ADR-027). */
   postToInbox?: InboxPoster;
+  /** Receives the account's usage limits seen in a run's output (ADR-028). */
+  onLimits?: (limits: ClaudeLimits) => void;
 }
 
 interface Run {
@@ -97,6 +101,7 @@ export class ClaudeCodeDriver implements ProviderDriver {
   readonly #cwds = new Map<string, string>();
   readonly #inboxes = new Map<string, string>();
   readonly #post: InboxPoster;
+  readonly #onLimits: (limits: ClaudeLimits) => void;
 
   constructor(opts: ClaudeDriverOptions = {}) {
     this.#bin = opts.bin ?? 'claude';
@@ -108,6 +113,7 @@ export class ClaudeCodeDriver implements ProviderDriver {
     this.#env = agentEnv(opts.env ?? process.env);
     this.#now = opts.now ?? (() => new Date());
     this.#post = opts.postToInbox ?? postToInbox;
+    this.#onLimits = opts.onLimits ?? (() => {});
   }
 
   async capabilities(): Promise<ProviderCapabilities> {
@@ -256,6 +262,8 @@ export class ClaudeCodeDriver implements ProviderDriver {
         } catch {
           continue;
         }
+        const limits = limitsFromStreamEvent(msg);
+        if (limits) this.#onLimits(limits);
         if (msg.type === 'system' && msg.subtype === 'init') {
           this.#emit(sessionId, cwd, runId, 'init', 'session.started', {
             source: 'vibeos',

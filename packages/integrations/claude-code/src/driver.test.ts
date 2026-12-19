@@ -167,6 +167,27 @@ describe('ClaudeCodeDriver', () => {
     );
   });
 
+  it('passes usage limits from a run to the server (ADR-028)', async () => {
+    const seen: unknown[] = [];
+    const children: FakeChild[] = [];
+    const driver = new ClaudeCodeDriver({
+      spawn: () => {
+        const c = new FakeChild();
+        children.push(c);
+        return c;
+      },
+      probe: async () => '2.1.337',
+      onLimits: (l) => seen.push(l),
+    });
+    await driver.sendMessage({ sessionId: 's1', cwd: '/w', prompt: 'hi' });
+    const info = { unifiedWindows: { five_hour: { utilization: 0.5, resetsAt: 100 } } };
+    children[0]!.stdout.write(
+      `${JSON.stringify({ type: 'rate_limit_event', rate_limit_info: info })}\n`,
+    );
+    await tick();
+    expect(seen).toEqual([{ fiveHour: { pct: 50, resetsAt: 100 } }]);
+  });
+
   it('reports capabilities honestly', async () => {
     const caps = await setup().driver.capabilities();
     expect(caps).toMatchObject({ available: true, approvals: false, interrupt: true });

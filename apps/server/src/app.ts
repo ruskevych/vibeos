@@ -15,11 +15,15 @@ import {
 } from '@vibeos/core';
 import {
   INBOX_HEADER,
+  STATUS_PATH,
   askHookAnswer,
+  limitsFromStatusLine,
   normalizeHook,
   parseAskUserQuestion,
+  statusLineText,
   validInboxPath,
 } from '@vibeos/claude-code';
+import { LimitsStore } from './limits.ts';
 import { normalizeCodexHook } from '@vibeos/codex';
 import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
 import type { Config } from './config.ts';
@@ -47,6 +51,8 @@ export interface AppDeps {
   bindIngest?: (ingest: (event: AgentEvent) => void) => void;
   /** Receives Claude sessions' inbox sockets from the observation hook (ADR-027). */
   claudeInbox?: ClaudeInbox;
+  /** Latest Claude usage limits (ADR-028). Shared with the Claude driver. */
+  limits?: LimitsStore;
 }
 
 export interface ClaudeInbox {
@@ -80,6 +86,7 @@ export async function buildApp({
   tts = null,
   bindIngest,
   claudeInbox,
+  limits = new LimitsStore(),
 }: AppDeps) {
   const app = Fastify({
     logger,
@@ -174,6 +181,17 @@ export async function buildApp({
     if (socket) claudeInbox.noteInbox(event.sessionId, socket);
   });
   hookRoute('codex', normalizeCodexHook);
+
+  /**
+   * Claude Code status line (ADR-028, loopback only). The input carries the session's cwd and
+   * costs too: keep only `rate_limits`, never capture the body. Answers the text the status line
+   * prints ("5h 48% · 7d 31%", or empty). Not a hook, so the body is not a decision.
+   */
+  app.post(STATUS_PATH, { preHandler: requireLocal() }, async (req, reply) => {
+    const seen = limitsFromStatusLine(req.body);
+    if (seen) limits.update(seen, now());
+    return reply.type('text/plain; charset=utf-8').send(statusLineText(limits.current(now())));
+  });
 
   /**
    * Claude Code AskUserQuestion answer hook (ADR-015, opt-in via `hooks:install --answers`).
@@ -284,6 +302,8 @@ export async function buildApp({
       ...summary,
       questions: questions.list().length,
       actions: deviceActions(orch.actions.list(at, { status: 'pending', limit: 20 }), at),
+      // `lim`: Claude usage limits, percent used and seconds to reset (ADR-028); null if unknown.
+      lim: limits.forDevice(at),
       sessions: summary.sessions.map((s) => {
         const q = questions.forSession(s.k);
         return { ...s, q, qe: q ? (questions.get(q)?.expiresInS ?? 0) : null };

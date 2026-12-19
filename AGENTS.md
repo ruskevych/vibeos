@@ -113,6 +113,7 @@ $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checke
 - Observation hook endpoints (`/hooks/claude-code`, `/hooks/codex`) must always reply `204` with
   an empty body (a JSON body is a decision). Only `/hooks/claude-code/ask` may return a body: the
   `AskUserQuestion` answer a person gave on the K10/dashboard (ADR-015). Never a permission.
+  `/hooks/claude-code/status` is a status line, not a hook: it answers the text it prints (ADR-028).
 - Store minimal, truncated, redacted payloads. Never commit `.env`, `data/`, `apps/k10/config.py`,
   `apps/k10-alt/config.py`, tokens, API keys, personal data, or captured session contents.
 

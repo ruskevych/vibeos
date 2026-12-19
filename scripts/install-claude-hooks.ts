@@ -8,13 +8,21 @@
  *                                            # (opt-in, ADR-015; omit it to remove that hook)
  *   pnpm hooks:uninstall                     # remove only VibeOS handlers
  *
+ * Also adds a status line that reports Claude usage limits (ADR-028), unless one exists.
+ *
  * A timestamped backup is written next to the settings file before any change.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { HOOK_EVENTS, HOOK_PATH, installHooks, uninstallHooks } from '@vibeos/claude-code';
+import {
+  HOOK_EVENTS,
+  HOOK_PATH,
+  installHooks,
+  installStatusLine,
+  uninstallHooks,
+} from '@vibeos/claude-code';
 import { loadDotEnv } from '../apps/server/src/config.ts';
 
 const { values } = parseArgs({
@@ -42,9 +50,16 @@ if (existsSync(settingsPath)) {
   }
 }
 
-const next = values.uninstall
+let statusLine = false;
+let next = values.uninstall
   ? uninstallHooks(current)
   : installHooks(current, url, { answers: values.answers });
+if (!values.uninstall) {
+  // Claude usage limits for the K10 (ADR-028); never replaces the user's own status line.
+  const res = installStatusLine(next, url);
+  next = res.settings;
+  statusLine = res.installed;
+}
 const before = JSON.stringify(current);
 const after = JSON.stringify(next);
 
@@ -71,5 +86,8 @@ console.log(
         (values.answers
           ? `AskUserQuestion answer hook -> ${url}/ask (answer window: VIBEOS_ANSWER_WINDOW_SECONDS)\n`
           : '') +
+        (statusLine
+          ? `Status line -> ${url}/status (Claude usage limits for the K10)\n`
+          : 'Kept your own status line: Claude usage limits come only from VibeOS-run sessions.\n') +
         'New Claude Code sessions pick this up; running sessions may need a restart.',
 );

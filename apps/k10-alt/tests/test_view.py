@@ -74,6 +74,45 @@ class Display(unittest.TestCase):
         self.assertEqual((shown[150], shown[172], shown[190]), ("No prompt recorded.", "REPLY", "All green."))
         self.assertNotIn(250, shown)  # Older servers send no run time.
 
+    def test_home_shows_claude_limits_beside_vibo(self):
+        def home(lim, online=True):
+            nav = preview.nav_for(dict(preview.BUSY, lim=lim))
+            if not online:
+                nav.offline("timeout")
+            regions = {r[0]: r for r in view.frame(nav, {})[1]}
+            speech = [(op[1], op[-1], op[4]) for op in regions["speech"][-1] if op[0] == "t"]
+            return regions, speech
+
+        regions, speech = home({"h5": 48, "h5r": 4320, "d7": 93, "d7r": 260000})
+        self.assertEqual([s[1] for s in speech], ["5h 48%", "Check the terminal.", "7d 93%"])
+        self.assertEqual([s[2] for s in speech[::2]], [view.MINT, view.ROSE])
+        self.assertLess(speech[0][0], speech[1][0])
+        self.assertLess(speech[1][0], speech[2][0])  # Left to right: strips never clear a label.
+        bars = [op for op in regions["gauge-5h"][-1] if op[5] != view.LINE]
+        self.assertEqual([(op[2], op[4], op[5]) for op in bars], [(88, 32, view.MINT)])
+        self.assertTrue(all(op[0] == "r" for n in ("gauge-5h", "gauge-7d") for op in regions[n][-1]))
+        # Only one window known: its label and bar; the other side keeps the cross.
+        regions, speech = home({"d7": 74, "d7r": 100})
+        self.assertEqual(speech[-1][1:], ("7d 74%", view.GOLD))
+        self.assertEqual(len(speech), 2)
+        self.assertEqual([op[3] for op in regions["gauge-5h"][-1]], [10, 2])  # The cross.
+        # No reading, or offline: the plain speech line.
+        for lim, online in ((None, True), ({"h5": 50, "h5r": 9}, False)):
+            regions, speech = home(lim, online)
+            self.assertEqual(len(speech), 1)
+            self.assertNotIn("%", speech[0][1])
+            self.assertTrue(all(op[0] == "r" and op[5] == view.LINE for op in regions["gauge-7d"][-1]))
+
+    def test_system_lists_claude_limits_with_time_to_reset(self):
+        nav = preview.nav_for(dict(preview.EMPTY, lim={"h5": 74, "h5r": 900, "d7": 31, "d7r": 259200}))
+        nav.tap("b")
+        self.assertEqual(nav.screen, "system")
+        rows = [op[-1] for r in view.frame(nav, {"sys": ["server x", "device y"]})[1]
+                for op in r[-1] if op[0] == "t" and 60 < op[2] < 158]
+        self.assertEqual(rows, ["5h 74% (15m) / 7d 31% (3d)", "server x", "device y"])
+        self.assertEqual(ui.limits({"lim": {"d7": 5}}), [("7d", 5, 0)])
+        self.assertEqual(ui.limits({"lim": None}), [])
+
     def test_details_give_a_long_reply_four_lines_but_keep_hints(self):
         def rows(**fields):
             session = dict(preview.stock.sess("demo", "web", "completed"), run=60, n=9, **fields)

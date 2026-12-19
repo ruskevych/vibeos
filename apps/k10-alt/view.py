@@ -75,7 +75,32 @@ def top(nav, regions, title):
     band(regions, "top", 0, 28, ops)
 
 
-def portrait(regions, mood, tick):
+GAUGE_Y, GAUGE_H = 52, 68
+
+
+def limit_color(pct):
+    return ROSE if pct >= 90 else GOLD if pct >= 70 else MINT
+
+
+def gauges(regions, lim):
+    """Claude usage bars either side of vibo (ADR-028): 5h left, 7d right, filling upward.
+    Rects only: a text strip here would clear the robot. Without a reading, the old cross."""
+    known = {label: pct for label, pct, _ in lim}
+    for name, x, cross_y, label in (("gauge-5h", 12, 60, "5h"), ("gauge-7d", 208, 111, "7d")):
+        ops = []
+        if label in known:
+            pct = known[label]
+            fill = GAUGE_H * pct // 100
+            rect(ops, x + 6, GAUGE_Y, 8, GAUGE_H - fill, LINE)
+            if fill:
+                rect(ops, x + 6, GAUGE_Y + GAUGE_H - fill, 8, fill, limit_color(pct))
+        else:
+            rect(ops, x + 6, cross_y, 10, 2, LINE)
+            rect(ops, x + 10, cross_y - 4, 2, 10, LINE)
+        regions.append((name, x, 50, 20, 72, BG, ops))
+
+
+def portrait(regions, mood, tick, lim=()):
     blink, look, lit, zzz = ui.animation(mood, tick)
     face = FACES[mood]
     ops = []
@@ -95,10 +120,8 @@ def portrait(regions, mood, tick):
     rect(ops, 54, 51, 13, 3, LIGHT)
     bevel(ops, 58, 54, 124, 68, 0x713625, 4)
     bevel(ops, 60, 56, 120, 64, GLASS, 4)
-    for x, y in ((22, 60), (215, 111)):
-        rect(ops, x - 4, y, 10, 2, LINE)
-        rect(ops, x, y - 4, 2, 10, LINE)
     band(regions, "shell", 28, 114, ops)
+    gauges(regions, lim)
     # These subregions replace plain areas of the static shell. No other band overlaps.
     ops = []
     bevel(ops, 146, 28, 15, 13, face["accent"] if lit else LINE, 2)
@@ -136,9 +159,21 @@ def task_text(session):
 def home(nav, regions, tick):
     mood = ui.mood(nav)
     top(nav, regions, "vibo  /  " + mood)
-    portrait(regions, mood, tick)
+    lim = ui.limits(nav.summary) if nav.online else []
+    portrait(regions, mood, tick, lim)
     ops = []
-    text(ops, M, 146, ui.speech(nav), PAPER, center=True)
+    if lim:
+        # Each bar's label and percent under it, vibo's line between: drawn left to right.
+        used = {label: pct for label, pct, _ in lim}
+        side = width("7d 100%")
+        if "5h" in used:
+            text(ops, M, 146, "5h %d%%" % used["5h"], limit_color(used["5h"]))
+        text(ops, M + side, 146, ui.speech(nav), PAPER, end=RIGHT - side, center=True)
+        if "7d" in used:
+            value = "7d %d%%" % used["7d"]
+            text(ops, RIGHT - width(value), 146, value, limit_color(used["7d"]))
+    else:
+        text(ops, M, 146, ui.speech(nav), PAPER, center=True)
     band(regions, "speech", 142, 24, ops)
     ops = []
     kind = nav.track[nav.index][0]
@@ -351,9 +386,16 @@ def system(nav, regions, info):
     top(nav, regions, "SYSTEM")
     ops = []
     text(ops, M, 35, "Desk settings", PAPER, 24)
-    for i, row in enumerate(info[:4]):
-        text(ops, M, 70 + 18 * i, row, MUTED)
-    rect(ops, M, 153, RIGHT - M, 2, LINE)
+    lim = ui.limits(nav.summary) if nav.online else []
+    rows = info[:4]
+    if lim:
+        # Claude usage with time to reset (ADR-028), e.g. "5h 48% (1h) / 7d 31% (3d)".
+        rows = [" / ".join("%s %d%% (%s)" % (label, pct, ui.span(left)) for label, pct, left in lim)]
+        rows += info[:4]
+    top_y = 64 if lim else 70
+    for i, row in enumerate(rows):
+        text(ops, M, top_y + 18 * i, row, PAPER if lim and i == 0 else MUTED)
+    rect(ops, M, 158 if lim else 153, RIGHT - M, 2, LINE)
     for i, label in enumerate(("Mute", "Focus", "Back to vibo")):
         y = 172 + i * 32
         active = nav.choice == i

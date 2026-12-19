@@ -124,5 +124,9 @@ shape, sanitized values).
   ≥ 2.1.224), `sendMessage` posts the prompt to that inbox socket so it runs in the open window;
   any failure falls back to `-p`. Probe: a `claude -p --settings` run with the header hook sent
   `/tmp/cc-socks/<pid>.sock` on UserPromptSubmit (desktop app's Claude Code 2.1.337).
+- Usage limits (ADR-028): `rate_limit_event` lines (`rate_limit_info.unifiedWindows.five_hour|
+seven_day.{utilization 0–1, resetsAt}`, observed on 2.1.337, undocumented) feed the K10 gauges.
+  The status line installed by `hooks:install` sends the documented `rate_limits` from interactive
+  sessions to `/hooks/claude-code/status`.
 - Verified end to end once (2026-12-18): voice → pending action → dashboard confirm → real
   `claude -p` run in a scratch project; session appeared via the driver's events.

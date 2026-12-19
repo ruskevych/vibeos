@@ -376,3 +376,25 @@ wants a dictated prompt to appear and run in the window they have open (desktop 
   the VibeOS label so the session's task shows the words as spoken.
 - **Cost.** Needs `pnpm hooks:install` again for the header, and sessions started after it. If
   a Claude Code update changes the frame, delivery falls back to `-p` without breaking.
+
+### ADR-028 Show Claude usage limits on the K10 (2026-12-19)
+
+The owner wants Claude's 5-hour and weekly usage on the K10 Home screen.
+
+- **Sources.** Limits are per account, so any session's reading is valid. (1) The status line
+  input carries the documented `rate_limits.{five_hour,seven_day}.{used_percentage,resets_at}`
+  (Pro/Max subscribers, after the first response). `pnpm hooks:install` adds a status line that
+  pipes it with `curl` to `POST /hooks/claude-code/status` and prints the server's reply
+  (`5h 48% · 7d 31%`). It never replaces a status line the user made, and `hooks:uninstall`
+  removes only ours. (2) The driver reads the undocumented stream-json `rate_limit_event` of runs
+  VibeOS starts. No polling: a probe would spend the user's limit and run an agent unasked.
+- **Privacy.** The status line input also holds cwd, transcript path and costs. The endpoint is
+  loopback-only, keeps only `rate_limits`, never captures the body, and keeps the latest reading
+  in memory. The K10 gets `lim: {h5, h5r, d7, d7r}` (percent, seconds to reset) or `null`.
+- **Freshness.** A window is dropped once it resets, and every window after 6 hours without a
+  reading. The desktop app's Code tab may not run status lines; there the numbers update only
+  from terminal sessions and VibeOS runs.
+- **K10.** Home draws two rect-only bars in the empty strips beside vibo (text there would clear
+  the robot, see the K10 skill), 5h left and 7d right, mint < 70% ≤ gold < 90% ≤ rose. Their
+  labels and percentages sit at the ends of vibo's speech line. System lists both with time to
+  reset. Without a reading Home looks as before.

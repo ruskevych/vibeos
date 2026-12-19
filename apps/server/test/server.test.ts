@@ -172,6 +172,49 @@ describe('server', () => {
     }
   });
 
+  it('keeps Claude usage limits from the status line for the K10 (ADR-028)', async () => {
+    let clock = new Date('2026-12-19T00:00:00.000Z');
+    const t0 = clock.getTime() / 1000;
+    const a = await buildApp({
+      store: new Store(':memory:'),
+      config: { deviceToken: TOKEN },
+      now: () => clock,
+    });
+    try {
+      const status = (body: unknown, remoteAddress = '127.0.0.1') =>
+        a.inject({
+          method: 'POST',
+          url: '/hooks/claude-code/status',
+          payload: body as object,
+          remoteAddress,
+        });
+      const summary = async () => (await a.inject({ url: '/api/device/summary' })).json().lim;
+      expect(await summary()).toBeNull();
+      expect((await status({ cwd: '/x' })).body).toBe('');
+      const res = await status({
+        cwd: '/private',
+        rate_limits: {
+          five_hour: { used_percentage: 48.4, resets_at: t0 + 3600 },
+          seven_day: { used_percentage: 31, resets_at: t0 + 86400 },
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toContain('text/plain');
+      expect(res.body).toBe('5h 48% · 7d 31%');
+      expect(await summary()).toEqual({ h5: 48, h5r: 3600, d7: 31, d7r: 86400 });
+      // Later input without limits keeps the last reading.
+      expect((await status({ cwd: '/x' })).body).toBe('5h 48% · 7d 31%');
+      expect((await status({ rate_limits: {} }, '10.0.0.5')).statusCode).toBe(403);
+      // A window drops once it resets; everything drops after 6 hours without a reading.
+      clock = new Date(clock.getTime() + 3600_000);
+      expect(await summary()).toEqual({ d7: 31, d7r: 82800 });
+      clock = new Date(clock.getTime() + 5 * 3600_000 + 1000);
+      expect(await summary()).toBeNull();
+    } finally {
+      await a.close();
+    }
+  });
+
   it('ingests Codex hook payloads (docs-shaped) with an empty 204, loopback only', async () => {
     const { payloads } = JSON.parse(
       readFileSync(

@@ -98,8 +98,38 @@ export function installHooks(settings: Json, url: string, opts: { answers?: bool
   return { ...out, hooks };
 }
 
+/**
+ * Status line that forwards Claude's input to VibeOS and prints the short line VibeOS answers
+ * with, e.g. "5h 48% · 7d 31%" (ADR-028). VibeOS keeps only `rate_limits` from it. If the
+ * server is down, curl prints nothing and the status line stays empty.
+ */
+export const STATUS_PATH = `${HOOK_PATH}/status`;
+
+function isOurStatusLine(value: unknown): boolean {
+  const s = value as Json | undefined;
+  return typeof s?.command === 'string' && s.command.includes(STATUS_PATH);
+}
+
+/**
+ * Add the VibeOS status line unless the user already has their own (then `installed: false`
+ * and the settings are returned unchanged). `url` is the observation endpoint, as for hooks.
+ */
+export function installStatusLine(
+  settings: Json,
+  url: string,
+): { settings: Json; installed: boolean } {
+  if (!url.endsWith(HOOK_PATH)) throw new Error(`hook url must end with ${HOOK_PATH}`);
+  if (settings.statusLine !== undefined && !isOurStatusLine(settings.statusLine)) {
+    return { settings, installed: false };
+  }
+  const command = `curl -s -m 1 -H 'Content-Type: application/json' --data-binary @- ${url}/status`;
+  return { settings: { ...settings, statusLine: { type: 'command', command } }, installed: true };
+}
+
 export function uninstallHooks(settings: Json): Json {
-  return strip(settings);
+  const out = strip(settings);
+  if (isOurStatusLine(out.statusLine)) delete out.statusLine;
+  return out;
 }
 
 export function hasHooks(settings: Json): boolean {

@@ -101,6 +101,12 @@ def extras():
     n = nav_for(dict(EMPTY, active=1, sessions=[details]))
     n.tap("b")
     yield "session-details", n, {}
+    limits = {"h5": 48, "h5r": 4320, "d7": 93, "d7r": 260000}
+    yield "home-limits", nav_for(dict(BUSY, lim=limits)), {}
+    n = nav_for(dict(EMPTY, lim={"h5": 74, "h5r": 900}))
+    n.tap("b")
+    yield "system-limits", n, {"sys": ["server 10.0.0.75:7420", "device k10-desk", "wifi up",
+                                       "voice push-to-talk (A+B)"]}
     n = nav_for(ACTION)
     n.tap("b")
     n.tap("a")

@@ -8,6 +8,7 @@ import { McpHttpClient, SlackOAuth, SlackReader, TokenFile } from '@vibeos/slack
 import { buildApp } from './app.ts';
 import { VERSION, loadConfig, loadDotEnv } from './config.ts';
 import { Store } from './db/store.ts';
+import { LimitsStore } from './limits.ts';
 import type { SlackSetup } from './orchestrator.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { CommandStt, SayTts } from './speech.ts';
@@ -21,6 +22,7 @@ const store = new Store(config.dbPath);
 let ingest: (e: AgentEvent) => void = (e) => store.ingest(e);
 const onEvent = (e: AgentEvent) => ingest(e);
 
+const limits = new LimitsStore();
 const drivers: ProviderDriver[] = [];
 let claude: ClaudeCodeDriver | undefined;
 if (config.claude.enabled) {
@@ -29,6 +31,7 @@ if (config.claude.enabled) {
       bin: config.claude.bin,
       permissionMode: config.claude.permissionMode,
       onEvent,
+      onLimits: (l) => limits.update(l, new Date()),
       skills: () =>
         discoverClaudeSkills([
           { dir: join(homedir(), '.claude'), scope: 'user' },
@@ -85,6 +88,7 @@ const app = await buildApp({
   tts: config.tts.provider === 'say' ? new SayTts({ voice: config.tts.voice ?? undefined }) : null,
   bindIngest: (fn) => (ingest = fn),
   claudeInbox: claude,
+  limits,
 });
 
 const shutdown = async () => {

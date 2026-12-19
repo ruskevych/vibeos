@@ -228,6 +228,12 @@ re-installed hooks (`pnpm hooks:install`) and a dictated prompt shows up live in
 from the recorded task; the reply (`why`) is sent up to 240 characters and Details shows 4 lines
 (task 1 line); dictated requests that need a decision are asked with `AskUserQuestion`.
 
+### VOS-077 · P2 · in-progress — Claude usage limits on the K10 Home · deps: VOS-076
+
+ADR-028. Status line + driver feed `lim` in the device summary; Home bars beside vibo, System
+lists time to reset. Tests pass; preview `home-limits`, `system-limits`. Done once the status
+line is installed and the numbers show on hardware. Open: does the desktop app run status lines?
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case
