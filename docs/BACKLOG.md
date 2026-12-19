@@ -293,7 +293,7 @@ line on the K10 and it is sent from the hardware.
 
 ### VOS-086 · P2 · in-progress — Beacon Home hierarchy and Details actions · deps: VOS-080/081/085
 
-ADR-037. Home and Details use short waiting labels and show question time as `m:ss`.
+ADR-038. Home and Details use short waiting labels and show question time as `m:ss`.
 Details keeps four reply rows above a one-line suggestion. A cycles outlined actions and
 polls preserve selection. B opens review or explains the hold for Dismiss or Talk. Hold B sends.
 Check the new layout, Dismiss and suggestion review on a physical K10 before closing.
@@ -301,7 +301,7 @@ Check the new layout, Dismiss and suggestion review on a physical K10 before clo
 ## Done
 
 - VOS-087 Recording panel instead of the voice bars (ADR-037): while recording or transcribing,
-  an outlined panel covers the lower part of Home (y 166) or Details (y 170), drawn once before
+  an outlined panel covers the lower part of Home (y 166) or Details (y 146), drawn once before
   the I2S loop. Previews `voice-listening`, `talk-speak`, `talk-transcribing`, `voice-too-short`.
   Seen working on the K10 on 2026-12-19.
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

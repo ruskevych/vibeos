@@ -64,7 +64,7 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
 - **Details** opens with the first available action selected. A cycles through Answer,
   Send suggestion, Dismiss, Talk and Back. B opens a question or returns Home on Back.
   On Send suggestion, tap B to review Claude's full prompt, then hold B to send it.
-  Dismiss needs a B hold. Talk needs the A+B hold from any button (ADR-037).
+  Dismiss needs a B hold. Talk needs the A+B hold from any button (ADR-038).
 - There are no key legends (ADR-032): the Details hint follows the selected button.
   A screen where a B hold sends says "Hold B to ..." and what it sends.
 - **Hold B for at least 0.8 seconds** on such a screen to send. Release early to stop.

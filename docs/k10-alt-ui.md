@@ -42,7 +42,7 @@ turn), Home selects its card by itself and the speech line says why ("web finish
 while you are in a flow, hold a key, pressed A in the last 8 s, or look at a more urgent card,
 and it never opens or sends anything (ADR-035).
 
-**Session Details** (ADR-037) shows project, timing, agent and status above the question,
+**Session Details** (ADR-038) shows project, timing, agent and status above the question,
 attention reason, reply or last tool. This gets first use of six rows shared with the task.
 With a suggestion, four rows show the reply and the task is hidden. A mint rail marks
 “CLAUDE SUGGESTS” and one clipped `Next:` line. Approval stays in the terminal, as does

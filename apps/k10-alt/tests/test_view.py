@@ -572,8 +572,10 @@ class Display(unittest.TestCase):
         self.assertEqual(name, "session")
         self.assertEqual(texts(regions, "top")[0], "TALK / web")
         head = next(r for r in regions if r[0] == "session")
-        self.assertEqual(head[2] + head[4], 170)
-        self.assertEqual(texts([head])[:1] + texts([head])[-2:], ["web", "TASK", "Ship it."])
+        self.assertEqual(head[2] + head[4], 146)
+        # Details puts the reply before the task (ADR-038): no task heading is left without its row.
+        self.assertEqual(texts([head])[:1] + texts([head])[-2:], ["web", "LATEST", "Nothing yet."])
+        self.assertNotIn("TASK", texts([head]))
         self.assertEqual(texts(regions, "panel")[:2], ["Recording", "Prompt for web"])
         nav.stage = "waiting"
         regions = view.frame(nav, {})[1]

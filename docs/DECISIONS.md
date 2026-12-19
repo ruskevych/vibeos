@@ -600,8 +600,8 @@ their bar animation. The owner found the bars noisy and wanted a plain "recordin
 
 - **Panel.** While the microphone records or the server transcribes, the lower part of the
   screen the recording started from is replaced by one outlined panel (y 166–310 on Home, which
-  keeps vibo and the speech line; y 170–310 on Details, which keeps the project, meta, status and
-  first task row). It reads "Recording" with a red dot, "Prompt for <project>" (or "Command for
+  keeps vibo and the speech line; y 146–310 on Details, which keeps the project, meta, status and
+  the first reply row, ADR-038 order). It reads "Recording" with a red dot, "Prompt for <project>" (or "Command for
   vibo"), "Up to `RECORD_MAX_SECONDS` s." and "Let go of A or B to stop"; then "Transcribing"
   (prompt) or "Thinking" (Home command) in blue. The top bar reads `TALK / <project>` or
   `VOICE / vibo`. If the session is no longer selected, the panel covers Home.

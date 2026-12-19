@@ -638,7 +638,7 @@ def recording(nav, regions, ctx):
     moves while the firmware loop blocks (ADR-033), so the limit is shown, not a running count."""
     if nav.behind() == "session":
         session(nav, regions)
-        cut = 170  # Keeps the project, meta, status and the first task row.
+        cut = 146  # Keeps the project, meta, status and the reply's first row (ADR-038 order).
     else:
         home(nav, regions, ctx.get("tick", 0))
         cut = 166  # Keeps vibo and the speech line; the card goes.

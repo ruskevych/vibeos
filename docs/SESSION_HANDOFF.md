@@ -9,7 +9,7 @@ installation or push. VOS-086 remains in progress pending hardware checks.
   task context and metadata. The face, usage gauges, speech and auto-focus are unchanged.
 - Details puts the reply above the task. A cycles the available buttons and hold A exits.
   A poll preserves the selected action by name or falls back to Back. Only a hold on
-  Dismiss clears attention. Talk keeps the A+B gesture. See [ADR-037](DECISIONS.md).
+  Dismiss clears attention. Talk keeps the A+B gesture. See [ADR-038](DECISIONS.md).
 - With Send suggestion highlighted, B requests the server's own proposal. Read the full
   text on “Send prompt?” and hold B for 0.8 s to send. Busy sessions refuse the proposal.
 
