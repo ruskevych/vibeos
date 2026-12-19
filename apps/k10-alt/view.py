@@ -563,7 +563,7 @@ def action_bar(nav, regions, s, y):
     elif selected == "Dismiss":
         keyline(ops, "Hold B to dismiss", GOLD)
     elif selected == "Talk":
-        keyline(ops, "Hold A+B 1.5 s, then speak" if not busy else "Session busy / A next")
+        keyline(ops, "Hold B to talk" if not busy else "Session busy / A next")
     elif selected == "Send suggestion":
         keyline(ops, "Session busy / A next" if busy else "Tap B to read and send it")
     elif selected == "Answer":
@@ -737,7 +737,8 @@ def recording(nav, regions, ctx):
 
 
 def talk(nav, regions, ctx):
-    """Both keys down where they record a prompt: say so while the hold counts (ADR-030)."""
+    """A+B, or B on Talk, held where it records a prompt: say so while the hold counts
+    (ADR-030/041)."""
     top(nav, regions, "HOLD TO TALK")
     ops = []
     text(ops, M, 46, "Keep holding", MINT, 24)

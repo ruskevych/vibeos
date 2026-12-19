@@ -417,6 +417,10 @@ class Nav:
         # From a dictated prompt's confirm screen, the same hold records it again.
         return self.screen == "session" or (self.screen == "confirm" and bool(self.target_key))
 
+    def talk_button(self):
+        """Talk selected on Details: holding B alone records, like A+B (ADR-041)."""
+        return self.screen == "session" and self.highlight == "Talk" and self.can_dictate()
+
     def talk_target(self):
         return self.target if self.screen == "confirm" else (self.item() or {}).get("p", "")
 
@@ -665,7 +669,7 @@ class Nav:
                 self.home()
             elif self.highlight in ("Dismiss", "Talk"):
                 self.message = ("Hold B to dismiss" if self.highlight == "Dismiss"
-                                else "Hold A+B 1.5 s, then speak")
+                                else "Hold B to talk")
                 self.notice_ms = 3000
             return
         elif a or not self.hold_label():
@@ -734,8 +738,14 @@ class Keys:
             elif self.elapsed < HOLD_MS:
                 return nav.tap(key)
 
+    def solo_talk(self, nav):
+        """B alone held on the selected Talk button (ADR-041)."""
+        return not self.chord and self.down == ["b"] and nav.talk_button()
+
     def talking(self, nav):
-        return self.chord and len(self.down) == 2 and not self.consumed and nav.can_dictate()
+        if self.consumed:
+            return False
+        return (self.chord and len(self.down) == 2 and nav.can_dictate()) or self.solo_talk(nav)
 
     def progress(self, nav):
         if self.talking(nav):
@@ -748,12 +758,13 @@ class Keys:
 
     def tick(self, nav, elapsed):
         if self.down and not self.consumed:
-            talk = self.chord and nav.can_dictate()
+            talk = (self.chord and nav.can_dictate()) or self.solo_talk(nav)
             # Real time for the talk hold; a slow redraw can skip at most one bar step.
             self.elapsed += min(200 if talk else 80, elapsed)
             if talk:
                 # Releasing either key early does nothing: a pocket squeeze never records.
-                if len(self.down) == 2 and self.elapsed >= DICTATE_MS:
+                # A chord needs both keys still down; on Talk, B alone (ADR-041).
+                if (len(self.down) == 2 or not self.chord) and self.elapsed >= DICTATE_MS:
                     self.consumed = True
                     return nav.dictate()
                 return

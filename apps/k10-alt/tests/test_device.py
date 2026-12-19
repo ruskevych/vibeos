@@ -121,6 +121,26 @@ class Device(unittest.TestCase):
         m.run(("record", "claude-code:s1"), 0)
         self.assertEqual((m.nav.screen, m.nav.message), ("home", "vibeos is busy. Try when it is done."))
 
+    def test_talk_button_records_while_b_alone_is_held(self):
+        """ADR-041: started by B on Talk, the recording follows B; A stays up throughout."""
+        m = self.client
+        self.held(25, a=0)
+        m.keys.down[:] = ["b"]
+        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
+        m.request_file.return_value = (200, {"deviceAction": {
+            "type": "confirm_action", "actionId": "act9", "preview": 'Send to Claude (vibeos): "hi"'}})
+        m.run(("record", "claude-code:s1"), 0)
+        self.assertEqual(self.headers, [0, 25 * 512])  # Stopped when B came up, not on A.
+        self.assertEqual(m.nav.screen, "confirm")
+        m.api.assert_not_called()  # Still only the confirm hold sends.
+        # Started by A+B, letting A go still stops it at once (ADR-033 unchanged).
+        m.keys.down[:] = ["a", "b"]
+        m.nav.screen, m.nav.stage = "voice", "listening"
+        self.held(25, a=0)
+        m.run(("record", "claude-code:s1"), 0)
+        self.assertEqual(self.headers, [0, 0])
+        m.keys.down.clear()
+
     def test_rerecord_discards_the_old_prompt_and_leds_show_the_microphone(self):
         m = self.client
         self.held(40)

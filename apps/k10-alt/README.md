@@ -66,7 +66,7 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   Allow and Deny (a Claude permission prompt held by `hooks:install --approvals`, ADR-040)
   open the full call. Read every page with B, then hold B to send. The terminal keeps working.
   On Send suggestion, tap B to review Claude's full prompt, then hold B to send it.
-  Dismiss needs a B hold. Talk needs the A+B hold from any button (ADR-038).
+  Dismiss needs a B hold. Hold B on Talk, or A+B from any button, to talk (ADR-038/041).
 - There are no key legends (ADR-032): the Details hint follows the selected button.
   A screen where a B hold sends says "Hold B to ..." and what it sends.
 - **Hold B for at least 0.8 seconds** on such a screen to send. Release early to stop.

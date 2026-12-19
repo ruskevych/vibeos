@@ -629,6 +629,7 @@ same screen. Showing the available actions makes the effect of the next press vi
   sends it. Busy sessions show a muted suggestion marked “busy” and refuse the request.
   The source, proposal and delivery rules of ADR-036 are unchanged.
 - Tapping B on Dismiss or Talk shows the required hold for three seconds without acting.
+  Holding B on Talk records (ADR-041).
   Only a B hold on the selected Dismiss clears
   attention. It grants no permission and leaves any open question available. A+B held for
   1.5 s still starts dictation from anywhere on Details when enabled (ADR-030/033).
@@ -699,3 +700,22 @@ permission prompts".
   model"). A process that can make loopback requests without a prompt, including an agent,
   could call the decide route the way it could already confirm ADR-017 actions. Claude's own
   permission rules still apply to such a request.
+
+### ADR-041 Holding B on Talk records a prompt (2026-12-19)
+
+Amends ADR-033 and ADR-038 for Beacon's session Details. The owner pressed B on the selected
+**Talk** button and nothing recorded: B there only showed the A+B hint, so the button looked
+like an action that did nothing.
+
+- With **Talk** selected on Details (voice on, session not busy), holding B alone for 1.5 s
+  starts the same recording as the A+B hold: the "Keep holding" screen and blue LEDs while it
+  counts, then the recording panel (ADR-037) and red LEDs. It records while B stays down, up to
+  `RECORD_MAX_SECONDS`, and stops when B is let go.
+- A recording started by A+B still stops when either key is let go (ADR-033 unchanged). The A+B
+  hold keeps working from any button on Details, and from the confirm screen.
+- A B hold on any other button, or with voice off, never records. A busy session is refused as
+  with A+B. Tapping B on Talk shows "Hold B to talk"; the key line says the same.
+- Recording is not sending: the transcript goes to "Send prompt?", and only a fresh 0.8 s B
+  hold there sends it (ADR-017/024). Why a single key is acceptable here: ADR-033 required both
+  keys so a pocket squeeze never records. On Talk, the button has to be selected first and B
+  held for 1.5 s, so it is still a deliberate gesture.

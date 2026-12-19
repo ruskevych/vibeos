@@ -123,7 +123,7 @@ class Display(unittest.TestCase):
         self.assertEqual(shown[60], "claude-code / 22m ago / ran 14m")  # Home's meta line.
         self.assertEqual((shown[146], shown[164]), ("TASK", "Fix the layout"))
         self.assertEqual((shown[100], shown[118]), ("LATEST", "Bash: pnpm test"))
-        self.assertEqual(shown[290], "Hold A+B 1.5 s, then speak")  # No legends (ADR-032).
+        self.assertEqual(shown[290], "Hold B to talk")  # No legends (ADR-032).
         # The server falls back to the last action when no prompt is known: show it once.
         shown = rows(t="Bash: pnpm test", la="Bash: pnpm test", att="review", why="All green.")
         self.assertEqual((shown[164], shown[100], shown[118]), ("No prompt recorded.", "REPLY", "All green."))
@@ -330,7 +330,9 @@ class Display(unittest.TestCase):
             hold, shown = nav.hold_label(), texts(nav)
             holds = [t for t in shown if t.startswith("Hold B")]
             if not hold:
-                self.assertEqual(holds, [], name)  # Never claim a send that is not there.
+                # Never claim a send that is not there. On Talk, the B hold records (ADR-041).
+                self.assertEqual(holds, ["Hold B to talk"] if nav.talk_button()
+                                 and nav.item().get("s") not in ui.BUSY else [], name)
                 continue
             want = expected[hold]
             if nav.target_key:

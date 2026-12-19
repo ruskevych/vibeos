@@ -2,6 +2,7 @@ import copy
 import unittest
 
 import ui
+import view
 from tools.preview import ACTION, BUSY, EMPTY, QUESTION, WORKING, extras, nav_for, scenarios
 
 
@@ -34,6 +35,18 @@ class Safety(unittest.TestCase):
             with self.subTest(name=name):
                 keys = ui.Keys()
                 self.assertIsNone(keys.edge(nav, "b", True))
+                if nav.talk_button():
+                    # ADR-041: B on Talk is the talk hold. It records at 1.5 s and never decides.
+                    self.assertNotIn(name, expected)
+                    key, busy = nav.item()["k"], nav.item().get("s") in ui.BUSY
+                    for i in range(1, 19):
+                        self.assertIsNone(keys.tick(nav, 80))
+                        self.assertEqual(keys.progress(nav), min(10, 80 * i // 150))
+                    # A busy session is refused exactly as with A+B; nothing records.
+                    self.assertEqual(keys.tick(nav, 80), None if busy else ("record", key))
+                    self.assertIsNone(keys.tick(nav, 800))
+                    self.assertIsNone(keys.edge(nav, "b", False))
+                    continue
                 for i in range(1, 10):
                     self.assertIsNone(keys.tick(nav, 80))
                     self.assertEqual(keys.progress(nav), i if name in expected else 0)
@@ -334,12 +347,64 @@ class Safety(unittest.TestCase):
                 self.assertIsNone(n.tap("a"))
             self.assertEqual(n.highlight, expected[0])
 
+    def test_hold_b_on_talk_dictates_like_a_and_b(self):
+        """ADR-041: with Talk selected on Details, B alone held 1.5 s records for that session."""
+        done = dict(EMPTY, active=1, sessions=[
+            {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
+             "att": None, "why": "", "ago": 30}])
+
+        def details(voice=True):
+            n = ui.Nav(voice)
+            n.update(done)
+            n.tap("b")
+            while n.highlight != "Talk" and voice:
+                n.tap("a")
+            return n
+
+        def hold_b(n, ms):
+            keys = ui.Keys()
+            keys.edge(n, "b", True)
+            got = None
+            for _ in range(ms // 80):
+                got = keys.tick(n, 80) or got
+            return keys, got
+
+        n = details()
+        self.assertEqual((n.screen, n.highlight), ("session", "Talk"))
+        keys, got = hold_b(n, 1440)
+        self.assertIsNone(got)  # Past the 0.8 s hold, still counting: nothing is sent.
+        self.assertTrue(keys.talking(n))
+        self.assertEqual(keys.progress(n), 9)
+        self.assertEqual(view.frame(n, {"talk": keys.talking(n), "progress": 9})[0], "talk")
+        self.assertIsNone(keys.edge(n, "b", False))  # Let go early: nothing records.
+        self.assertEqual(n.screen, "session")
+
+        n = details()
+        keys, got = hold_b(n, 1520)
+        self.assertEqual(got, ("record", "claude-code:s1"))
+        self.assertEqual((n.screen, n.stage, n.target), ("voice", "listening", "vibeos"))
+        self.assertFalse(keys.talking(n))  # Consumed: the release only stops the recording.
+        self.assertIsNone(keys.edge(n, "b", False))
+
+        # Only on Talk: a B hold on Back never records, and voice off never records.
+        n = details()
+        n.tap("a")
+        self.assertEqual(n.highlight, "Back")
+        keys, got = hold_b(n, 2000)
+        self.assertIsNone(got)
+        self.assertFalse(keys.talking(n))
+        n = details(voice=False)
+        self.assertNotEqual(n.highlight, "Talk")
+        keys, got = hold_b(n, 2000)
+        self.assertIsNone(got)
+        self.assertNotEqual(n.screen, "voice")
+
     def test_b_tap_on_dismiss_or_talk_only_explains_the_hold(self):
         n = nav_for(poll(WEB_DONE))
         n.tap("b")
         keys = ui.Keys()
         for action, notice in (("Dismiss", "Hold B to dismiss"),
-                               ("Talk", "Hold A+B 1.5 s, then speak")):
+                               ("Talk", "Hold B to talk")):
             self.assertIsNone(keys.edge(n, "b", True))
             self.assertIsNone(keys.tick(n, 60))
             self.assertIsNone(keys.edge(n, "b", False))

@@ -60,7 +60,8 @@ highlights the required gesture for three seconds without dismissing or recordin
 - **Send suggestion** shows Claude's opt-in `Next:` line (ADR-036). Tap B to review the full
   prompt on “Send prompt?”, then hold B to send. A busy session refuses the proposal.
 - **Dismiss** takes a B hold and clears attention only.
-- **Talk** appears with voice enabled. Hold A+B for 1.5 s from any button to dictate.
+- **Talk** appears with voice enabled. Hold B on Talk, or A+B from any button, for 1.5 s to
+  dictate; it records while you keep holding (ADR-041).
 - **Back** returns Home with B.
 
 **Question** fetches options on open, then Review shows the picks before sending.

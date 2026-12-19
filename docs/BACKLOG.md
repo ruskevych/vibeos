@@ -25,6 +25,13 @@ Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 - AC: if `SessionStart` does not fire over http, document it and decide (ADR) whether to add a
   tiny `command` hook fallback.
 
+### VOS-092 · P1 · in-progress — Hold B on Talk records a prompt · deps: VOS-086
+
+ADR-041. On Details with Talk selected, a 1.5 s B hold starts dictation and records while B is
+down (`ui.Keys.solo_talk`, `main.record(prompt, held)`). Tests: `test_hold_b_on_talk_dictates_like_a_and_b`,
+`test_talk_button_records_while_b_alone_is_held`, the B-hold safety sweep. Close after a
+prompt is recorded with B alone on the K10.
+
 ### VOS-091 · P1 · in-progress — Allow/Deny Claude permission prompts from the K10 · deps: VOS-086
 
 ADR-040. Opt-in `pnpm hooks:install --approvals` → `POST /hooks/claude-code/permission`, held

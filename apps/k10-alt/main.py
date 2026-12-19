@@ -103,8 +103,9 @@ def remove_clip():
         pass
 
 
-def record(prompt):
-    """Record while A and B both stay down (ADR-033) and return the clip length in ms.
+def record(prompt, held):
+    """Record while the keys that started it stay down (A+B, ADR-033; B on Talk, ADR-041) and
+    return the clip length in ms.
 
     DFRobot's mic.recode_sys(name, time) is a Python loop over these same public parts (k10_base
     Mic.recode_to_wav at the commit the README links): reinit() opens I2S, i2s.readinto() fills
@@ -127,7 +128,7 @@ def record(prompt):
     try:
         with open(WAV, "wb") as f:
             mic.write_wav_header(f, 0)
-            while a.status() and b.status() and time.ticks_diff(time.ticks_ms(), start) < limit:
+            while all(k.status() for k in held) and time.ticks_diff(time.ticks_ms(), start) < limit:
                 n = mic.i2s.readinto(buf)
                 f.write(mv[:n])
                 size += n
@@ -226,9 +227,11 @@ def run(intent, tick):
             draw(tick)
             leds(ui.lights(nav))  # Red while the microphone is on; the loop restores them.
             remove_clip()
-            # A dictated prompt (ADR-026) names its session; both record only while A+B are held.
+            # A dictated prompt (ADR-026) names its session. Record while the keys that started
+            # it stay down: A+B, or B alone on Details' Talk button (ADR-041).
+            held = [k for k, name in ((a, "a"), (b, "b")) if name in keys.down] or [a, b]
             try:
-                nav.recorded(record(len(intent) > 1))  # Too short: back Home, the clip is removed.
+                nav.recorded(record(len(intent) > 1, held))  # Too short: back Home, the clip is removed.
             except Exception:
                 nav.home("Recording failed.", "sad")
             if len(intent) > 1 and nav.stage == "recorded":
