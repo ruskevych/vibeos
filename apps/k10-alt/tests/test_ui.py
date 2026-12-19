@@ -23,7 +23,9 @@ class Safety(unittest.TestCase):
         expected = {"confirm": ("confirm", "act1"), "cancel": ("cancel", "act1"),
                     "question-send": ("answer", "q1", [{"option": 0}]),
                     "terminal": ("release", "q1"), "session": ("dismiss", "codex:2"),
-                    "session-next": ("dismiss", "demo:8"), "session-next-send": ("confirm", "act8"),
+                    "session-dismiss": ("dismiss", "demo:8"), "session-next-send": ("confirm", "act8"),
+                    "session-review": ("dismiss", "claude-code:4"), "session-error": ("dismiss", "demo:4"),
+                    "session-input": ("dismiss", "claude-code:1"),
                     "voice-upload": ("upload",), "talk-send": ("confirm", "act9")}
         for name, nav, _ in all_screens():
             with self.subTest(name=name):
@@ -242,7 +244,7 @@ class Safety(unittest.TestCase):
             self.assertEqual(n.screen, "session")
             return n
 
-        self.assertEqual(details(att=None, s="idle").labels(), ("Back", "Suggest"))
+        self.assertEqual(details(att=None, s="idle").labels(), ("Next", "Send suggestion"))
         n = details()
         self.assertEqual(n.tap("b"), ("next", "claude-code:s1"))  # A proposal, nothing sent.
         self.assertEqual((n.screen, n.target, n.target_key), ("session", "vibeos", "claude-code:s1"))
@@ -253,31 +255,117 @@ class Safety(unittest.TestCase):
         self.assertEqual(n.labels(), ("Switch", "Send"))
         self.assertIsNone(n.tap("b"))  # A tap on the confirm never sends.
         self.assertEqual(hold(n), ("confirm", "act8"))
-        # Hold B on Details still dismisses; tap A still goes back.
-        self.assertEqual(hold(details()), ("dismiss", "claude-code:s1"))
+        # A hold on the suggestion itself can neither send nor dismiss.
         n = details()
+        self.assertIsNone(hold(n))
         self.assertIsNone(n.tap("a"))
-        self.assertEqual(n.screen, "home")
+        self.assertEqual(n.highlight, "Dismiss")
+        self.assertIsNone(n.tap("b"))
+        self.assertEqual(hold(n), ("dismiss", "claude-code:s1"))
         # An open question wins the B tap; a busy session is refused on the device.
         self.assertEqual(details(q="q7").tap("b"), ("open", "q7"))
         n = details(s="working", att=None)
         self.assertIsNone(n.tap("b"))
         self.assertEqual((n.screen, n.message), ("home", "vibeos is busy. Try when done."))
-        # Without a suggestion, B goes Home as before.
+        # Talk requires the chord. Back is always available.
         n = details(nx=None, att=None)
         self.assertIsNone(n.tap("b"))
+        self.assertEqual((n.screen, n.highlight), ("session", "Talk"))
+        n.tap("a")
+        n.tap("b")
         self.assertEqual(n.screen, "home")
+
+    def test_details_actions_cycle_and_hold_a_always_exits(self):
+        for item, voice, expected in (
+            (API_ASKS, True, ["Dismiss", "Talk", "Back"]),
+            (s("w", "web", "waiting_for_input", "input"), False, ["Dismiss", "Back"]),
+            (s("w", "web", "failed", "error"), True, ["Dismiss", "Talk", "Back"]),
+            (WEB_DONE, False, ["Dismiss", "Back"]),
+            (dict(WEB_DONE, nx="Go"), False, ["Send suggestion", "Dismiss", "Back"]),
+            (dict(WEB, nx="Go"), True, ["Send suggestion", "Talk", "Back"]),
+            (dict(WEB, q="q1"), False, ["Answer", "Back"]),
+            (dict(WEB_DONE, q="q1", nx="Go"), True,
+             ["Answer", "Send suggestion", "Dismiss", "Talk", "Back"]),
+            (WEB, False, ["Back"]),
+        ):
+            n = ui.Nav(voice)
+            n.update(poll(item))
+            n.show(item["k"])
+            n.tap("b")
+            self.assertEqual(n.detail_actions(), expected)
+            for label in expected:
+                self.assertEqual(n.highlight, label)
+                self.assertEqual(n.hold_label(), "Dismiss" if label == "Dismiss" else "")
+                clone = copy.deepcopy(n)
+                self.assertIsNone(hold(clone, "a"))
+                self.assertEqual(clone.screen, "home")
+                self.assertIsNone(n.tap("a"))
+            self.assertEqual(n.highlight, expected[0])
+
+    def test_details_taps_only_open_review_and_a_fresh_hold_sends(self):
+        n = nav_for(poll(dict(WEB_DONE, q="q1", nx="Go")))
+        n.show("w")
+        n.tap("b")
+        keys = ui.Keys()
+        def tap(key):
+            self.assertIsNone(keys.edge(n, key, True))
+            self.assertIsNone(keys.tick(n, 60))
+            return keys.edge(n, key, False)
+
+        # Visit every button, including taps on Dismiss and Talk, then wrap to Send suggestion.
+        for action in ("Send suggestion", "Dismiss", "Talk", "Back", "Answer", "Send suggestion"):
+            self.assertIsNone(tap("a"))
+            self.assertEqual(n.highlight, action)
+            if action in ("Dismiss", "Talk"):
+                self.assertIsNone(tap("b"))
+        self.assertEqual(tap("b"), ("next", "w"))
+        n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "p",
+                                        "preview": 'Send to Claude (web): "Go"'}})
+        self.assertEqual((n.screen, n.rows), ("confirm", [("body", "Go")]))
+        for key in ("b", "a", "b", "a", "b"):  # Tap both Send and Discard.
+            self.assertIsNone(tap(key))
+        self.assertIsNone(keys.edge(n, "b", True))
+        for _ in range(9):
+            self.assertIsNone(keys.tick(n, 80))
+        self.assertIsNone(keys.tick(n, 79))
+        self.assertEqual(keys.tick(n, 1), ("confirm", "p"))
+
+    def test_details_poll_preserves_action_or_falls_back_to_back(self):
+        n = nav_for(poll(WEB_DONE))
+        n.tap("b")
+        self.assertEqual(n.highlight, "Dismiss")
+        for item, expected in ((dict(WEB_DONE, nx="Go"), "Dismiss"),
+                               (dict(WEB, nx="Go"), "Back"),
+                               (dict(WEB_DONE, nx="Go", q="q1"), "Back")):
+            n.update(poll(API_ASKS, item))
+            n.tick(10000)
+            self.assertEqual((n.screen, n.item()["k"], n.highlight), ("session", "w", expected))
+        n.tap("a")
+        self.assertEqual(n.highlight, "Answer")
+        n.update(poll(dict(WEB_DONE, nx="Go")))
+        self.assertEqual(n.highlight, "Back")
+        self.assertIsNone(hold(n))
+        n.tap("a")
+        self.assertEqual(n.highlight, "Send suggestion")
+        n.update(poll(WEB_DONE))
+        self.assertEqual(n.highlight, "Back")
+        n.update(EMPTY)
+        self.assertEqual((n.screen, n.message), ("home", "Session ended."))
 
     def test_question_and_session_stay_distinct(self):
         n = nav_for(BUSY)
         self.assertEqual(n.needed, 3)
+        self.assertEqual(nav_for(ACTION).track, [
+            ("action", "act1"), ("question", "q1"), ("session", "codex:2"),
+            ("session", "claude-code:4"), ("session", "claude-code:1"),
+            ("session", "claude-code:3"), ui.SYSTEM])
         self.assertEqual(n.tap("b"), ("open", "q1"))
         n.tap("a")
         n.tap("b")
         n.update(ACTION)
         self.assertEqual(n.item()["k"], "codex:2")
         self.assertFalse(n.shake())
-        n.tap("a")
+        hold(n, "a")
         self.assertTrue(n.shake())
         self.assertEqual(n.track[n.index], ("action", "act1"))
         n.offline("wifi")
@@ -300,6 +388,8 @@ class Safety(unittest.TestCase):
         self.assertTrue(n.focus)
         n.update(dict(EMPTY, sessions=[BUSY["sessions"][-1]]))
         self.assertEqual(ui.lights(n), (0, 0, 0))
+        n.update(poll(s("w", "web", "failed", "error")))
+        self.assertEqual(ui.lights(n), (0, 0, ui.RED))
         n.offline("timeout")
         self.assertEqual(ui.lights(n), (ui.VIOLET,) * 3)
 
@@ -387,6 +477,7 @@ class AutoFocus(unittest.TestCase):
             self.assertEqual((n.screen, n.item()["k"]), ("session", "d"))
             if leave == "tap":
                 n.tap("a")
+                n.tap("b")
             else:
                 hold(n, "a")
             self.assertTrue(n.tick(0))
@@ -403,7 +494,7 @@ class AutoFocus(unittest.TestCase):
         n.tap("b")
         n.update(poll(DOCS, API, WEB_DONE))
         n.update(poll(DOCS, API, WEB))  # Dismissed elsewhere before the user came back.
-        n.tap("a")
+        hold(n, "a")
         self.assertFalse(n.tick(0))
         self.assertIsNone(n.pending)
 

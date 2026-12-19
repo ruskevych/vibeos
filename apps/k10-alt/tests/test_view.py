@@ -49,7 +49,7 @@ class Display(unittest.TestCase):
         ):
             session = preview.stock.sess("demo", "web", "completed", t=task)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
-            for y, expected in ((228, home), (150, details)):
+            for y, expected in ((230, home), (164, details)):
                 rows = [op[-1] for r in view.frame(nav, {})[1] for op in r[-1]
                         if op[0] == "t" and op[2] == y]
                 self.assertEqual(rows, [expected])
@@ -62,18 +62,18 @@ class Display(unittest.TestCase):
             nav.tap("b")
             name, regions = view.frame(nav, {})
             self.assertEqual(name, "session")
-            return {op[2]: op[-1] for r in regions for op in r[-1] if op[0] == "t" and op[2] >= 71}
+            return {op[2]: op[-1] for r in regions for op in r[-1] if op[0] == "t" and op[2] >= 60}
 
         shown = rows(t="Fix the layout", la="Bash: pnpm test", run=840, n=132)
-        self.assertEqual(shown[71], "claude-code / 22m ago / ran 14m")  # Home's meta line.
-        self.assertEqual((shown[132], shown[150]), ("TASK", "Fix the layout"))
-        self.assertEqual((shown[172], shown[190]), ("LATEST", "Bash: pnpm test"))
-        self.assertEqual(shown[290], "A or B goes back to vibo")  # No legends (ADR-032).
+        self.assertEqual(shown[60], "claude-code / 22m ago / ran 14m")  # Home's meta line.
+        self.assertEqual((shown[146], shown[164]), ("TASK", "Fix the layout"))
+        self.assertEqual((shown[100], shown[118]), ("LATEST", "Bash: pnpm test"))
+        self.assertEqual(shown[290], "Hold A+B 1.5 s, then speak")  # No legends (ADR-032).
         # The server falls back to the last action when no prompt is known: show it once.
         shown = rows(t="Bash: pnpm test", la="Bash: pnpm test", att="review", why="All green.")
-        self.assertEqual((shown[150], shown[172], shown[190]), ("No prompt recorded.", "REPLY", "All green."))
-        self.assertEqual(shown[71], "claude-code / 22m ago")  # Older servers send no run time.
-        self.assertEqual(shown[290], "Hold B to dismiss / A goes back")
+        self.assertEqual((shown[164], shown[100], shown[118]), ("No prompt recorded.", "REPLY", "All green."))
+        self.assertEqual(shown[60], "claude-code / 22m ago")  # Older servers send no run time.
+        self.assertEqual(shown[290], "Hold B to dismiss")
 
     def test_home_card_shows_task_activity_and_meta_without_key_legends(self):
         def card(session, **summary):
@@ -81,35 +81,37 @@ class Display(unittest.TestCase):
             regions = {r[0]: r for r in view.frame(nav, {})[1]}
             self.assertNotIn("keys", regions)  # ADR-031: no A/B legends on Home.
             self.assertIn("progress", regions)  # A hold still shows its bar.
-            return {op[2]: (op[-1], op[4]) for op in regions["item"][-1] if op[0] == "t" and op[1] == 14}
+            return {op[2]: (op[-1], op[4]) for op in regions["item"][-1] if op[0] == "t" and op[1] in (14, 31)}
 
         working = dict(preview.stock.sess("demo", "k10-test", "working", t="Polish the home card", ago=5),
                        la="Bash: pnpm test", run=840, n=132)
         shown = card(working)
-        self.assertEqual(shown[180], ("WORKING", view.MINT))
-        self.assertEqual(shown[198][0], "k10-test")
-        self.assertEqual(shown[228], ("Polish the home card", view.PAPER))
-        self.assertEqual(shown[246], ("Bash: pnpm test", view.MUTED))
-        self.assertEqual(shown[288][0], "claude-code / 5s ago / ran 14m")  # Events do not fit.
-        self.assertEqual(card(dict(working, a="codex"))[288][0], "codex / 5s ago / ran 14m / 132 events")
+        self.assertEqual(shown[208], ("WORKING", view.SKY))
+        self.assertEqual(shown[179][0], "k10-test")
+        self.assertEqual(shown[248], ("Polish the home card", view.MUTED))
+        self.assertEqual(shown[230], ("Bash: pnpm test", view.PAPER))
+        self.assertEqual(shown[289][0], "claude-code / 5s ago / ran 14m")  # Events do not fit.
+        self.assertEqual(card(dict(working, a="codex"))[289][0], "codex / 5s ago / ran 14m / 132 events")
         # The photo case: no prompt known, the server fell back to the tool. Shown once.
         shown = card(dict(working, t="AskUserQuestion", la="AskUserQuestion"))
-        self.assertEqual(shown[228], ("AskUserQuestion", view.MUTED))
-        self.assertNotIn(246, shown)
-        # Attention: the reason takes the rows under a one-line task, in the tag colour.
+        self.assertEqual(shown[230], ("AskUserQuestion", view.PAPER))
+        self.assertNotIn(248, shown)
+        # Attention: the reason leads, with one line reserved for task context.
         why = "Run: pnpm db:migrate on the production replica before the release window closes"
         shown = card(dict(working, s="waiting_for_approval", att="approval", why=why))
-        self.assertEqual(shown[180], ("APPROVAL", view.GOLD))
-        self.assertEqual([shown[y][1] for y in (228, 246, 264)], [view.PAPER, view.GOLD, view.GOLD])
-        shown_why = " ".join(shown[y][0] for y in (246, 264))
+        self.assertEqual(shown[208], ("APPROVAL", view.GOLD))
+        self.assertEqual([shown[y][1] for y in (230, 248, 266)], [view.PAPER, view.PAPER, view.MUTED])
+        shown_why = " ".join(shown[y][0] for y in (230, 248))
         self.assertTrue(shown_why.endswith("...") and why.startswith(shown_why[:-3]))  # Details has it all.
         # Too much meta for one line: drop from the right, never clip mid-word.
         shown = card(dict(working, a="claude-code-subagent", ago=90000, run=900000, n=12345))
-        self.assertEqual(shown[288][0], "claude-code-subagent / 1d ago")
+        self.assertEqual(shown[289][0], "claude-code-subagent / 1d ago")
         # Offline: no legends, so the card says what the keys do.
-        nav = ui.Nav()
+        nav = preview.nav_for(preview.BUSY)
         nav.offline("timeout")
-        texts = [op[-1] for r in view.frame(nav, {})[1] for op in r[-1] if op[0] == "t"]
+        ops = next(r[-1] for r in view.frame(nav, {})[1] if r[0] == "item")
+        self.assertIn(("r", view.M, 169, ui.TEXT_WIDTH, 4, view.ROSE), ops)
+        texts = [op[-1] for op in ops if op[0] == "t"]
         self.assertIn("A retries / B opens System", texts)
         # Since ADR-032 no other screen has legends either.
         nav = preview.nav_for(dict(preview.EMPTY, sessions=[working]))
@@ -166,55 +168,71 @@ class Display(unittest.TestCase):
         self.assertEqual(ui.limits({"lim": {"d7": 5}}), [("7d", 5, 0)])
         self.assertEqual(ui.limits({"lim": None}), [])
 
-    def test_details_share_six_rows_between_task_and_reply_but_keep_hints(self):
+    def test_details_share_six_rows_between_reply_and_task_but_keep_hints(self):
         def rows(**fields):
             session = dict(preview.stock.sess("demo", "web", "completed"), run=60, n=9, **fields)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
             nav.tap("b")
-            return [(op[2], op[-1]) for r in view.frame(nav, {})[1] for op in r[-1]
-                    if op[0] == "t" and 150 <= op[2] < 290 and op[-1] not in ("REPLY", "APPROVAL")]
+            return [(op[2], op[-1]) for r in view.frame(nav, {})[1] if r[0] == "session"
+                    for op in r[-1] if op[0] == "t" and op[2] >= 100]
 
         reply = ("It works: your dictated prompt showed up live in this window. I have not pushed yet. "
                  "Should I fast-forward main and push it to origin now?")
         task = "Ok, can you push everything? " * 3
         shown = rows(t=task, att="review", why=reply)
-        self.assertEqual([y for y, _ in shown], [150, 168, 208, 226, 244, 262])
-        self.assertTrue(shown[1][1].endswith("..."))  # A four-row reply leaves the task two.
-        self.assertTrue(shown[-1][1].endswith("origin now?"))  # The whole reply fits.
+        self.assertEqual([y for y, _ in shown], [100, 118, 136, 154, 172, 200, 218, 236])
+        self.assertEqual(shown[0], (100, "REPLY"))
+        self.assertTrue(shown[4][1].endswith("origin now?"))
+        self.assertEqual(shown[5], (200, "TASK"))
+        self.assertTrue(shown[-1][1].endswith("..."))
         shown = rows(t=task, att="review", why=reply * 2)
-        self.assertEqual([y for y, _ in shown], [150, 190, 208, 226, 244, 262])  # Task: 1 row.
-        self.assertTrue(shown[0][1].endswith("...") and shown[-1][1].endswith("..."))
+        self.assertEqual([y for y, _ in shown], [100, 118, 136, 154, 172, 190, 218, 236])
+        self.assertTrue(shown[5][1].endswith("...") and shown[-1][1].endswith("..."))
         shown = rows(att="approval", why=reply)
-        self.assertEqual(shown[-1], (272, "Approve only in terminal"))
-        self.assertEqual([y for y, _ in shown[1:-1]], [190, 208, 226, 244])
+        self.assertEqual(shown[:2], [(100, "APPROVAL"), (100, "Approve only in terminal")])
         self.assertEqual([ui.span(v) for v in (5, 60, 3599, 7200, 90000)], ["5s", "1m", "59m", "2h", "1d"])
 
-    def test_details_show_the_suggested_next_prompt_above_the_key_line(self):
-        """ADR-036: two rows above the key line; the reply keeps four."""
-        def shown(**fields):
-            session = dict(preview.stock.sess("demo", "web", "completed", "review"), run=60, n=9,
-                           why="word " * 80, **fields)
-            nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
-            nav.show(session["k"])  # Past a question card, if any.
-            nav.tap("b")
-            return [(op[2], op[-1]) for r in view.frame(nav, {})[1] for op in r[-1] if op[0] == "t"]
+    def test_details_keep_the_suggestion_and_buttons_visible_with_long_text(self):
+        item = dict(preview.stock.sess("demo", "web", "completed", "review"), t="W" * 80,
+                    why="word " * 48, nx="Commit this and push it to origin, then open a pull request for review")
+        nav = preview.nav_for(dict(preview.EMPTY, sessions=[item]))
+        nav.tap("b")
+        painter = view.Painter()
+        regions = painter.changed(view.frame(nav, {}))
+        shown = [(op[2], op[-1]) for r in regions for op in r[-1] if op[0] == "t"]
+        rows = dict(shown)
+        self.assertEqual(rows[100], "REPLY")
+        self.assertTrue(rows[136].endswith("..."))
+        self.assertTrue(rows[155].startswith("Task / W") and rows[155].endswith("..."))
+        self.assertEqual(rows[174], "CLAUDE SUGGESTS")
+        self.assertTrue(rows[192].startswith("Next: Commit this") and rows[210].endswith("..."))
+        self.assertEqual([t for y, t in shown if y >= 234],
+                         ["Send suggestion", "Dismiss", "Talk", "Back", "Tap B to read and send it"])
+        nav.tap("a")
+        dirty = painter.changed(view.frame(nav, {}))
+        self.assertEqual([r[0] for r in dirty], ["actions"])
+        self.assertIn(("t", view.M, 290, 16, view.GOLD, "Hold B to dismiss"), dirty[0][-1])
 
-        rows = shown(nx="Commit this and push it to origin, then open a pull request for review")
-        nxt = [t for y, t in rows if y == 254]
-        self.assertEqual(len(nxt), 1)
-        self.assertTrue(nxt[0].startswith("Next: Commit this") and nxt[0].endswith("..."))
-        self.assertIn((272, "Tap B to read and send it"), rows)
-        self.assertIn((290, "Hold B to dismiss / A goes back"), rows)
-        self.assertLessEqual(max(y for y, t in rows if 150 <= y < 254), 226)  # Clear of Next.
-        self.assertIn((254, "Next: Run it"), shown(nx="Run it"))
-        tap = "Tap B to read and send it"
-        self.assertNotIn(tap, [t for _, t in shown()])
-        # A hint (approval, answer in terminal) or an open question keeps its row.
-        q = shown(nx="x", q="q1")
-        self.assertNotIn(tap, [t for _, t in q])
-        self.assertIn((290, "B answers here / A goes back"), q)
-        idle = shown(nx="Run it", att=None, s="idle")
-        self.assertIn((290, "A goes back to vibo"), idle)
+    def test_all_session_buttons_and_status_markers_are_visible(self):
+        for name, nav, ctx in preview.scenarios() + list(preview.extras()):
+            if nav.screen != "session" or ctx.get("talk"):
+                continue
+            regions = {r[0]: r[-1] for r in view.frame(nav, ctx)[1]}
+            buttons = [op for op in regions["actions"] if op[0] == "t" and op[2] < view.KEYS_Y]
+            self.assertEqual([op[-1].replace(" (busy)", "") for op in buttons], nav.detail_actions(), name)
+            if name in ("session-busy", "session-all-actions"):
+                self.assertIn((view.MUTED, "Send suggestion (busy)"), [op[4:] for op in buttons])
+            if name == "session-all-actions":
+                self.assertIn("47s left", [op[-1] for op in regions["session"]])
+            if name == "session-error":
+                self.assertIn((view.ROSE, "ERROR"), [op[4:] for op in regions["session"] if op[0] == "t"])
+        for name, color in (("home-error", view.ROSE), ("home-question", view.GOLD),
+                            ("home-card", view.SKY), ("home-card-details", view.MINT)):
+            nav = next(n for key, n, _ in preview.extras() if key == name)
+            ops = next(r[-1] for r in view.frame(nav, {})[1] if r[0] == "item")
+            self.assertTrue(any(op[0] == "r" and 208 <= op[2] < 226 and op[-1] == color for op in ops))
+            if name in ("home-error", "home-question"):
+                self.assertIn(("r", view.M, 169, ops[0][3], 4, view.GOLD), ops)
 
     def test_no_legends_and_every_send_hold_is_spelled_out(self):
         """ADR-032: without legends, a screen whose B hold sends says so, and says what it sends."""
@@ -226,7 +244,7 @@ class Display(unittest.TestCase):
 
         expected = {"Confirm": "Hold B to run this action", "Cancel": "Hold B to cancel the request",
                     "Send": "Hold B to send these answers", "Release": "Hold B to hand it back",
-                    "Dismiss": "Hold B to dismiss / A goes back", "Upload": "Hold B to upload the clip"}
+                    "Dismiss": "Hold B to dismiss", "Upload": "Hold B to upload the clip"}
         seen = set()
         for name, nav, _ in preview.scenarios() + list(preview.extras()):
             hold, shown = nav.hold_label(), texts(nav)
@@ -412,7 +430,7 @@ class Display(unittest.TestCase):
             self.assertEqual(view.width(title, 24), pixels)
             session = preview.stock.sess("demo", title, "working", ago=50)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
-            for screen, y in (("home", 198), ("session", 39)):
+            for screen, y in (("home", 179), ("session", 32)):
                 if screen == "session":
                     nav.tap("b")
                 name, regions = view.frame(nav, {})
@@ -426,7 +444,7 @@ class Display(unittest.TestCase):
         sessions = [preview.stock.sess(str(i), "demo", "failed", "error") for i in range(12)]
         nav = preview.nav_for(dict(preview.EMPTY, sessions=sessions))
         item = next(r for r in view.frame(nav, {})[1] if r[0] == "item")
-        tag, count = [op for op in item[-1] if op[0] == "t" and op[2] == 180]
+        tag, count = [op for op in item[-1] if op[0] == "t" and op[2] == 208]
         self.assertEqual((count[1], count[-1]), (226 - 68, "12 need you"))
         self.assertLess(tag[1] + view.width(tag[-1]), count[1])
         self.assertEqual(ui.lines("W" * 17 + " ii"), ["W" * 17, "ii"])

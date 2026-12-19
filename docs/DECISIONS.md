@@ -611,3 +611,27 @@ their bar animation. The owner found the bars noisy and wanted a plain "recordin
   check first.
 - **Unchanged.** The 1.5 s "Keep holding" screen, the LEDs (blue, then red), what is uploaded,
   the "Send prompt?" confirm and its fresh 0.8 s B hold, and the Home command's upload review.
+
+### ADR-038 Beacon Details has a visible action bar (2026-12-19)
+
+Supersedes the Details keys in ADR-024 and ADR-036 for Beacon. Previously, a B tap could
+open a question, propose a prompt or leave, while a B hold could dismiss attention on the
+same screen. Showing the available actions makes the effect of the next press visible.
+
+- On entry, select the first available button in this order. **Answer** needs an open
+  question, **Send suggestion** needs `nx`, **Dismiss** needs attention, **Talk** needs voice
+  enabled, and **Back** is always present. A cycles and wraps. Hold A leaves immediately.
+  A poll keeps the selected action by name or selects Back if that action disappeared.
+  Auto-focus stays on Home (ADR-035).
+- Tap B on Answer to load the question, on Back to return Home, or on Send suggestion
+  to request the existing server proposal. The preview gets two lines under “Claude
+  suggests”. Review the full server text on “Send prompt?” before a fresh 0.8 s B hold
+  sends it. Busy sessions show a muted suggestion marked “busy” and refuse the request.
+  The source, proposal and delivery rules of ADR-036 are unchanged.
+- Tapping B on Dismiss or Talk does nothing. Only a B hold on the selected Dismiss clears
+  attention. It grants no permission and leaves any open question available. A+B held for
+  1.5 s still starts dictation from anywhere on Details when enabled (ADR-030/033).
+  Answer review and dictated prompts still require their own confirm hold (ADR-015/017).
+- Buttons name actions. The selected outline is thicker, and the hint names the gesture.
+  No key legends or transitions return (ADR-031/032). Changing the selection redraws
+  only the action bar. The classic client keeps its controls.

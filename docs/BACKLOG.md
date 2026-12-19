@@ -291,6 +291,12 @@ ADR-036. Claude Code's Tab suggestion reaches no hook, status line or transcript
 preview `session-next`, `session-next-send`. Done once a live interactive session shows a `Next:`
 line on the K10 and it is sent from the hardware.
 
+### VOS-086 · P2 · in-progress — Beacon Home hierarchy and Details actions · deps: VOS-080/081/085
+
+ADR-037. Home leads with project, status and reason. Details has outlined actions, a two-row
+suggestion preview and selection that survives polling. A cycles, B opens review, hold B sends.
+Check the new layout, Dismiss and suggestion review on a physical K10 before closing.
+
 ## Done
 
 - VOS-087 Recording panel instead of the voice bars (ADR-037): while recording or transcribing,

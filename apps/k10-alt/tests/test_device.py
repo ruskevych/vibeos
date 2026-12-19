@@ -132,6 +132,16 @@ class Device(unittest.TestCase):
         m.run(m.nav.tap("b"), 0)
         m.api.assert_called_once_with("POST", "/api/next-prompt/claude-code%3As1")  # No body.
         self.assertEqual((m.nav.screen, m.nav.target_key), ("confirm", "claude-code:s1"))
+        self.assertIsNone(m.nav.tap("b"))
+        keys = ui.Keys()
+        keys.edge(m.nav, "b", True)
+        for _ in range(9):
+            self.assertIsNone(keys.tick(m.nav, 80))
+        self.assertEqual(m.api.call_count, 1)
+        m.api.return_value = (200, {"status": "succeeded"})
+        m.send(keys.tick(m.nav, 80))
+        m.api.assert_called_with("POST", "/api/actions/act8/confirm", None)
+        self.assertEqual((m.api.call_count, m.nav.screen, m.nav.message), (2, "home", "Sent to vibeos."))
         m.api.return_value = (409, {"error": "No suggested prompt any more."})
         m.nav.home()
         m.nav.tap("b")

@@ -102,6 +102,27 @@ def extras():
     n = nav_for(dict(EMPTY, active=1, sessions=[details]))
     n.tap("b")
     yield "session-details", n, {}
+    question = dict(BUSY["sessions"][0], qe=47)
+    yield "home-question", nav_for(dict(BUSY, sessions=[question])), {}
+    error = stock.sess("demo:4", "checkout", "failed", "error", "Tests failed: invalid tax rate.",
+                       "Check the invoice totals.")
+    yield "home-error", nav_for(dict(EMPTY, sessions=[error], attention=1, indicator="error")), {}
+    for name, item, voice in (
+        ("question", question, True),
+        ("input", dict(question, q=None, qe=None), True),
+        ("error", error, True),
+        ("review", BUSY["sessions"][-1], True),
+        ("voice-off", dict(details, nx="Check the heading on mobile."), False),
+        ("back", details, False),
+        ("busy", dict(details, s="working", nx="Check the heading on mobile."), True),
+        ("all-actions", dict(question, nx="Use the smaller library and check the bundle size."), True),
+    ):
+        n = ui.Nav(voice)
+        n.update(dict(EMPTY, active=1, sessions=[item], attention=int(bool(item.get("att"))),
+                      questions=int(bool(item.get("q")))))
+        n.show(item["k"])
+        n.tap("b")
+        yield "session-" + name, n, {}
     # Home card with everything the summary knows (VOS-080).
     photo = dict(stock.sess("demo:7", "k10-test", "working", t="AskUserQuestion", ago=4),
                  la="AskUserQuestion", run=1260, n=88)
@@ -139,6 +160,9 @@ def extras():
     n = nav_for(dict(EMPTY, active=1, attention=1, sessions=[nxt]))
     n.tap("b")
     yield "session-next", copy.deepcopy(n), {}
+    dismiss = copy.deepcopy(n)
+    dismiss.tap("a")
+    yield "session-dismiss", dismiss, {"down": "b", "progress": 5}
     n.tap("b")
     n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act8", "preview":
                    'Send to Claude Code (vibeos): "' + nxt["nx"] + '"'}})

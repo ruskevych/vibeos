@@ -36,7 +36,8 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - Tasks: create (dedup), approve/reject; Slack triage → proposed tasks with permalinks.
 - Voice: `/api/voice/converse` (context, follow-ups, corrections), `/audio` (needs
   `VIBEOS_STT_COMMAND`), `/tts` (macOS `say`); `/api/voice/intent` stays read-only.
-- `hooks:install --next-prompt` (ADR-036): Claude's `Next:` line on K10 Details; tap B, hold B sends.
+- `hooks:install --next-prompt` (ADR-036): Claude's `Next:` on K10 Details.
+  A cycles actions (ADR-037). On Send suggestion, tap B to review, then hold B to send.
 - Agent questions (ADR-015, opt-in `pnpm hooks:install --answers`): Claude `AskUserQuestion` can be
   answered from the K10 (options, hold-B confirm) or the dashboard (options + free text); no
   answer within `VIBEOS_ANSWER_WINDOW_SECONDS` → Claude asks in the terminal. Live-verified via

@@ -187,20 +187,37 @@ def home(nav, regions, tick):
 
 
 # Home card rows. No key legends (ADR-031): the card runs to the hold strip.
-CARD_TAG, CARD_TITLE, CARD_ROWS, CARD_META = 180, 198, (228, 246, 264), 288
+CARD_TITLE, CARD_TAG, CARD_ROWS, CARD_META = 179, 208, (230, 248, 266), 289
 
 
-def detail_rows(task, detail, detail_color):
-    """Up to three rows: the task first, then what the agent did or wants. Nothing left empty."""
-    task_rows, rest = ui.lines(task), ui.lines(detail)
-    keep = 1 if rest else 3
-    rows = [(r, PAPER) for r in task_rows[:keep]]
-    if len(task_rows) > keep:
-        rows[-1] = (rows[-1][0] + "...", PAPER)
-    room = 3 - len(rows)
-    for i, r in enumerate(rest[:room]):
-        rows.append((r + ("..." if i == room - 1 and len(rest) > room else ""), detail_color))
-    return rows
+def status_color(s):
+    if s.get("att") == "error" or s["s"] == "failed":
+        return ROSE
+    if s.get("att") or s.get("q"):
+        return GOLD
+    return SKY if ui.working(s) else MINT
+
+
+def badge(ops, y, label, color, end=RIGHT):
+    # A pixel exclamation, activity bars or a solid square beside the status word.
+    if color in (GOLD, ROSE):
+        rect(ops, M + 3, y + 1, 4, 8, color)
+        rect(ops, M + 3, y + 11, 4, 3, color)
+    elif color == SKY:
+        for i in range(3):
+            rect(ops, M + 4 * i, y + 9 - 3 * i, 3, 5 + 3 * i, color)
+    else:
+        rect(ops, M, y + 3, 10, 10, color)
+    text(ops, M + 17, y, label.replace("_", " "), color, end=end)
+
+
+def session_copy(s):
+    """Prefer a question or attention reason. Don't repeat a tool used as the prompt."""
+    task, last = task_text(s), s.get("la") or ""
+    detail = (s.get("why") if s.get("att") or s.get("q") else "") or last
+    if task and task[:40] in (last[:40], detail[:40]):
+        task = ""
+    return task, detail
 
 
 def meta_line(item):
@@ -226,7 +243,7 @@ def card(nav, regions):
     kind = nav.track[nav.index][0]
     item = nav.item()
     color = GOLD if nav.index < nav.needed else MINT
-    detail, detail_color, meta = "", MUTED, ""
+    detail, meta = "", ""
     if nav.online is None:
         tag, title, task = "STARTUP", "Connecting", "Wi-Fi and server"
     elif not nav.online:
@@ -241,23 +258,18 @@ def card(nav, regions):
     elif kind == "action":
         tag, title, task = "ACTION", "Your decision", item["preview"]
     else:
+        color = status_color(item)
         tag = "QUESTION" if kind == "question" else (item.get("att") or item["s"]).upper()
         if kind == "question" and item.get("qe") is not None:
-            tag += "  " + ui.span(item["qe"]) + " left"
+            tag += " " + ui.span(item["qe"]) + " left"
         title = item["p"]
-        task = task_text(item)
-        last = item.get("la") or ""
-        if item.get("att") or kind == "question":
-            detail, detail_color = item.get("why") or last, color
-        else:
-            detail = last
-        if task[:40] == detail[:40]:
-            task = ""  # The server fell back to the last action: show it once.
+        task, detail = session_copy(item)
         if not task and not detail:
             detail = "Nothing yet."
         meta = meta_line(item)
-    rows = detail_rows(task, detail, detail_color)
-    track(ops, 169, nav.index, len(nav.track), color, nav.needed)
+    selected = GOLD if nav.online and nav.index < nav.needed else color
+    track(ops, 169, nav.index, len(nav.track), selected, nav.needed)
+    text(ops, M, CARD_TITLE, title, PAPER, 24)
     tag_end = RIGHT
     if nav.online:
         count = "%d session%s" % (len(nav.sessions), "" if len(nav.sessions) == 1 else "s")
@@ -265,13 +277,14 @@ def card(nav, regions):
             count = "%d need%s you" % (nav.needed, "s" if nav.needed == 1 else "")
         count_x = RIGHT - width(count)
         tag_end = count_x - 6
-    text(ops, M, CARD_TAG, tag.replace("_", " "), color, end=tag_end)
+    badge(ops, CARD_TAG, tag, color, tag_end)
     if nav.online:
         text(ops, count_x, CARD_TAG, count, MUTED)
-    text(ops, M, CARD_TITLE, title, PAPER, 24)
-    for y, (row, c) in zip(CARD_ROWS, rows):
-        text(ops, M, y, row, c)
+    used = paragraph(ops, CARD_ROWS[0], detail, 2 if task else 3)
+    if task:
+        paragraph(ops, CARD_ROWS[used], task, 3 - used, MUTED if used else PAPER)
     if meta:
+        rect(ops, M, 285, RIGHT - M, 1, LINE)
         text(ops, M, CARD_META, meta, MUTED)
     band(regions, "item", 166, 144, ops)
 
@@ -459,53 +472,90 @@ CONFIRM_KEYS = ({"Confirm": "Hold B to run this action", "Cancel": "Hold B to ca
 LATEST = {"review": "REPLY", "approval": "APPROVAL", "input": "QUESTION", "error": "ERROR"}
 
 
+def button_row(ops, y, actions, selected, busy):
+    # Share spare width equally. Even Answer + Send suggestion (busy) fit together.
+    labels = [a + " (busy)" if busy and a == "Send suggestion" else a for a in actions]
+    spare = RIGHT - M - 6 * (len(actions) - 1) - sum(width(label) for label in labels)
+    x = M
+    for i, action in enumerate(actions):
+        active = action == selected
+        label = labels[i]
+        w = width(label) + spare // len(actions) + (i < spare % len(actions))
+        color = GOLD if action == "Dismiss" else MINT
+        edge = color if active else LINE
+        ink = MUTED if action != label else color if active else PAPER
+        text(ops, x + 3, y + 5, label, ink, end=x + w - 3, center=True)
+        # Thicker edges mark focus even without colour. No fill behind chip text.
+        stroke = 2 if active else 1
+        rect(ops, x, y, w, stroke, edge)
+        rect(ops, x, y + 24 - stroke, w, stroke, edge)
+        rect(ops, x, y, stroke, 24, edge)
+        rect(ops, x + w - stroke, y, stroke, 24, edge)
+        x += w + 6
+
+
+def action_bar(nav, regions, s, y):
+    ops = []
+    actions, selected = nav.detail_actions(), nav.highlight
+    busy = s["s"] in ui.BUSY
+    if s.get("nx"):
+        split = actions.index("Send suggestion") + 1
+        button_row(ops, y, actions[:split], selected, busy)
+        actions = actions[split:]
+    button_row(ops, 262, actions, selected, busy)
+    if selected == "Dismiss":
+        keyline(ops, "Hold B to dismiss", GOLD)
+    elif selected == "Talk":
+        keyline(ops, "Hold A+B 1.5 s, then speak" if not busy else "Session busy / A next")
+    elif selected == "Send suggestion":
+        keyline(ops, "Session busy / A next" if busy else "Tap B to read and send it")
+    elif selected == "Answer":
+        keyline(ops, "Tap B to see the options")
+    else:
+        keyline(ops, "B goes back to vibo")
+    band(regions, "actions", y, 310 - y, ops)
+
+
 def session(nav, regions):
     top(nav, regions, "HOLD A+B TO TALK" if nav.has_voice else "SESSION")
     s = nav.item()
-    att = s.get("att")
-    color = GOLD if att else SKY
+    att, nxt = s.get("att"), s.get("nx")
+    color = status_color(s)
     ops = []
-    text(ops, M, 39, s["p"], PAPER, 24)
-    text(ops, M, 71, meta_line(s), MUTED)
-    text(ops, M, 102, s["s"].replace("_", " ").upper(), color)
-    rect(ops, M, 124, RIGHT - M, 3, color)
-    last = s.get("la") or ""
-    task = task_text(s)
-    if last and task[:40] == last[:40]:
-        task = ""  # The server fell back to the last action: show it once, below.
-    task = task or "No prompt recorded."
-    hint = None
-    if att == "approval":
+    text(ops, M, 32, s["p"], PAPER, 24)
+    text(ops, M, 60, meta_line(s), MUTED)
+    badge(ops, 80, s["s"].upper(), color)
+    label = "QUESTION" if s.get("q") else LATEST.get(att, "LATEST")
+    text(ops, M, 100, label, color)
+    hint = ""
+    if s.get("q"):
+        if s.get("qe") is not None:
+            hint = ui.span(s["qe"]) + " left"
+    elif att == "approval":
         hint = "Approve only in terminal"
-    elif att == "input" and not s.get("q"):
-        # The answer window closed: Claude now asks in its own terminal dialog.
+    elif att == "input":
         hint = "Answer in terminal"
-    reply = (s.get("why") if att else last) or "Nothing yet."
-    nxt = "" if hint or s.get("q") else s.get("nx") or ""
-    # Six rows for task and reply (five above a hint, four above a suggested prompt). Claude's
-    # reply first; the task takes 1-2.
-    room = 5 if hint else 4 if nxt else 6
-    task_rows = min(2, len(ui.lines(task)), room - min(len(ui.lines(reply)), room - 1))
-    text(ops, M, 132, "TASK", MUTED)
-    paragraph(ops, 150, task, task_rows)
-    y = 154 + 18 * task_rows
-    text(ops, M, y, LATEST.get(att, "LATEST"), color if att else MUTED)
-    paragraph(ops, y + 18, reply, room - task_rows, color if att else PAPER)
     if hint:
-        text(ops, M, NOTE_Y, hint, MUTED)
+        text(ops, RIGHT - width(hint), 100, hint, GOLD)
+    task, reply = session_copy(s)
+    task, reply = task or "No prompt recorded.", reply or "Nothing yet."
     if nxt:
-        # The suggested next prompt (ADR-036): one row here, the whole text on the confirm screen.
-        paragraph(ops, NOTE_Y - 18, "Next: " + nxt, 1, MINT)
-        text(ops, M, NOTE_Y, "Tap B to read and send it", MUTED)
-    if nav.hold_label() == "Dismiss":
-        keyline(ops, "Hold B to dismiss / A goes back", GOLD)
-    elif s.get("q"):
-        keyline(ops, "B answers here / A goes back")
-    elif nxt:
-        keyline(ops, "A goes back to vibo")
+        paragraph(ops, 118, reply, 2)
+        text(ops, M, 155, "Task / " + task, MUTED)
+        rect(ops, M - 7, 174, 3, 54, MINT)
+        text(ops, M, 174, "CLAUDE SUGGESTS", MINT)
+        paragraph(ops, 192, "Next: " + nxt, 2)
+        bottom = 234
     else:
-        keyline(ops, "A or B goes back to vibo")
-    band(regions, "session", BODY_Y, BODY_H, ops)
+        # Keep six rows between reply and task, reserving at least one for the task.
+        task_rows = min(2, len(ui.lines(task)), max(1, 6 - len(ui.lines(reply))))
+        used = paragraph(ops, 118, reply, 6 - task_rows)
+        y = 128 + 18 * used
+        text(ops, M, y, "TASK", MUTED)
+        paragraph(ops, y + 18, task, task_rows, MUTED)
+        bottom = 262
+    band(regions, "session", BODY_Y, bottom - BODY_Y, ops)
+    action_bar(nav, regions, s, bottom)
 
 
 def system(nav, regions, info):

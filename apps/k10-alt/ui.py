@@ -190,6 +190,7 @@ class Nav:
         self.sessions, self.actions = [], []
         self.track = [SYSTEM]
         self.index = self.choice = self.needed = 0
+        self.highlight = "Back"
         self.stage = self.reply = self.message = self.flash = ""
         self.notice_ms = self.quiet_ms = 0
         self.pending = None  # Track key that arrived needing the user and should come forward.
@@ -260,8 +261,12 @@ class Nav:
                 self.remaining = found["exp"] * 1000
         elif self.question and ("question", self.question["id"]) not in track:
             self.home("Question closed.")
-        elif self.screen == "session" and old not in track:
-            self.home("Session ended.")
+        elif self.screen == "session":
+            if old not in track:
+                self.home("Session ended.")
+            elif self.highlight not in self.detail_actions():
+                # Never turn a disappearing button into Send suggestion or Dismiss.
+                self.highlight = "Back"
         return before is not None and not self.muted and any(k not in before for k in urgent(summary))
 
     def find(self, kind, key):
@@ -272,6 +277,20 @@ class Nav:
 
     def item(self):
         return self.find(*self.track[self.index])
+
+    def detail_actions(self):
+        s = self.item()
+        actions = []
+        if s.get("q"):
+            actions.append("Answer")
+        if s.get("nx"):
+            actions.append("Send suggestion")
+        if s.get("att"):
+            actions.append("Dismiss")
+        if self.has_voice:
+            actions.append("Talk")
+        actions.append("Back")
+        return actions
 
     def tick(self, elapsed, held=False):
         """held: a key is down or an edge is queued. Home never moves under a finger."""
@@ -442,7 +461,7 @@ class Nav:
             return "Send"
         if self.screen == "terminal":
             return "Release"
-        if self.screen == "session" and self.item().get("att") and not self.item().get("q"):
+        if self.screen == "session" and self.highlight == "Dismiss" and self.item().get("att"):
             return "Dismiss"
         if self.screen == "voice" and self.stage == "recorded":
             return "Upload"
@@ -480,9 +499,8 @@ class Nav:
             return "Switch", hold
         if self.screen == "answer":
             return "Edit", "Send"
-        if self.screen == "session" and not self.hold_label():
-            s = self.item()
-            return "Back", "Answer" if s.get("q") else "Suggest" if s.get("nx") else "Home"
+        if self.screen == "session":
+            return "Next", self.highlight
         return "Back", self.hold_label() or "Home"
 
     def can_listen(self):
@@ -524,6 +542,8 @@ class Nav:
             else:
                 self.screen = kind
                 self.choice = 0
+                if kind == "session":
+                    self.highlight = self.detail_actions()[0]
         elif self.screen == "system":
             if a:
                 self.choice = (self.choice + 1) % 3
@@ -551,10 +571,18 @@ class Nav:
                     self.screen = "answer"
         elif self.screen == "answer":
             self.screen, self.choice = "question", self.picks.pop()
-        elif self.screen == "session" and not a and self.item().get("q"):
-            return ("open", self.item()["q"])
-        elif self.screen == "session" and not a and self.item().get("nx"):
-            return self.suggest()
+        elif self.screen == "session":
+            if a:
+                actions = self.detail_actions()
+                self.highlight = actions[(actions.index(self.highlight) + 1) % len(actions)]
+            elif self.highlight == "Answer":
+                return ("open", self.item()["q"])
+            elif self.highlight == "Send suggestion":
+                return self.suggest()
+            elif self.highlight == "Back":
+                self.home()
+            # Dismiss and Talk require their holds, even when selected.
+            return
         elif a or not self.hold_label():
             self.home()
         self.read()

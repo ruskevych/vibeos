@@ -27,23 +27,46 @@ for a larger face, less reading and a fixed place to look for the next step.
 | RGB 0 / 1 / 2 | Blue for working, gold for action or question, red for error or amber for other attention. Independent lights preserve simultaneous signals. All violet means offline. Focus hides routine review alerts. |
 | Speaker       | Optional short chirp when an urgent request arrives, so you can look away. Mute silences it. No speech or repeating alarm.                                                                                |
 
-**Screens.** Home includes empty and offline (retry or System). Its card shows the task, the
-reason or last tool, and `agent / ago / ran / events`; A swaps it at once (ADR-031).
+## Screens
+
+**Home** keeps the single-card track. A swaps the card at once (ADR-031). The large project
+name comes first, then a pixel marker and status word beside the count. Gold flags attention,
+rose flags errors, sky marks work and mint marks quiet or completed sessions. Question cards
+show time left. The reason or last tool comes before the task. The footer drops fields from
+the right of `agent / ago / ran / events` to fit. Empty Home shows “No sessions”. Offline,
+A retries and B opens System.
+
 When something newly needs you (an action, a question, approval, input, error or a finished
 turn), Home selects its card by itself and the speech line says why ("web finished."). It waits
 while you are in a flow, hold a key, pressed A in the last 8 s, or look at a more urgent card,
 and it never opens or sends anything (ADR-035).
-Session shows `agent / ago / ran / events`, status, the task and Claude's reply (six rows
-between them) with hold to dismiss. When Claude ended its reply with a `Next:` line (ADR-036),
-Details shows it above the key line; tap B opens it on the "Send prompt?" confirm, hold B sends. Question fetches options on open, then Review
-shows the picks before sending. Confirm shows the proposed action and remaining time.
+
+**Session Details** (ADR-037) shows project, timing, agent and status above the question,
+attention reason, reply or last tool. This gets first use of six rows shared with the task.
+With a suggestion, two rows show the reply, one shows the task and a mint rail marks two rows
+of Claude's suggested prompt. Approval stays in the terminal, as does input after a question closes.
+
+A cycles the outlined buttons. Hold A to leave. The first available button starts selected.
+Polls keep the selection or fall back to Back if it disappears.
+
+- **Answer** opens the question with B. Review the picks before holding B to send.
+- **Send suggestion** shows Claude's opt-in `Next:` line (ADR-036). Tap B to review the full
+  prompt on “Send prompt?”, then hold B to send. A busy session refuses the proposal.
+- **Dismiss** takes a B hold and clears attention only.
+- **Talk** appears with voice enabled. Hold A+B for 1.5 s from any button to dictate.
+- **Back** returns Home with B.
+
+**Question** fetches options on open, then Review shows the picks before sending.
+**Confirm** shows the proposed action and remaining time.
+
 When the server knows Claude's usage limits, Home shows two bars beside vibo
 (5-hour left, weekly right; mint, gold from 70%, rose from 90%) and their percentages on the
 speech line, and System lists both with time to reset (ADR-028).
 System shows connectivity, device, mute and focus. While recording and transcribing, a panel
 covers the lower part of Home or Details and the rest stays in place ("Recording", who it is
 for, the length cap, "Let go of A or B to stop"; then "Transcribing" or "Thinking"; ADR-037).
-A Home command then goes through upload review to the reply; a dictated prompt to its confirm. Blocking firmware calls finish before navigation resumes.
-No screen has key legends (ADR-032): content runs to the hold strip, the last two rows say
-what A and B do there, and a B hold that sends is always written out with what it sends.
+A Home command then goes through upload review to the reply; a dictated prompt to its confirm.
+Blocking firmware calls finish before navigation resumes.
+No screen has key legends (ADR-032). Content runs to the hold strip. A B hold that sends
+is always written out with what it sends.
 ADR-025 makes Beacon the install and bundle default. The classic client remains available for comparison.
