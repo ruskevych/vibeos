@@ -134,6 +134,32 @@ describe('device summary details', () => {
   });
 });
 
+describe('suggested next prompt (ADR-036)', () => {
+  it('keeps the suggestion of the last turn until anything else happens', () => {
+    const done = run([
+      ev('session.started'),
+      ev('prompt.submitted', { text: 'fix it' }),
+      ev('turn.completed', { summary: 'Fixed.', next: 'Run the tests' }),
+      ev('notification', { message: 'waiting' }),
+    ]);
+    expect(done.suggestion).toBe('Run the tests');
+    const [row] = deviceSummary([done], new Date(done.lastActivityAt)).sessions;
+    expect(row?.nx).toBe('Run the tests');
+    const again = applyEvent(done, ev('prompt.submitted', { text: 'Run the tests' }));
+    expect(again.suggestion).toBeNull();
+    expect(deviceSummary([again], new Date(again.lastActivityAt)).sessions[0]).not.toHaveProperty(
+      'nx',
+    );
+    expect(applyEvent(done, ev('turn.completed', { summary: 'x' })).suggestion).toBeNull();
+  });
+
+  it('tolerates sessions stored before the field existed', () => {
+    const old = run([ev('session.started'), ev('turn.completed', { summary: 'x' })]);
+    delete old.suggestion;
+    expect(deviceSummary([old], new Date(old.lastActivityAt)).sessions[0]).not.toHaveProperty('nx');
+  });
+});
+
 describe('relevant sessions on the device (ADR-034)', () => {
   const MIN = 60_000;
   const after = (s: Session, ms: number) => new Date(Date.parse(s.lastActivityAt) + ms);

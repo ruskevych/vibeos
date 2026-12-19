@@ -17,7 +17,8 @@ export type SessionStatus = (typeof SESSION_STATUSES)[number];
 /**
  * Normalized event types. Agent-agnostic: never add a type that only makes sense for one agent.
  * Payload conventions (all optional): `text` (prompt/task), `summary` (short human description),
- * `tool`, `message`, `status` (for status.changed), `reason`, `cwd`.
+ * `tool`, `message`, `status` (for status.changed), `reason`, `cwd`, `next` (turn.completed: the
+ * prompt the agent suggests the user sends next, ADR-036).
  */
 export const EVENT_TYPES = [
   'session.started',
@@ -79,6 +80,8 @@ export interface Session {
   lastActivityAt: string;
   endedAt: string | null;
   eventCount: number;
+  /** Suggested next prompt from the last completed turn, until anything else happens (ADR-036). */
+  suggestion?: string | null;
 }
 
 export function sessionKey(agent: string, sessionId: string): string {

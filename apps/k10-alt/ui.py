@@ -365,6 +365,16 @@ class Nav:
         self.screen, self.stage, self.target, self.target_key = "voice", "listening", s["p"], s["k"]
         return ("record", s["k"])
 
+    def suggest(self):
+        """Ask the server to propose the session's suggested prompt (ADR-036). It sends nothing:
+        the reply opens the "Send prompt?" confirm, and only its B hold sends."""
+        s = self.item()
+        if s.get("s") in BUSY:
+            self.home("%s is busy. Try when done." % s["p"], "sad")
+            return
+        self.target, self.target_key = s["p"], s["k"]
+        return ("next", s["k"])
+
     def show(self, key):
         """Point Home at a session, e.g. the one a prompt was just sent to."""
         if ("session", key) in self.track:
@@ -460,7 +470,8 @@ class Nav:
         if self.screen == "answer":
             return "Edit", "Send"
         if self.screen == "session" and not self.hold_label():
-            return "Back", "Answer" if self.item().get("q") else "Home"
+            s = self.item()
+            return "Back", "Answer" if s.get("q") else "Suggest" if s.get("nx") else "Home"
         return "Back", self.hold_label() or "Home"
 
     def can_listen(self):
@@ -531,6 +542,8 @@ class Nav:
             self.screen, self.choice = "question", self.picks.pop()
         elif self.screen == "session" and not a and self.item().get("q"):
             return ("open", self.item()["q"])
+        elif self.screen == "session" and not a and self.item().get("nx"):
+            return self.suggest()
         elif a or not self.hold_label():
             self.home()
         self.read()

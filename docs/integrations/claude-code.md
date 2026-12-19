@@ -28,7 +28,7 @@ Settings `allowedHttpHookUrls` (if the user has it) must include the URL.
 | PostToolUseFailure | tool_name, error, is_interrupt                  | tool.failed / turn.interrupted                                                                             | not yet observed live                                                                         |
 | PermissionRequest  | tool_name, tool_input (no tool_use_id)          | approval.requested                                                                                         | not yet observed live (−p denies silently)                                                    |
 | Notification       | notification_type, message                      | input.requested for `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`; else notification | `permission_prompt` stays a notification (PermissionRequest covers it)                        |
-| Stop               | last_assistant_message                          | turn.completed (attention: review)                                                                         | observed                                                                                      |
+| Stop               | last_assistant_message                          | turn.completed (attention: review); a last `Next:` line → `payload.next` (ADR-036)                         | observed                                                                                      |
 | StopFailure        | error (rate_limit, server_error, …)             | turn.failed (attention: error)                                                                             | not yet observed live                                                                         |
 | other              | —                                               | notification                                                                                               | defensive; not installed                                                                      |
 
@@ -89,6 +89,15 @@ while the question is shown on the K10 and dashboard. An answer → `200` with t
 answer, "answer in terminal", the hook connection closing, or server shutdown → `204` (no
 decision), so Claude shows its own dialog as usual. The observation hook maps
 `PreToolUse(AskUserQuestion)` to `input.requested`, so the question shows as attention either way.
+
+## Suggested next prompt (ADR-036)
+
+Claude Code's own Tab suggestion is not in any hook payload, the status line input or the
+transcript (only `claude -p --prompt-suggestions` / the SDK emit it). `pnpm hooks:install
+--next-prompt` instead adds a SessionStart `command` hook (`echo '<NEXT_PROMPT_TEXT>' #
+vibeos-next-prompt`) whose stdout Claude Code adds as context. Claude then ends a reply with
+`Next: <prompt>`; the Stop mapping moves that last line from the summary to `payload.next`.
+Not yet observed in a live interactive session.
 
 ## Debug capture
 

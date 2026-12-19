@@ -6,6 +6,8 @@
  *   pnpm hooks:install --dry-run             # print the result, write nothing
  *   pnpm hooks:install --answers             # also answer AskUserQuestion from K10/dashboard
  *                                            # (opt-in, ADR-015; omit it to remove that hook)
+ *   pnpm hooks:install --next-prompt         # ask Claude to end replies with a "Next:" line,
+ *                                            # shown on the K10 to send (opt-in, ADR-036)
  *   pnpm hooks:uninstall                     # remove only VibeOS handlers
  *
  * Also adds a status line that reports Claude usage limits (ADR-028), unless one exists.
@@ -31,6 +33,7 @@ const { values } = parseArgs({
     port: { type: 'string' },
     uninstall: { type: 'boolean', default: false },
     answers: { type: 'boolean', default: false },
+    'next-prompt': { type: 'boolean', default: false },
     'dry-run': { type: 'boolean', default: false },
   },
 });
@@ -53,7 +56,7 @@ if (existsSync(settingsPath)) {
 let statusLine = false;
 let next = values.uninstall
   ? uninstallHooks(current)
-  : installHooks(current, url, { answers: values.answers });
+  : installHooks(current, url, { answers: values.answers, nextPrompt: values['next-prompt'] });
 if (!values.uninstall) {
   // Claude usage limits for the K10 (ADR-028); never replaces the user's own status line.
   const res = installStatusLine(next, url);
@@ -85,6 +88,9 @@ console.log(
     : `Installed VibeOS hooks (${HOOK_EVENTS.length} events -> ${url}) in ${settingsPath}\n` +
         (values.answers
           ? `AskUserQuestion answer hook -> ${url}/ask (answer window: VIBEOS_ANSWER_WINDOW_SECONDS)\n`
+          : '') +
+        (values['next-prompt']
+          ? 'SessionStart instruction: Claude ends replies with a "Next:" line for the K10\n'
           : '') +
         (statusLine
           ? `Status line -> ${url}/status (Claude usage limits for the K10)\n`

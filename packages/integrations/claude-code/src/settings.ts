@@ -41,6 +41,19 @@ export const ASK_HOOK_PATH = `${HOOK_PATH}/ask`;
 export const ASK_HOOK_MATCHER = 'AskUserQuestion';
 export const ASK_HOOK_TIMEOUT_SECONDS = 300;
 
+/**
+ * Opt-in next-prompt instruction (ADR-036). Claude Code's own Tab suggestion reaches no hook, so
+ * a SessionStart command hook prints this fixed text, which Claude Code adds to the context at
+ * startup, resume, clear and compact. Claude then ends a reply with a `Next:` line that the
+ * Stop hook carries to VibeOS (normalize.ts splitNextPrompt). Static text, nothing interpolated.
+ */
+export const NEXT_PROMPT_MARKER = '# vibeos-next-prompt';
+export const NEXT_PROMPT_TEXT =
+  'VibeOS: when you finish a turn and the user will likely reply, end your reply with one last ' +
+  'line "Next: <the prompt the user would most likely send next>", written as the user would ' +
+  'type it, plain text, under 100 characters. Leave the line out when there is no clear next ' +
+  'step. Nothing comes after it.';
+
 type Json = Record<string, unknown>;
 interface Group {
   matcher?: string;
@@ -49,6 +62,8 @@ interface Group {
 }
 
 function isOurs(handler: Json): boolean {
+  if (handler.type === 'command')
+    return typeof handler.command === 'string' && handler.command.includes(NEXT_PROMPT_MARKER);
   return (
     handler.type === 'http' && typeof handler.url === 'string' && handler.url.includes(HOOK_PATH)
   );
@@ -74,9 +89,14 @@ function strip(settings: Json): Json {
 
 /**
  * `url` is the observation endpoint (`…/hooks/claude-code`). With `answers`, also add the
- * AskUserQuestion answer hook at `${url}/ask`; without it, any previous answer hook is removed.
+ * AskUserQuestion answer hook at `${url}/ask`; with `nextPrompt`, the SessionStart instruction
+ * for a `Next:` line. Without an option, its previous hook is removed.
  */
-export function installHooks(settings: Json, url: string, opts: { answers?: boolean } = {}): Json {
+export function installHooks(
+  settings: Json,
+  url: string,
+  opts: { answers?: boolean; nextPrompt?: boolean } = {},
+): Json {
   if (!url.endsWith(HOOK_PATH)) throw new Error(`hook url must end with ${HOOK_PATH}`);
   const out = strip(settings);
   const hooks = { ...((out.hooks ?? {}) as Record<string, Group[]>) };
@@ -92,6 +112,20 @@ export function installHooks(settings: Json, url: string, opts: { answers?: bool
       {
         matcher: ASK_HOOK_MATCHER,
         hooks: [{ type: 'http', url: `${url}/ask`, timeout: ASK_HOOK_TIMEOUT_SECONDS }],
+      },
+    ];
+  }
+  if (opts.nextPrompt) {
+    hooks.SessionStart = [
+      ...(hooks.SessionStart ?? []),
+      {
+        hooks: [
+          {
+            type: 'command',
+            command: `echo '${NEXT_PROMPT_TEXT}' ${NEXT_PROMPT_MARKER}`,
+            timeout: HOOK_TIMEOUT_SECONDS,
+          },
+        ],
       },
     ];
   }

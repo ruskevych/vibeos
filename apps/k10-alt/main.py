@@ -218,6 +218,15 @@ def run(intent, tick):
                 nav.stage = "waiting"  # The A+B hold was the consent to upload; sending needs another.
                 draw(tick)
                 upload("/api/voice/prompt/" + segment(intent[1]))
+        elif kind == "next":
+            # The server proposes its own copy of the suggestion (ADR-036); the device sends no text.
+            status, data = api("POST", "/api/next-prompt/" + segment(intent[1]))
+            if status == 200 and data and data.get("deviceAction"):
+                nav.voice_result(data)
+            elif isinstance(data, dict) and data.get("error"):
+                nav.home(str(data["error"])[:60], "sad")
+            else:
+                nav.home("Request failed (%d)." % status, "sad")
         elif kind == "upload":
             draw(tick)
             upload("/api/voice/audio")
@@ -263,7 +272,7 @@ def main():
             shaking = moved
 
         if intent or (not keys.down and not events and time.ticks_diff(now, polled) >= POLL_MS):
-            if intent and intent[0] not in ("poll", "record", "rerecord", "open"):
+            if intent and intent[0] not in ("poll", "record", "rerecord", "open", "next"):
                 draw(tick, 10)
             run(intent or ("poll",), tick)
             # Ignore button edges collected while a network call or the microphone blocked.

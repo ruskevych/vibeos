@@ -408,6 +408,30 @@ export function registerOrchestrationRoutes(
       return fail(reply, err);
     }
   });
+
+  // ADR-036: propose the session's suggested next prompt. The text comes from the server's own
+  // session state, never the request, and is sent only after the confirm hold, like a dictation.
+  app.post<{ Params: { key: string } }>('/api/next-prompt/:key', write, async (req, reply) => {
+    const session = orch.reader.getSession(req.params.key);
+    if (!session) return reply.code(404).send({ error: 'unknown session' });
+    if (BUSY.has(session.status))
+      return reply.code(409).send({ error: `${session.project} is busy. Try when it is done.` });
+    if (!session.suggestion)
+      return reply.code(409).send({ error: 'No suggested prompt any more.' });
+    try {
+      const action = orch.propose(
+        'agent.send_message',
+        { agent: session.agent, sessionId: session.sessionId, prompt: session.suggestion },
+        requester(req),
+      );
+      return {
+        speech: `${action.preview}. Hold B to send.`,
+        deviceAction: { type: 'confirm_action', actionId: action.id, preview: action.preview },
+      };
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
 }
 
 function requester(req: FastifyRequest): string {

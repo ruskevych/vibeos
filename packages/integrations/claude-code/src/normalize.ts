@@ -45,6 +45,27 @@ const INPUT_NOTIFICATIONS = new Set([
   'agent_needs_input',
 ]);
 
+/**
+ * The prompt Claude suggests the user sends next (ADR-036). Claude Code's own Tab suggestion
+ * reaches no hook, so the opt-in SessionStart instruction (settings.ts NEXT_PROMPT_TEXT) asks
+ * Claude to end a reply with one `Next: <prompt>` line. Only the reply's last non-empty line
+ * counts; bold/code marks and surrounding quotes are dropped.
+ */
+const NEXT_LINE = /^\s*[*_]{0,2}next[*_]{0,2}\s*:\s*[*_]{0,2}\s*(.+?)\s*$/i;
+const nextSchema = z.string().trim().min(1).max(4000);
+
+export function splitNextPrompt(reply: string): { text: string; next?: string } {
+  const lines = reply.replace(/\s+$/, '').split('\n');
+  const match = NEXT_LINE.exec(lines.at(-1) ?? '');
+  const value = match?.[1]
+    ?.replace(/[`*]/g, '')
+    .replace(/^["'“]+|["'”]+$/g, '')
+    .trim();
+  const parsed = nextSchema.safeParse(value);
+  if (!parsed.success) return { text: reply };
+  return { text: lines.slice(0, -1).join('\n').trim(), next: parsed.data };
+}
+
 function mapHook(h: HookInput): { type: EventType; payload: Record<string, unknown> } {
   const tool = s(h.tool_name) ?? 'tool';
   switch (h.hook_event_name) {
@@ -101,13 +122,16 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
         payload: { kind, message },
       };
     }
-    case 'Stop':
+    case 'Stop': {
+      const reply = splitNextPrompt(s(h.last_assistant_message) ?? '');
       return {
         type: 'turn.completed',
         payload: {
-          summary: truncate(redact(s(h.last_assistant_message) ?? 'Turn completed'), 240),
+          summary: truncate(redact(reply.text || 'Turn completed'), 240),
+          next: reply.next ? truncate(redact(reply.next), 200) : undefined,
         },
       };
+    }
     case 'StopFailure':
       return {
         type: 'turn.failed',

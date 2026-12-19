@@ -64,12 +64,14 @@ Slack: `SlackReader` ─HTTP (MCP streamable)─▶ mcp.slack.com, user OAuth to
 - `eventType` ∈ `session.started|ended`, `prompt.submitted`, `turn.started|completed|failed|interrupted`,
   `tool.started|completed|failed`, `approval.requested|resolved`, `input.requested`,
   `status.changed`, `notification`, `error`.
-- `payload` conventions: `summary`, `text`, `tool`, `message`, `status`, `reason`. Adapters store
+- `payload` conventions: `summary`, `text`, `tool`, `message`, `status`, `reason`, `next`
+  (turn.completed: the prompt the agent suggests next, ADR-036). Adapters store
   short, truncated, redacted values only.
 
 `Session` = reduction of its events: `status` (starting, working, waiting_for_input,
 waiting_for_approval, completed, failed, interrupted, idle, unknown), `currentTask`, `lastAction`,
-`attention {kind: approval|input|error|review, reason, since}`, timestamps, `eventCount`.
+`attention {kind: approval|input|error|review, reason, since}`, timestamps, `eventCount`,
+`suggestion` (the last turn's `next`, cleared by any later activity; K10 summary key `nx`).
 
 Attention priority: approval > input > error > review (completed, awaiting review). Attention is
 cleared by subsequent agent activity, by session end, or by user dismissal (`POST
@@ -110,6 +112,7 @@ question always; otherwise not ended and active within 30 min (running) or 15 mi
 | POST     | `/api/voice/converse`                                                                                                                             | local or token              | `{text}` / `{intent}` / `{interrupt}` with per-device context → `{kind, speech, deviceAction?, pendingAction?}`                              |
 | POST     | `/api/voice/audio`, `/api/voice/tts`                                                                                                              | local or token              | WAV (≤ 2 MB, ≤ 30 s) → STT → converse; text → WAV (16 kHz stereo)                                                                            |
 | POST     | `/api/voice/prompt/:sessionKey`                                                                                                                   | local or token              | WAV → STT → transcript as spoken becomes a pending `agent.send_message` for that session (`confirm_action`); 409 if busy (ADR-026)           |
+| POST     | `/api/next-prompt/:sessionKey`                                                                                                                    | local or token, same-origin | the session's own `suggestion` becomes a pending `agent.send_message` (`confirm_action`); no body read; 409 if busy or none (ADR-036)        |
 | WS       | `/ws`                                                                                                                                             | local or token (`?token=`)  | `hello`, then `{type:'event', event, session}` / `{type:'session'}` / `{type:'action'}` / `{type:'task'}` Also `{type:'questions'}`.         |
 | GET      | `/`, `/styles.css`, `/app.js`, `/dom.js`, `/panels.js`, `/question.js`, `/robot.js`, `/assets/robot/{faces,head}.json`, `/assets/robot/head.webp` | none                        | dashboard files (no data); fixed allowlist in `dashboard.ts`                                                                                 |
 

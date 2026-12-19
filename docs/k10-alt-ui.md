@@ -34,7 +34,8 @@ turn), Home selects its card by itself and the speech line says why ("web finish
 while you are in a flow, hold a key, pressed A in the last 8 s, or look at a more urgent card,
 and it never opens or sends anything (ADR-035).
 Session shows `agent / ago / ran / events`, status, the task and Claude's reply (six rows
-between them) with hold to dismiss. Question fetches options on open, then Review
+between them) with hold to dismiss. When Claude ended its reply with a `Next:` line (ADR-036),
+Details shows it above the key line; tap B opens it on the "Send prompt?" confirm, hold B sends. Question fetches options on open, then Review
 shows the picks before sending. Confirm shows the proposed action and remaining time.
 When the server knows Claude's usage limits, Home shows two bars beside vibo
 (5-hour left, weekly right; mint, gold from 70%, rose from 90%) and their percentages on the

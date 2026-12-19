@@ -569,4 +569,44 @@ describe('voice gateway', () => {
     expect(done).toMatchObject({ status: 'succeeded', confirmedBy: 'device-button' });
     expect(claude.sent).toEqual([{ sessionId: 'sess-api', cwd: '/work/api', prompt: spoken }]);
   });
+
+  it('proposes the suggested next prompt from server state, sent only after a confirm (ADR-036)', async () => {
+    const propose = (key: string, payload?: unknown) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/next-prompt/${encodeURIComponent(key)}`,
+        payload: payload as Record<string, unknown> | undefined,
+        ...DEVICE,
+      });
+    expect((await propose('claude-code:nope')).statusCode).toBe(404);
+    ingest({ eventType: 'session.started', payload: { cwd: '/work/api' } });
+    ingest({ eventType: 'prompt.submitted', payload: { text: 'fix checkout' } });
+    expect((await propose('claude-code:sess-api')).statusCode).toBe(409); // busy
+    ingest({ eventType: 'turn.completed', payload: { summary: 'Done.' } });
+    const none = await propose('claude-code:sess-api');
+    expect(none.statusCode).toBe(409);
+    expect(none.json().error).toBe('No suggested prompt any more.');
+
+    ingest({
+      eventType: 'turn.completed',
+      payload: { summary: 'Done.', next: 'Run the CI suite' },
+    });
+    const summary = (
+      await app.inject({ method: 'GET', url: '/api/device/summary', ...DEVICE })
+    ).json();
+    expect(summary.sessions[0].nx).toBe('Run the CI suite');
+    // The device never supplies the text: a body is ignored.
+    const res = await propose('claude-code:sess-api', { prompt: 'rm -rf /' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.deviceAction).toMatchObject({
+      type: 'confirm_action',
+      preview: 'Send to Claude (api): "Run the CI suite"',
+    });
+    expect(claude.sent).toEqual([]);
+    await post(`/api/actions/${body.deviceAction.actionId}/confirm`, undefined, DEVICE);
+    expect(claude.sent).toEqual([
+      { sessionId: 'sess-api', cwd: '/work/api', prompt: 'Run the CI suite' },
+    ]);
+  });
 });

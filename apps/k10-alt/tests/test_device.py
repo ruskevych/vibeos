@@ -120,6 +120,24 @@ class Device(unittest.TestCase):
         m.run(("rerecord", "act2", "claude-code:s1"), 0)
         self.assertEqual(m.nav.screen, "confirm")
 
+    def test_suggested_prompt_is_proposed_by_the_server_and_waits_for_confirm(self):
+        m = self.client
+        s = {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
+             "att": "review", "why": "Done.", "ago": 3, "nx": "Run the CI suite"}
+        m.nav = nav_for({"v": 1, "active": 1, "attention": 1, "indicator": "attention",
+                         "actions": [], "sessions": [s]})
+        m.nav.tap("b")
+        m.api.return_value = (200, {"deviceAction": {
+            "type": "confirm_action", "actionId": "act8", "preview": 'Send to Claude (vibeos): "Run the CI suite"'}})
+        m.run(m.nav.tap("b"), 0)
+        m.api.assert_called_once_with("POST", "/api/next-prompt/claude-code%3As1")  # No body.
+        self.assertEqual((m.nav.screen, m.nav.target_key), ("confirm", "claude-code:s1"))
+        m.api.return_value = (409, {"error": "No suggested prompt any more."})
+        m.nav.home()
+        m.nav.tap("b")
+        m.run(m.nav.tap("b"), 0)
+        self.assertEqual((m.nav.screen, m.nav.message), ("home", "No suggested prompt any more."))
+
     def test_sent_prompt_names_its_session_on_home(self):
         m = self.client
         m.nav.screen, m.nav.target, m.nav.target_key = "voice", "web", "claude-code:1"

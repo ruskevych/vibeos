@@ -551,3 +551,44 @@ identity and only chimed (optional) for urgent items; the new item waited somewh
   you." or "A request needs you."
 - **Safety unchanged (ADR-017/024).** It only changes which Home card is selected. It never opens,
   answers, dismisses or sends; opening still takes B, sending still the confirm hold of B.
+
+### ADR-036 Claude's suggested next prompt on the K10 (2026-12-19)
+
+The owner wants the greyed-out prompt Claude Code suggests (accepted with Tab) on the K10, ready
+to send to that session. **Claude Code does not give VibeOS that suggestion** (checked
+2026-12-19, CLI 2.1.170 and the desktop app's 2.1.337). The captured hook payloads have no such
+field (Stop has only `last_assistant_message`), and neither does the status line input. The
+suggestion is generated with `skipTranscript`, so it never reaches the transcript JSONL. Only
+`claude -p --output-format stream-json --prompt-suggestions` and the Agent SDK
+(`promptSuggestions`) emit a `prompt_suggestion` message, and that covers only sessions VibeOS
+starts. Sources: code.claude.com/docs/en/hooks, /statusline, /interactive-mode
+("Prompt suggestions"), /agent-sdk/typescript.
+
+- **Source: Claude writes its own `Next:` line (owner's choice).** `pnpm hooks:install
+--next-prompt` (opt-in) adds a SessionStart `command` hook that `echo`es a fixed instruction
+  (`NEXT_PROMPT_TEXT`; nothing is interpolated). Claude Code adds its stdout to the context at
+  startup, resume, clear and compact. The instruction asks Claude to end a reply with one line
+  `Next: <prompt>` when there is a clear next step. The handler is marked `# vibeos-next-prompt`,
+  so install and uninstall touch only it. The cost: that line is visible in every reply. This is
+  not Claude Code's Tab suggestion and can differ from it. Rejected options: a model call per turn
+  from VibeOS (tokens, a process, a new path), and suggestions for VibeOS-started sessions only.
+- **Parsing.** The Stop mapping (`splitNextPrompt()`) takes only the reply's last non-empty line,
+  matches `Next:` (case and bold/code marks ignored), and keeps it as `payload.next` on
+  `turn.completed`: redacted, ≤ 200 characters. The rest of the reply stays the summary. The
+  event types are unchanged; `next` is a new payload convention.
+- **State.** `Session.suggestion` is set by `turn.completed` and cleared by every other event
+  except `notification` and `status.changed`, so a new prompt, a tool call or the session ending
+  removes it. `/api/device/summary` adds `nx` (≤ 160 characters) only when there is one.
+- **Sending reuses the dictated-prompt path (ADR-026/027).** `POST /api/next-prompt/:sessionKey`
+  (local or token, same-origin, no body read) proposes `agent.send_message` with the server's own
+  copy of the suggestion. The device never sends the text. It answers 404 for an unknown session,
+  409 for a busy one or when no suggestion is left. The reply is the same `confirm_action` as a
+  dictation, and the prompt is delivered live into the open window after confirmation.
+- **Gesture (owner's choice): tap B, then hold B.** Details shows `Next: …` (one row) and "Tap B
+  to read and send it" above the key line; the reply keeps four rows. A tap of B, which only went
+  Home before, asks the server for the proposal and opens the "Send prompt?" confirm with the
+  whole text. Only its 0.8 s B hold sends (ADR-017/024 unchanged). Hold B still dismisses, A
+  still goes back, an open question still takes the tap, and a busy session is refused on the
+  device and the server. A one-step long hold was offered and not chosen, so no hold rule changes.
+- **Not verified live:** whether Claude follows the instruction reliably in interactive sessions,
+  and the screen on K10 hardware.

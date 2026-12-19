@@ -127,6 +127,20 @@ def extras():
                    'add a second call to action under the pricing table."'}})
     n.remaining = 104000
     yield "talk-send", n, {}
+    # Claude's suggested next prompt (ADR-036): tap B on Details, then hold B on the confirm.
+    nxt = dict(stock.sess("demo:8", "vibeos", "completed", "review", ago=40,
+                          t="Show the suggested next prompt on the K10."),
+               why="Added the NEXT row to Details and the next-prompt endpoint. All tests pass.",
+               la="Bash: pnpm check", run=1500, n=210,
+               nx="Commit this as VOS-085 and update the handoff notes")
+    n = nav_for(dict(EMPTY, active=1, attention=1, sessions=[nxt]))
+    n.tap("b")
+    yield "session-next", copy.deepcopy(n), {}
+    n.tap("b")
+    n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act8", "preview":
+                   'Send to Claude Code (vibeos): "' + nxt["nx"] + '"'}})
+    n.remaining = 118000
+    yield "session-next-send", n, {}
     n = nav_for(ACTION)
     n.tap("b")
     n.tap("a")

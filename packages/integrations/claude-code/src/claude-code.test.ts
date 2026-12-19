@@ -11,8 +11,10 @@ import {
   installHooks,
   normalizeHook,
   redact,
+  splitNextPrompt,
   uninstallHooks,
   HOOK_EVENTS,
+  NEXT_PROMPT_TEXT,
 } from './index.ts';
 
 /** Real payloads captured from `claude -p` (Claude Code 2.1.170), paths/ids sanitized. */
@@ -140,6 +142,38 @@ describe('normalizeHook', () => {
     expect(intr?.eventType).toBe('turn.interrupted');
   });
 
+  it('carries a trailing Next: line as the suggested prompt (ADR-036)', () => {
+    const base = { session_id: 's', cwd: '/x/demo', hook_event_name: 'Stop' };
+    const stop = normalizeHook(
+      {
+        ...base,
+        last_assistant_message: 'Fixed the checkout test.\n\n**Next:** `Run the full CI suite`  \n',
+      },
+      at,
+    );
+    expect(stop).toMatchObject({
+      eventType: 'turn.completed',
+      payload: { summary: 'Fixed the checkout test.', next: 'Run the full CI suite' },
+    });
+    const plain = normalizeHook({ ...base, last_assistant_message: 'All done.' }, at);
+    expect(plain?.payload).not.toHaveProperty('next');
+    expect(plain?.payload.summary).toBe('All done.');
+    const only = normalizeHook({ ...base, last_assistant_message: 'Next: commit it' }, at);
+    expect(only?.payload).toMatchObject({ summary: 'Turn completed', next: 'commit it' });
+    const secret = normalizeHook(
+      { ...base, last_assistant_message: 'ok\nNext: export API_KEY=abc and deploy' },
+      at,
+    );
+    expect(secret?.payload.next).toBe('export API_KEY=*** and deploy');
+  });
+
+  it('takes only the last line, and only a non-empty Next:', () => {
+    expect(splitNextPrompt('Next: a\nthen more text')).toEqual({ text: 'Next: a\nthen more text' });
+    expect(splitNextPrompt('Done.\nNext:   ').next).toBeUndefined();
+    expect(splitNextPrompt('Done.\nnext: "Ship it"').next).toBe('Ship it');
+    expect(splitNextPrompt('The next step: tests').next).toBeUndefined();
+  });
+
   it('rejects invalid input and redacts secrets', () => {
     expect(normalizeHook({ hook_event_name: 'Stop' }, at)).toBeNull();
     expect(normalizeHook('nope', at)).toBeNull();
@@ -249,5 +283,19 @@ describe('settings merge', () => {
     expect(installHooks(withAsk, url)).toEqual(installHooks(existing, url));
     expect(uninstallHooks(withAsk)).toEqual(existing);
     expect(() => installHooks({}, `${url}/ask`)).toThrow();
+  });
+
+  it('adds the next-prompt SessionStart instruction only when asked (ADR-036)', () => {
+    const withNext = installHooks(existing, url, { nextPrompt: true });
+    const start = (withNext.hooks as Record<string, { hooks: Record<string, unknown>[] }[]>)
+      .SessionStart!;
+    expect(start).toHaveLength(2);
+    const handler = start[1]!.hooks[0]!;
+    expect(handler.type).toBe('command');
+    expect(handler.command).toBe(`echo '${NEXT_PROMPT_TEXT}' # vibeos-next-prompt`);
+    expect(NEXT_PROMPT_TEXT).not.toContain("'"); // stays inside the single-quoted echo
+    expect(installHooks(withNext, url, { nextPrompt: true })).toEqual(withNext);
+    expect(installHooks(withNext, url)).toEqual(installHooks(existing, url));
+    expect(uninstallHooks(withNext)).toEqual(existing);
   });
 });

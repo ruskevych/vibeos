@@ -481,8 +481,10 @@ def session(nav, regions):
         # The answer window closed: Claude now asks in its own terminal dialog.
         hint = "Answer in terminal"
     reply = (s.get("why") if att else last) or "Nothing yet."
-    # Six rows for task and reply (five above a hint). Claude's reply first; the task takes 1-2.
-    room = 5 if hint else 6
+    nxt = "" if hint or s.get("q") else s.get("nx") or ""
+    # Six rows for task and reply (five above a hint, four above a suggested prompt). Claude's
+    # reply first; the task takes 1-2.
+    room = 5 if hint else 4 if nxt else 6
     task_rows = min(2, len(ui.lines(task)), room - min(len(ui.lines(reply)), room - 1))
     text(ops, M, 132, "TASK", MUTED)
     paragraph(ops, 150, task, task_rows)
@@ -491,10 +493,16 @@ def session(nav, regions):
     paragraph(ops, y + 18, reply, room - task_rows, color if att else PAPER)
     if hint:
         text(ops, M, NOTE_Y, hint, MUTED)
+    if nxt:
+        # The suggested next prompt (ADR-036): one row here, the whole text on the confirm screen.
+        paragraph(ops, NOTE_Y - 18, "Next: " + nxt, 1, MINT)
+        text(ops, M, NOTE_Y, "Tap B to read and send it", MUTED)
     if nav.hold_label() == "Dismiss":
         keyline(ops, "Hold B to dismiss / A goes back", GOLD)
     elif s.get("q"):
         keyline(ops, "B answers here / A goes back")
+    elif nxt:
+        keyline(ops, "A goes back to vibo")
     else:
         keyline(ops, "A or B goes back to vibo")
     band(regions, "session", BODY_Y, BODY_H, ops)

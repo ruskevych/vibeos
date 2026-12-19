@@ -189,6 +189,33 @@ class Display(unittest.TestCase):
         self.assertEqual([y for y, _ in shown[1:-1]], [190, 208, 226, 244])
         self.assertEqual([ui.span(v) for v in (5, 60, 3599, 7200, 90000)], ["5s", "1m", "59m", "2h", "1d"])
 
+    def test_details_show_the_suggested_next_prompt_above_the_key_line(self):
+        """ADR-036: two rows above the key line; the reply keeps four."""
+        def shown(**fields):
+            session = dict(preview.stock.sess("demo", "web", "completed", "review"), run=60, n=9,
+                           why="word " * 80, **fields)
+            nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
+            nav.show(session["k"])  # Past a question card, if any.
+            nav.tap("b")
+            return [(op[2], op[-1]) for r in view.frame(nav, {})[1] for op in r[-1] if op[0] == "t"]
+
+        rows = shown(nx="Commit this and push it to origin, then open a pull request for review")
+        nxt = [t for y, t in rows if y == 254]
+        self.assertEqual(len(nxt), 1)
+        self.assertTrue(nxt[0].startswith("Next: Commit this") and nxt[0].endswith("..."))
+        self.assertIn((272, "Tap B to read and send it"), rows)
+        self.assertIn((290, "Hold B to dismiss / A goes back"), rows)
+        self.assertLessEqual(max(y for y, t in rows if 150 <= y < 254), 226)  # Clear of Next.
+        self.assertIn((254, "Next: Run it"), shown(nx="Run it"))
+        tap = "Tap B to read and send it"
+        self.assertNotIn(tap, [t for _, t in shown()])
+        # A hint (approval, answer in terminal) or an open question keeps its row.
+        q = shown(nx="x", q="q1")
+        self.assertNotIn(tap, [t for _, t in q])
+        self.assertIn((290, "B answers here / A goes back"), q)
+        idle = shown(nx="Run it", att=None, s="idle")
+        self.assertIn((290, "A goes back to vibo"), idle)
+
     def test_no_legends_and_every_send_hold_is_spelled_out(self):
         """ADR-032: without legends, a screen whose B hold sends says so, and says what it sends."""
         def texts(nav):

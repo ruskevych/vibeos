@@ -36,6 +36,7 @@ export function applyEvent(prev: Session | undefined, event: AgentEvent): Sessio
         lastActivityAt: event.timestamp,
         endedAt: null,
         eventCount: 0,
+        suggestion: null,
       };
 
   s.eventCount += 1;
@@ -45,6 +46,10 @@ export function applyEvent(prev: Session | undefined, event: AgentEvent): Sessio
   const p = event.payload;
   const summary = str(p.summary) ?? str(p.message) ?? str(p.tool);
   const ts = event.timestamp;
+  // A suggestion answers the turn that just ended: any new activity makes it stale (ADR-036).
+  if (event.eventType !== 'notification' && event.eventType !== 'status.changed') {
+    s.suggestion = null;
+  }
 
   switch (event.eventType) {
     case 'session.started':
@@ -82,6 +87,7 @@ export function applyEvent(prev: Session | undefined, event: AgentEvent): Sessio
     case 'turn.completed':
       s.status = 'completed';
       s.attention = attention('review', summary ?? 'Turn completed', ts);
+      s.suggestion = str(p.next);
       break;
     case 'turn.failed':
     case 'error':

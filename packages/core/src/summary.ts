@@ -108,6 +108,8 @@ export interface DeviceSummary {
     run: number;
     /** Events seen in the session. */
     n: number;
+    /** Suggested next prompt (ADR-036); only present when there is one. */
+    nx?: string;
   }>;
 }
 
@@ -164,6 +166,7 @@ export function deviceSummary(
       la: truncate(s.lastAction ?? '', 60),
       run: seconds(s.startedAt, Date.parse(s.endedAt ?? s.lastActivityAt)),
       n: s.eventCount,
+      ...(s.suggestion ? { nx: truncate(s.suggestion, 160) } : {}),
     })),
   };
 }

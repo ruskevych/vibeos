@@ -281,6 +281,16 @@ not within 8 s of the user's last A, after any notice, and never away from a mor
 arrivals during a flow come forward on return. Only changes the selection. Tests in
 `test_ui.AutoFocus`. Done once seen on hardware.
 
+### VOS-085 · P2 · in-progress — Claude's suggested next prompt on the K10 · deps: VOS-079
+
+ADR-036. Claude Code's Tab suggestion reaches no hook, status line or transcript, so the opt-in
+`pnpm hooks:install --next-prompt` SessionStart instruction asks Claude to end a reply with
+`Next: <prompt>`. Stop → `payload.next` → `Session.suggestion` → summary `nx`. On Details, tap B →
+`POST /api/next-prompt/:key` → "Send prompt?" confirm → hold B sends. Tests in
+`claude-code.test.ts`, `core.test.ts`, `orchestration.test.ts`, `test_ui`/`test_view`/`test_device`;
+preview `session-next`, `session-next-send`. Done once a live interactive session shows a `Next:`
+line on the K10 and it is sent from the hardware.
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

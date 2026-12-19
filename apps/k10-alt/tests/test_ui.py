@@ -23,6 +23,7 @@ class Safety(unittest.TestCase):
         expected = {"confirm": ("confirm", "act1"), "cancel": ("cancel", "act1"),
                     "question-send": ("answer", "q1", [{"option": 0}]),
                     "terminal": ("release", "q1"), "session": ("dismiss", "codex:2"),
+                    "session-next": ("dismiss", "demo:8"), "session-next-send": ("confirm", "act8"),
                     "voice-upload": ("upload",), "talk-send": ("confirm", "act9")}
         for name, nav, _ in all_screens():
             with self.subTest(name=name):
@@ -52,7 +53,8 @@ class Safety(unittest.TestCase):
                     for key in sequence:
                         result = keys.edge(clone, key, False)
                         if result:
-                            self.assertIn(result[0], ("poll", "open", "record"), name)
+                            # "next" only asks for a proposal; sending still needs a B hold.
+                            self.assertIn(result[0], ("poll", "open", "record", "next"), name)
                     self.assertIsInstance(clone.shake(), bool)
             self.assertIsNone(hold(nav, "a"))
             self.assertEqual(nav.screen, "home", name)
@@ -227,6 +229,44 @@ class Safety(unittest.TestCase):
         n = details(voice=False)
         self.assertIsNone(chord(n, 1520)[1])
         self.assertEqual(n.screen, "session")
+
+    def test_tap_b_on_details_proposes_the_suggested_prompt(self):
+        s = {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
+             "att": "review", "why": "Done.", "ago": 30, "nx": "Run the CI suite"}
+
+        def details(**change):
+            n = ui.Nav(True)
+            n.update(dict(EMPTY, active=1, attention=1, sessions=[dict(s, **change)]))
+            n.show("claude-code:s1")  # Past a question card, if any.
+            n.tap("b")
+            self.assertEqual(n.screen, "session")
+            return n
+
+        self.assertEqual(details(att=None, s="idle").labels(), ("Back", "Suggest"))
+        n = details()
+        self.assertEqual(n.tap("b"), ("next", "claude-code:s1"))  # A proposal, nothing sent.
+        self.assertEqual((n.screen, n.target, n.target_key), ("session", "vibeos", "claude-code:s1"))
+        n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act8",
+                                         "preview": 'Send to Claude (vibeos): "Run the CI suite"'}})
+        self.assertEqual((n.screen, n.target_key), ("confirm", "claude-code:s1"))
+        self.assertEqual(n.rows, [("body", "Run the CI suite")])
+        self.assertEqual(n.labels(), ("Switch", "Send"))
+        self.assertIsNone(n.tap("b"))  # A tap on the confirm never sends.
+        self.assertEqual(hold(n), ("confirm", "act8"))
+        # Hold B on Details still dismisses; tap A still goes back.
+        self.assertEqual(hold(details()), ("dismiss", "claude-code:s1"))
+        n = details()
+        self.assertIsNone(n.tap("a"))
+        self.assertEqual(n.screen, "home")
+        # An open question wins the B tap; a busy session is refused on the device.
+        self.assertEqual(details(q="q7").tap("b"), ("open", "q7"))
+        n = details(s="working", att=None)
+        self.assertIsNone(n.tap("b"))
+        self.assertEqual((n.screen, n.message), ("home", "vibeos is busy. Try when done."))
+        # Without a suggestion, B goes Home as before.
+        n = details(nx=None, att=None)
+        self.assertIsNone(n.tap("b"))
+        self.assertEqual(n.screen, "home")
 
     def test_question_and_session_stay_distinct(self):
         n = nav_for(BUSY)
