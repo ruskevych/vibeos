@@ -165,6 +165,8 @@ def lines(value):
 
 
 class Nav:
+    BODY_ROWS = 11  # Question text rows per reading page (no key legends since ADR-032).
+
     def __init__(self, voice=False):
         self.has_voice = voice
         self.online = None  # The first poll has not completed yet.
@@ -344,7 +346,7 @@ class Nav:
         """Question text longer than the list screen shows is read in pages first."""
         if self.screen != "question" or len(self.rows) <= 3:
             return 0
-        return (len(self.rows) + 8) // 9
+        return (len(self.rows) + self.BODY_ROWS - 1) // self.BODY_ROWS
 
     def more(self):
         if self.screen == "question":

@@ -65,14 +65,15 @@ class Display(unittest.TestCase):
             return {op[2]: op[-1] for r in regions for op in r[-1] if op[0] == "t" and op[2] >= 71}
 
         shown = rows(t="Fix the layout", la="Bash: pnpm test", run=840, n=132)
-        self.assertEqual(shown[71], "claude-code / 22m ago")
+        self.assertEqual(shown[71], "claude-code / 22m ago / ran 14m")  # Home's meta line.
         self.assertEqual((shown[132], shown[150]), ("TASK", "Fix the layout"))
         self.assertEqual((shown[172], shown[190]), ("LATEST", "Bash: pnpm test"))
-        self.assertEqual(shown[250], "ran 14m / 132 events")
+        self.assertEqual(shown[290], "A or B goes back to vibo")  # No legends (ADR-032).
         # The server falls back to the last action when no prompt is known: show it once.
         shown = rows(t="Bash: pnpm test", la="Bash: pnpm test", att="review", why="All green.")
         self.assertEqual((shown[150], shown[172], shown[190]), ("No prompt recorded.", "REPLY", "All green."))
-        self.assertNotIn(250, shown)  # Older servers send no run time.
+        self.assertEqual(shown[71], "claude-code / 22m ago")  # Older servers send no run time.
+        self.assertEqual(shown[290], "Hold B to dismiss / A goes back")
 
     def test_home_card_shows_task_activity_and_meta_without_key_legends(self):
         def card(session, **summary):
@@ -110,10 +111,10 @@ class Display(unittest.TestCase):
         nav.offline("timeout")
         texts = [op[-1] for r in view.frame(nav, {})[1] for op in r[-1] if op[0] == "t"]
         self.assertIn("A retries / B opens System", texts)
-        # Other screens keep their legends.
+        # Since ADR-032 no other screen has legends either.
         nav = preview.nav_for(dict(preview.EMPTY, sessions=[working]))
         nav.tap("b")
-        self.assertIn("keys", [r[0] for r in view.frame(nav, {})[1]])
+        self.assertNotIn("keys", [r[0] for r in view.frame(nav, {})[1]])
 
     def test_home_card_changes_instantly_between_sessions(self):
         nav = preview.nav_for(preview.WORKING)
@@ -165,24 +166,61 @@ class Display(unittest.TestCase):
         self.assertEqual(ui.limits({"lim": {"d7": 5}}), [("7d", 5, 0)])
         self.assertEqual(ui.limits({"lim": None}), [])
 
-    def test_details_give_a_long_reply_four_lines_but_keep_hints(self):
+    def test_details_share_six_rows_between_task_and_reply_but_keep_hints(self):
         def rows(**fields):
             session = dict(preview.stock.sess("demo", "web", "completed"), run=60, n=9, **fields)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
             nav.tap("b")
             return [(op[2], op[-1]) for r in view.frame(nav, {})[1] for op in r[-1]
-                    if op[0] == "t" and 150 <= op[2] < 272]
+                    if op[0] == "t" and 150 <= op[2] < 290 and op[-1] not in ("REPLY", "APPROVAL")]
 
         reply = ("It works: your dictated prompt showed up live in this window. I have not pushed yet. "
                  "Should I fast-forward main and push it to origin now?")
-        shown = rows(t="Ok, can you push everything? " * 3, att="review", why=reply)
-        self.assertTrue(shown[0][1].endswith("..."))  # The task takes one line.
-        self.assertEqual([y for y, _ in shown[2:]], [190, 208, 226, 244])  # No run time below.
-        self.assertIn("push", " ".join(v for _, v in shown[2:]))
+        task = "Ok, can you push everything? " * 3
+        shown = rows(t=task, att="review", why=reply)
+        self.assertEqual([y for y, _ in shown], [150, 168, 208, 226, 244, 262])
+        self.assertTrue(shown[1][1].endswith("..."))  # A four-row reply leaves the task two.
+        self.assertTrue(shown[-1][1].endswith("origin now?"))  # The whole reply fits.
+        shown = rows(t=task, att="review", why=reply * 2)
+        self.assertEqual([y for y, _ in shown], [150, 190, 208, 226, 244, 262])  # Task: 1 row.
+        self.assertTrue(shown[0][1].endswith("...") and shown[-1][1].endswith("..."))
         shown = rows(att="approval", why=reply)
-        self.assertEqual(shown[-1], (250, "Approve only in terminal"))
-        self.assertEqual([y for y, _ in shown[2:-1]], [190, 208, 226])
+        self.assertEqual(shown[-1], (272, "Approve only in terminal"))
+        self.assertEqual([y for y, _ in shown[1:-1]], [190, 208, 226, 244])
         self.assertEqual([ui.span(v) for v in (5, 60, 3599, 7200, 90000)], ["5s", "1m", "59m", "2h", "1d"])
+
+    def test_no_legends_and_every_send_hold_is_spelled_out(self):
+        """ADR-032: without legends, a screen whose B hold sends says so, and says what it sends."""
+        def texts(nav):
+            name, regions = view.frame(nav, {"sys": ["server x"]})
+            self.assertNotIn("keys", [r[0] for r in regions])
+            self.assertIn("progress", [r[0] for r in regions])
+            return [op[-1] for r in regions for op in r[-1] if op[0] == "t"]
+
+        expected = {"Confirm": "Hold B to run this action", "Cancel": "Hold B to cancel the request",
+                    "Send": "Hold B to send these answers", "Release": "Hold B to hand it back",
+                    "Dismiss": "Hold B to dismiss / A goes back", "Upload": "Hold B to upload the clip"}
+        seen = set()
+        for name, nav, _ in preview.scenarios() + list(preview.extras()):
+            hold, shown = nav.hold_label(), texts(nav)
+            holds = [t for t in shown if t.startswith("Hold B")]
+            if not hold:
+                self.assertEqual(holds, [], name)  # Never claim a send that is not there.
+                continue
+            want = expected[hold]
+            if nav.target_key:
+                want = {"Confirm": "Hold B to send the prompt", "Cancel": "Hold B to discard the prompt"}[hold]
+            self.assertEqual(holds, [want], name)
+            seen.add(want)
+        self.assertEqual(len(seen), 7)  # Every kind of send has a preview scenario.
+        # A long request is read first: B pages, so the line says so instead of a hold.
+        nav = preview.nav_for(preview.ACTION)
+        nav.review({"id": "a", "preview": "word " * 200})
+        self.assertTrue(nav.more())
+        shown = texts(nav)
+        self.assertIn("B reads on before choosing", shown)
+        self.assertIn("A switches to cancel", shown)  # A's meaning on Confirm, always shown.
+        self.assertFalse([t for t in shown if t.startswith("Hold B")])
 
     def test_question_time_left_and_terminal_hint_after_the_window(self):
         def labels(nav):
@@ -231,7 +269,7 @@ class Display(unittest.TestCase):
         self.assertEqual(name, "answer")
         self.assertEqual(texts[:3], ["Library", "Submit", "Review your answers"])
         self.assertEqual(texts[3:5], ["Library", "Chart.js"])
-        self.assertEqual(texts[-1], "Hold B to send")
+        self.assertEqual(texts[-2:], ["A edits the last answer", "Hold B to send these answers"])
 
     def test_long_question_text_is_read_before_the_list(self):
         q = dict(preview.QUESTION["questions"][0], question="word " * 80)
@@ -242,7 +280,7 @@ class Display(unittest.TestCase):
         read = []
         for page in range(pages):
             self.assertTrue(nav.more())
-            read += [r for _, r in nav.rows[page * 9:page * 9 + 9]]
+            read += [r for _, r in nav.rows[page * nav.BODY_ROWS:(page + 1) * nav.BODY_ROWS]]
             nav.tap("b")
         self.assertEqual(" ".join(read).split(), q["question"].split())
         self.assertFalse(nav.more())
@@ -337,7 +375,7 @@ class Display(unittest.TestCase):
                             self.assertTrue(y <= top and top + q <= y + h, (context, run))
                             self.assertLessEqual(left + view.width(run, a), view.RIGHT)
                         self.assertLessEqual(u + p, view.RIGHT, (context, value))
-                        if name == "keys":
+                        if v in (view.NOTE_Y, view.KEYS_Y):  # Key lines and notes are never clipped.
                             self.assertFalse(value.endswith("..."), (context, value))
                         self.assertFalse(set(value).intersection("✓✗❯"))
                         if name == "reader" and scenario in ("wide", "long question", "last page"):

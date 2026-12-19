@@ -178,7 +178,7 @@ def home(nav, regions, tick):
     card(nav, regions)
 
 
-# Home card rows. The key legends are gone from Home (ADR-031): the card runs to the hold strip.
+# Home card rows. No key legends (ADR-031): the card runs to the hold strip.
 CARD_TAG, CARD_TITLE, CARD_ROWS, CARD_META = 180, 198, (228, 246, 264), 288
 
 
@@ -268,6 +268,16 @@ def card(nav, regions):
     band(regions, "item", 166, 144, ops)
 
 
+# No key legends on any screen (ADR-032): content runs from the top bar down to the hold strip
+# and says what the keys do in its last rows. A B hold that sends is always spelled out there.
+BODY_Y, BODY_H = 28, 282
+NOTE_Y, KEYS_Y = 272, 290
+
+
+def keyline(ops, value, color=MUTED):
+    text(ops, M, KEYS_Y, value, color)
+
+
 def paragraph(ops, y, value, count, color=PAPER):
     rows = ui.lines(value)
     for i, row in enumerate(rows[:count]):
@@ -323,16 +333,21 @@ def ask(nav, regions):
                 rect(ops, M + 2, y + 7, 4, 4, MUTED)
             text(ops, M + 12, y, value, MUTED if role == "dim" else MINT)
             y += 18
-        text(ops, M, 250, "Read on before sending" if nav.more() else "Hold B to send", MUTED)
-        band(regions, "ask", 28, 244, ops)
+        text(ops, M, NOTE_Y, "A edits the last answer", MUTED)
+        if nav.more():
+            keyline(ops, "B reads on before sending")
+        elif nav.hold_label() == "Send":
+            keyline(ops, "Hold B to send these answers", GOLD)
+        band(regions, "ask", BODY_Y, BODY_H, ops)
         return
     q = nav.current()
     reading = nav.body_pages()
     if nav.page < reading:
-        for i, (_, row) in enumerate(nav.rows[nav.page * 9:nav.page * 9 + 9]):
+        size = nav.BODY_ROWS
+        for i, (_, row) in enumerate(nav.rows[nav.page * size:nav.page * size + size]):
             text(ops, M, y + 18 * i, row)
-        text(ops, M, 250, "Page %d of %d   /   B reads on" % (nav.page + 1, reading), MUTED)
-        band(regions, "ask", 28, 244, ops)
+        keyline(ops, "Page %d of %d / B reads on" % (nav.page + 1, reading))
+        band(regions, "ask", BODY_Y, BODY_H, ops)
         return
     if reading:
         text(ops, M, y, q["question"], MUTED)  # Already read: one line as a reminder.
@@ -344,7 +359,7 @@ def ask(nav, regions):
     y += 8
     items = [(o["label"], o.get("description", "")) for o in q["options"]]
     items.append(("Answer in terminal", "Claude asks in its own dialog."))
-    every = y + 36 * len(items) <= 268  # Every description beats the hint; else only the cursor's.
+    every = y + 36 * len(items) <= KEYS_Y - 4  # Every description beats the key line; else the cursor's.
     for i, (label, desc) in enumerate(items):
         chosen = i == nav.choice
         if chosen:
@@ -354,9 +369,12 @@ def ask(nav, regions):
         if desc and (every or chosen):
             text(ops, M + 16 + width("%d. " % (i + 1)), y, desc, MUTED)
             y += 18
-    if y <= 246:
-        text(ops, M, 250, "Pick one here" if q.get("multiSelect") else "Hold A to leave", MUTED)
-    band(regions, "ask", 28, 244, ops)
+    if y <= KEYS_Y - 4:
+        if nav.choice == len(items) - 1:
+            keyline(ops, "A next / B answers in terminal")
+        else:
+            keyline(ops, "Pick one here / B picks" if q.get("multiSelect") else "A next / B picks / hold A leaves")
+    band(regions, "ask", BODY_Y, BODY_H, ops)
 
 
 def reader(nav, regions):
@@ -364,7 +382,7 @@ def reader(nav, regions):
     if nav.screen == "terminal":
         tag, title, note = "QUESTION", "Use terminal?", "No answer will be sent."
         total, color = 1, PEACH
-        paragraph(ops, 122, "Hand this question back to the agent in your terminal.", 4)
+        paragraph(ops, 122, "Hand this question back to the agent in your terminal.", 5)
     else:
         tag = "SEND PROMPT" if nav.target_key else "EXECUTE ACTION"
         if nav.target_key:
@@ -395,17 +413,26 @@ def reader(nav, regions):
         else:
             text(ops, M, y, value, {"pick": color, "body": PAPER, "dim": MUTED}[role])
             y += 18
-    hint = "Hold A to leave"
-    if nav.more():
-        hint = "Read on before choosing"
-    elif nav.screen == "confirm":
-        hint = "Hold A+B to record again" if nav.target_key else "Hold A to leave"
-        if len(rows) <= 5:
-            other = ("send" if nav.choice else "discard") if nav.target_key else (
-                "confirm" if nav.choice else "cancel")
-            text(ops, M, 222, "A switches to " + other, color)
-    text(ops, M, 250, hint, MUTED)
-    band(regions, "reader", 28, 244, ops)
+    hold = nav.hold_label()
+    if nav.screen == "terminal":
+        text(ops, M, NOTE_Y, "A leaves, nothing is sent", MUTED)
+        if hold == "Release":
+            keyline(ops, "Hold B to hand it back", GOLD)
+    else:
+        if nav.target_key:
+            text(ops, M, NOTE_Y - 18, "Hold A+B to record again", MUTED)
+        other = ("send" if nav.choice else "discard") if nav.target_key else (
+            "confirm" if nav.choice else "cancel")
+        text(ops, M, NOTE_Y, "A switches to " + other, color)
+        if nav.more():
+            keyline(ops, "B reads on before choosing")
+        elif hold:
+            keyline(ops, CONFIRM_KEYS[bool(nav.target_key)][hold], color)
+    band(regions, "reader", BODY_Y, BODY_H, ops)
+
+
+CONFIRM_KEYS = ({"Confirm": "Hold B to run this action", "Cancel": "Hold B to cancel the request"},
+                {"Confirm": "Hold B to send the prompt", "Cancel": "Hold B to discard the prompt"})
 
 
 LATEST = {"review": "REPLY", "approval": "APPROVAL", "input": "QUESTION", "error": "ERROR"}
@@ -418,30 +445,38 @@ def session(nav, regions):
     color = GOLD if att else SKY
     ops = []
     text(ops, M, 39, s["p"], PAPER, 24)
-    text(ops, M, 71, "%s   /   %s ago" % (s["a"], ui.span(s["ago"])), MUTED)
+    text(ops, M, 71, meta_line(s), MUTED)
     text(ops, M, 102, s["s"].replace("_", " ").upper(), color)
     rect(ops, M, 124, RIGHT - M, 3, color)
     last = s.get("la") or ""
     task = task_text(s)
     if last and task[:40] == last[:40]:
         task = ""  # The server fell back to the last action: show it once, below.
-    text(ops, M, 132, "TASK", MUTED)
-    paragraph(ops, 150, task or "No prompt recorded.", 1)
-    text(ops, M, 172, LATEST.get(att, "LATEST"), color if att else MUTED)
-    # Claude's reply gets the room (up to 4 lines); a hint the person must see keeps the last row.
+    task = task or "No prompt recorded."
     hint = None
     if att == "approval":
         hint = "Approve only in terminal"
     elif att == "input" and not s.get("q"):
         # The answer window closed: Claude now asks in its own terminal dialog.
         hint = "Answer in terminal"
-    used = paragraph(ops, 190, (s.get("why") if att else last) or "Nothing yet.", 3 if hint else 4,
-                     color if att else PAPER)
+    reply = (s.get("why") if att else last) or "Nothing yet."
+    # Six rows for task and reply (five above a hint). Claude's reply first; the task takes 1-2.
+    room = 5 if hint else 6
+    task_rows = min(2, len(ui.lines(task)), room - min(len(ui.lines(reply)), room - 1))
+    text(ops, M, 132, "TASK", MUTED)
+    paragraph(ops, 150, task, task_rows)
+    y = 154 + 18 * task_rows
+    text(ops, M, y, LATEST.get(att, "LATEST"), color if att else MUTED)
+    paragraph(ops, y + 18, reply, room - task_rows, color if att else PAPER)
     if hint:
-        text(ops, M, 250, hint, MUTED)
-    elif "run" in s and used < 4:
-        text(ops, M, 250, "ran %s   /   %d events" % (ui.span(s["run"]), s.get("n", 0)), MUTED)
-    band(regions, "session", 28, 244, ops)
+        text(ops, M, NOTE_Y, hint, MUTED)
+    if nav.hold_label() == "Dismiss":
+        keyline(ops, "Hold B to dismiss / A goes back", GOLD)
+    elif s.get("q"):
+        keyline(ops, "B answers here / A goes back")
+    else:
+        keyline(ops, "A or B goes back to vibo")
+    band(regions, "session", BODY_Y, BODY_H, ops)
 
 
 def system(nav, regions, info):
@@ -459,7 +494,7 @@ def system(nav, regions, info):
         text(ops, M, top_y + 18 * i, row, PAPER if lim and i == 0 else MUTED)
     rect(ops, M, 158 if lim else 153, RIGHT - M, 2, LINE)
     for i, label in enumerate(("Mute", "Focus", "Back to vibo")):
-        y = 172 + i * 32
+        y = 172 + i * 36
         active = nav.choice == i
         text(ops, 34, y, label, MINT if active else PAPER)
         if i < 2:
@@ -467,7 +502,8 @@ def system(nav, regions, info):
         if active:
             for j in range(5):
                 rect(ops, M + 2 * min(j, 4 - j), y + 2 + 2 * j, 4, 2, MINT)
-    band(regions, "system", 28, 244, ops)
+    keyline(ops, "A next / " + ("B goes back" if nav.choice == 2 else "B toggles"))
+    band(regions, "system", BODY_Y, BODY_H, ops)
 
 
 def voice(nav, regions, tick):
@@ -476,7 +512,7 @@ def voice(nav, regions, tick):
     ops = []
     title, copy = {
         "listening": ("Listening", "Recording on this device."),
-        "recorded": ("Send audio?", "Hold B to upload to your server. A deletes the clip."),
+        "recorded": ("Send audio?", "Recorded on this device. Nothing is sent yet."),
         "waiting": ("Thinking", "Checking with your server..."),
         "reply": ("Reply", nav.reply),
     }[nav.stage]
@@ -486,11 +522,17 @@ def voice(nav, regions, tick):
         title, copy = "Writing it down", "Your server turns the audio into text..."
 
     text(ops, M, 152, title, MINT, 24)
-    paragraph(ops, 186, copy, 4)
+    paragraph(ops, 186, copy, 5 if nav.stage == "reply" else 4)
     if nav.stage in ("listening", "waiting"):
         for i, h in enumerate((5, 12, 21, 10, 15, 23, 12, 6, 12, 17, 7)):
             rect(ops, M + i * 8, 239 - h // 2, 4, h, PEACH)
-    band(regions, "voice", 142, 130, ops)
+    elif nav.stage == "recorded":
+        text(ops, M, NOTE_Y, "A deletes the clip", MUTED)
+        if nav.hold_label() == "Upload":
+            keyline(ops, "Hold B to upload the clip", GOLD)
+    else:
+        keyline(ops, "A or B goes back to vibo")
+    band(regions, "voice", 142, 168, ops)
 
 
 def talk(nav, regions, ctx):
@@ -507,27 +549,8 @@ def talk(nav, regions, ctx):
     band(regions, "talkbar", 146, 48, ops)
     ops = []
     paragraph(ops, 206, "Let go of a key to cancel. You read the text before it is sent.", 3, MUTED)
-    band(regions, "talkfoot", 194, 78, ops)
-    ops = []
-    rect(ops, M, 276, RIGHT - M, 3, GOLD)
-    text(ops, M, 290, "A+B", GOLD)
-    text(ops, M + 40, 290, "Keep holding", PAPER)
-    band(regions, "keys", 272, 38, ops)
+    band(regions, "talkfoot", 194, 116, ops)
     band(regions, "progress", 310, 10, [])
-
-
-def keys(nav, regions, ctx):
-    ops = []
-    hold = nav.hold_label()
-    for i, label in enumerate(nav.labels()):
-        x = M + i * 112
-        down = ctx.get("down") == ("a", "b")[i]
-        c = (GOLD if hold else MINT) if i else MUTED
-        rect(ops, x, 276, 100, 3, c if down or i else LINE)
-        text(ops, x, 290, "AB"[i], c)
-        text(ops, x + 20, 290, ("Hold " if i and hold else "") + label, PAPER, end=x + 100)
-    band(regions, "keys", 272, 38, ops)
-    hold_strip(regions, ctx)
 
 
 def hold_strip(regions, ctx):
@@ -557,10 +580,7 @@ def frame(nav, ctx):
         ask(nav, regions)
     else:
         reader(nav, regions)
-    if nav.screen == "home":
-        hold_strip(regions, ctx)  # Home has no key legends (ADR-031); a hold still shows progress.
-    else:
-        keys(nav, regions, ctx)
+    hold_strip(regions, ctx)  # No key legends (ADR-031/032); a hold still shows its progress.
     return nav.screen, regions
 
 

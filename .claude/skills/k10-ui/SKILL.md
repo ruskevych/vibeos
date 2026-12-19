@@ -6,7 +6,9 @@ description: How to work on the UNIHIKER K10 client (apps/k10) — hardware fact
 **Default since ADR-025:** use `apps/k10-alt/` (Beacon) for new K10 work. Read its README and
 `docs/k10-alt-ui.md`. Run `pnpm k10:preview` for the gallery and comparison there, and
 `pnpm test:k10` for both clients. Beacon uses fixed bands and a one-item track. Hold A exits,
-and all POSTs including Cancel and WAV upload require hold B. Touch, grid helpers and direct
+and all POSTs including Cancel and WAV upload require hold B. Beacon has no key legends
+(ADR-032): bands run to the hold strip, `keyline()` says what the keys do, and a B hold that
+sends must read "Hold B to ..." (a test checks every preview screen). Touch, grid helpers and direct
 `apps/k10/` paths below describe the classic client. The firmware facts apply to both.
 
 The K10 is VibeOS's pocket controller (ADR-024), not a small dashboard. Read ADR-024 (and

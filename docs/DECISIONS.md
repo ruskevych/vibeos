@@ -439,7 +439,7 @@ feedback was a 5 px bar on the bottom edge while the key labels kept saying Back
 - **Why 1.5 s is still safe.** Recording only uploads audio; nothing reaches the agent until the
   separate confirm hold. A pocket squeeze would need both keys held for 1.5 s.
 
-### ADR-031 Beacon Home drops its key legends (2026-12-19)
+### ADR-031 Beacon Home drops its key legends (2026-12-19) — other screens: ADR-032
 
 Narrows ADR-024's "two keys everywhere" on Beacon's Home only, at the owner's request: on Home A
 always moves to the next item and B always opens it, so the "A Next / B Details" legends and
@@ -452,3 +452,27 @@ their bars cost 38 px for nothing the owner does not already know.
   answer, Release, Dismiss, Upload). Nothing about holds, chords or what sends changes.
 - **No motion.** Moving to another item (A, wrapping round, or a shake) changes the card in
   one redraw of its band. A slide and fade was tried and removed at the owner's request.
+
+### ADR-032 Beacon drops the key legends on every screen (2026-12-19)
+
+Supersedes ADR-024's "every screen ends in two soft keys" for Beacon and extends ADR-031 from Home
+to every screen, at the owner's request. The legend row (A/B labels and their bars, y 272–310)
+is gone everywhere; ADR-024 stays as it is for the classic client.
+
+- **Content runs to the hold strip.** Every screen's band ends at y 310. The 10-step hold strip
+  stays on every screen, so a hold still shows its progress.
+- **The screen says what the keys do.** The last rows are a note (y 272) and a key line (y 290)
+  in plain words, e.g. "A next / B picks / hold A leaves", "A or B goes back to vibo".
+- **Every send hold is spelled out.** Where a B hold sends, the key line says "Hold B to ..." and
+  what it sends, in the hold colour: run this action, cancel the request, send the prompt, discard
+  the prompt, send these answers, hand it back (to the terminal), dismiss, upload the clip. It is
+  drawn only when a hold of B really sends (`Nav.hold_label()`); while a long text is still being
+  read the line says "B reads on" instead. A test checks this on every preview screen.
+- **Non-obvious A is said too.** Confirm always shows "A switches to <the other choice>"; a
+  dictated prompt adds "Hold A+B to record again"; Upload says "A deletes the clip"; Terminal
+  says "A leaves, nothing is sent"; Answer review says "A edits the last answer".
+- **The room goes to content.** Details: the agent line becomes Home's
+  `agent / ago / ran / events`, and task and reply share six rows (the reply first, the task 1–2).
+  Question text is read 11 rows a page (was 9). Terminal text gets 5 rows, the voice reply 5.
+- **Unchanged:** which keys and holds do what, the 0.8 s B hold for every POST, hold A leaves,
+  A+B gestures (ADR-030), no motion (ADR-031). Only the drawing changed.

@@ -250,6 +250,14 @@ or last tool (2 rows) and `agent / ago / ran / events` from existing summary fie
 change). A swaps the card at once (a slide/fade was tried and removed at the owner's request).
 Tests and previews `home-card`, `home-card-details`. Done once the card is checked on hardware.
 
+### VOS-081 · P2 · in-progress — No key legends on any Beacon screen · deps: VOS-080
+
+ADR-032. The A/B legend row is gone from Details, System, Question, Answer review, Confirm,
+Terminal, Voice and Talk too. Each screen runs to the hold strip and ends in a note and a key line
+in plain words; every B hold that sends says "Hold B to ..." and what it sends (a test checks all
+preview screens). Details gets Home's meta line and six rows for task and reply; question pages
+show 11 rows. Done once the screens are checked on hardware.
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

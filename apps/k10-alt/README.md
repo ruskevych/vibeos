@@ -61,7 +61,9 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   with requests, then sessions, then System. A shake returns to the first item on Home.
   Offline, A retries and B opens System. Mute silences the cue and Focus hides review-only
   LED alerts. The M and F indicators last until toggled or rebooted.
-- **Hold B for at least 0.8 seconds** on a labelled screen to send. Release early to stop.
+- There are no key legends (ADR-032): the bottom line of each screen says what A and B do, and
+  a screen where a B hold sends says "Hold B to ..." and what it sends.
+- **Hold B for at least 0.8 seconds** on such a screen to send. Release early to stop.
   The bar must fill. A on the action screen switches between Confirm and Cancel. Both need
   a hold. Dismiss clears attention and never grants a permission.
 - Questions load on demand and look like Claude Code's question dialog: a tab per question plus
