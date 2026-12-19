@@ -228,6 +228,13 @@ re-installed hooks (`pnpm hooks:install`) and a dictated prompt shows up live in
 from the recorded task; the reply (`why`) is sent up to 240 characters and Details shows 4 lines
 (task 1 line); dictated requests that need a decision are asked with `AskUserQuestion`.
 
+### VOS-079 · P2 · in-progress — Hold-to-talk feedback for dictated prompts · deps: VOS-075
+
+ADR-030. A+B on Details shows a full "Keep holding" screen with a large bar and blue LEDs for
+1.5 s (was an unlabelled 3 s bar), "Speak now" with red LEDs, a "Send prompt?" confirm that
+shows only the spoken text and records again on A+B, and "Sent to <project>." on Home. Tests
+and previews `talk-hold`, `talk-speak`, `talk-send`. Done once tried on hardware.
+
 ### VOS-077 · P2 · in-progress — Claude usage limits on the K10 Home · deps: VOS-076
 
 ADR-028. Status line + driver feed `lim` in the device summary; Home bars beside vibo, System

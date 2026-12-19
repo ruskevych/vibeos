@@ -15,6 +15,7 @@ POLL_MS = 3000
 nav = ui.Nav(getattr(config, "VOICE", False))
 keys = ui.Keys()
 painter = view.Painter()
+shown = [None]  # The LED colours last written.
 wifi = WiFi()
 events = []
 
@@ -43,9 +44,16 @@ def fill(x, y, w, h, color):
     screen.draw_rect(x=x, y=y, w=w, h=h, bcolor=color, fcolor=color)
 
 
+def leds(colors):
+    if colors != shown[0]:
+        for i, color in enumerate(colors):
+            rgb.write(num=i, color=color)
+        shown[0] = colors
+
+
 def draw(tick, progress=0):
     down = keys.down[0] if len(keys.down) == 1 and not keys.chord else None
-    ctx = {"tick": tick, "down": down, "progress": progress}
+    ctx = {"tick": tick, "down": down, "progress": progress, "talk": keys.talking(nav)}
     if nav.screen == "system":
         ctx["sys"] = system_info()
     dirty = painter.changed(view.frame(nav, ctx))
@@ -117,6 +125,8 @@ def send(intent):
             body = {"answers": intent[2], "source": "k10"}
     else:
         return
+    sent_to = nav.target if kind == "confirm" else ""
+    key = nav.target_key
     status, data = api("POST", path, body)
     expected = {"confirm": "succeeded", "cancel": "cancelled", "answer": "answered", "release": "released"}
     if status != 200 or not data:
@@ -126,7 +136,9 @@ def send(intent):
     else:
         message = {"confirm": "Done.", "cancel": "Cancelled.", "answer": "Answer sent.",
                    "release": "Use the terminal.", "dismiss": "Dismissed."}
-        nav.home(message[kind], "happy")
+        nav.home("Sent to %s." % sent_to if sent_to else message[kind], "happy")
+        if sent_to:
+            nav.show(key)
 
 
 def upload(path):
@@ -151,8 +163,16 @@ def run(intent, tick):
                 nav.ask(data)
             else:
                 nav.home("Question closed.")
-        elif kind == "record":
+        elif kind in ("record", "rerecord"):
+            if kind == "rerecord":
+                # The A+B hold discards the older prompt; a failed cancel just lets it expire.
+                try:
+                    api("POST", "/api/actions/%s/cancel" % segment(intent[1]))
+                except (OSError, ValueError):
+                    pass
+                intent = ("record", intent[2])
             draw(tick)
+            leds(ui.lights(nav))  # Red while the microphone is on; the loop restores them.
             remove_clip()
             # A dictated prompt (ADR-026) names its session and may run longer than a command.
             seconds = getattr(config, "PROMPT_SECONDS", 8) if len(intent) > 1 else getattr(config, "VOICE_SECONDS", 4)
@@ -163,7 +183,7 @@ def run(intent, tick):
             except Exception:
                 nav.home("Recording failed.", "sad")
             if len(intent) > 1 and nav.stage == "recorded":
-                nav.stage = "waiting"  # The 3 s hold was the consent to upload; sending needs another.
+                nav.stage = "waiting"  # The A+B hold was the consent to upload; sending needs another.
                 draw(tick)
                 upload("/api/voice/prompt/" + segment(intent[1]))
         elif kind == "upload":
@@ -184,7 +204,6 @@ def main():
     draw(tick)
     last = animated = time.ticks_ms()
     polled = time.ticks_add(last, -POLL_MS)
-    last_lights = None
     shaking = False
     while True:
         now = time.ticks_ms()
@@ -212,7 +231,7 @@ def main():
             shaking = moved
 
         if intent or (not keys.down and not events and time.ticks_diff(now, polled) >= POLL_MS):
-            if intent and intent[0] not in ("poll", "record", "open"):
+            if intent and intent[0] not in ("poll", "record", "rerecord", "open"):
                 draw(tick, 10)
             run(intent or ("poll",), tick)
             # Ignore button edges collected while a network call or the microphone blocked.
@@ -220,14 +239,10 @@ def main():
             keys.down.clear()
             polled = time.ticks_ms()
             dirty = True
-        if (clip or (intent and intent[0] == "record")) and nav.stage != "recorded":
+        if (clip or (intent and intent[0] in ("record", "rerecord"))) and nav.stage != "recorded":
             remove_clip()
         if dirty:
-            lights = ui.lights(nav)
-            if lights != last_lights:
-                for i, color in enumerate(lights):
-                    rgb.write(num=i, color=color)
-                last_lights = lights
+            leds(ui.lights(nav, keys.talking(nav)))
         if time.ticks_diff(now, animated) >= 250:
             animated = now
             tick = (tick + 1) % 296

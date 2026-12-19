@@ -11,15 +11,15 @@ other attention, remaining sessions and System. Large type names the project or
 decision. Opening it gives the whole screen to the details. This trades an overview
 for a larger face, less reading and a fixed place to look for the next step.
 
-| Input        | Meaning and reason                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| A            | Advance the track, choice or setting. On an action, switch between confirm and cancel. Hold A to leave any flow without sending.      |
-| B            | Open or pick locally. Only a fresh 0.8 s B hold on a labelled review sends. Ten segments show progress. Release early to stop.        |
-| A+B tap      | With voice enabled, record a short WAV. Review before upload so a pocket chord cannot send audio. Ignore chords during decisions.     |
-| A+B hold 3 s | On Details, with voice enabled: dictate a prompt for that session. Uploads after recording; sending needs the confirm hold (ADR-026). |
-| Shake        | Optional shortcut to the first Home item when deep in the track. Ignored during holds and inside other screens.                       |
-| Tilt, light  | Unused. Carrying the board or shading it should leave the selection and display stable.                                               |
-| Microphones  | Active only for a requested recording. A voice proposal opens review and cannot approve anything. No touch required.                  |
+| Input          | Meaning and reason                                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A              | Advance the track, choice or setting. On an action, switch between confirm and cancel. Hold A to leave any flow without sending.                                                                                                            |
+| B              | Open or pick locally. Only a fresh 0.8 s B hold on a labelled review sends. Ten segments show progress. Release early to stop.                                                                                                              |
+| A+B tap        | With voice enabled, record a short WAV. Review before upload so a pocket chord cannot send audio. Ignore chords during decisions.                                                                                                           |
+| A+B hold 1.5 s | On Details, with voice enabled: a full "Keep holding" screen and blue LEDs, then dictate a prompt for that session (red LEDs while recording). On its confirm screen the same hold records again. Sending needs the confirm hold (ADR-030). |
+| Shake          | Optional shortcut to the first Home item when deep in the track. Ignored during holds and inside other screens.                                                                                                                             |
+| Tilt, light    | Unused. Carrying the board or shading it should leave the selection and display stable.                                                                                                                                                     |
+| Microphones    | Active only for a requested recording. A voice proposal opens review and cannot approve anything. No touch required.                                                                                                                        |
 
 | Output        | Meaning and reason                                                                                                                                                                                        |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

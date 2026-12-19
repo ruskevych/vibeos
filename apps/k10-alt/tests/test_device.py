@@ -71,6 +71,38 @@ class Device(unittest.TestCase):
         m.run(("record", "claude-code:s1"), 0)
         self.assertEqual((m.nav.screen, m.nav.message), ("home", "vibeos is busy. Try when it is done."))
 
+    def test_rerecord_discards_the_old_prompt_and_leds_show_the_microphone(self):
+        m = self.client
+        m.config.PROMPT_SECONDS = 8
+        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
+        m.api.return_value = (200, {"status": "cancelled"})
+        m.request_file.return_value = (200, {"deviceAction": {
+            "type": "confirm_action", "actionId": "act2", "preview": 'Send to Claude (vibeos): "hi"'}})
+        red = [((), {"num": i, "color": ui.RED}) for i in range(3)]
+        m.shown[0] = None
+        m.rgb.reset_mock()
+        m.run(("rerecord", "act1", "claude-code:s1"), 0)
+        m.api.assert_called_once_with("POST", "/api/actions/act1/cancel")
+        self.assertEqual([tuple(c) for c in m.rgb.write.call_args_list], red)
+        self.assertEqual(m.request_file.call_args[0][2], "/api/voice/prompt/claude-code%3As1")
+        self.assertEqual(m.nav.screen, "confirm")
+        # A failed cancel still records; the old prompt then expires on its own.
+        m.api.reset_mock()
+        m.api.side_effect = OSError("timeout")
+        m.nav.screen, m.nav.stage = "voice", "listening"
+        m.run(("rerecord", "act2", "claude-code:s1"), 0)
+        self.assertEqual(m.nav.screen, "confirm")
+
+    def test_sent_prompt_names_its_session_on_home(self):
+        m = self.client
+        m.nav.screen, m.nav.target, m.nav.target_key = "voice", "web", "claude-code:1"
+        m.nav.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act1",
+                                             "preview": 'Send to Claude (web): "hi"'}})
+        m.api.return_value = (200, {"status": "succeeded"})
+        m.send(("confirm", "act1"))
+        self.assertEqual((m.nav.screen, m.nav.message, m.nav.flash), ("home", "Sent to web.", "happy"))
+        self.assertEqual(m.nav.track[m.nav.index], ("session", "claude-code:1"))
+
     def test_no_retry_after_failed_send(self):
         m = self.client
         m.api.side_effect = OSError("timeout")

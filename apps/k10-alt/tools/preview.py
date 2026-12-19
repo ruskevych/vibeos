@@ -1,4 +1,5 @@
 """Generate both galleries without writing to the original client or importing its hardware."""
+import copy
 import importlib.util
 import math
 import struct
@@ -107,6 +108,17 @@ def extras():
     n.tap("b")
     yield "system-limits", n, {"sys": ["server 10.0.0.75:7420", "device k10-desk", "wifi up",
                                        "voice push-to-talk (A+B)"]}
+    # Dictating a prompt (ADR-030): hold A+B on Details, speak, read and send.
+    n = nav_for(dict(EMPTY, active=1, sessions=[details]))
+    n.tap("b")
+    yield "talk-hold", copy.deepcopy(n), {"talk": True, "progress": 6}
+    n.dictate()
+    yield "talk-speak", copy.deepcopy(n), {}
+    n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act9", "preview":
+                   'Send to Claude Code (landing-page-c94987): "Make the hero copy shorter and '
+                   'add a second call to action under the pricing table."'}})
+    n.remaining = 104000
+    yield "talk-send", n, {}
     n = nav_for(ACTION)
     n.tap("b")
     n.tap("a")

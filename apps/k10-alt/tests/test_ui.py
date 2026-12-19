@@ -23,7 +23,7 @@ class Safety(unittest.TestCase):
         expected = {"confirm": ("confirm", "act1"), "cancel": ("cancel", "act1"),
                     "question-send": ("answer", "q1", [{"option": 0}]),
                     "terminal": ("release", "q1"), "session": ("dismiss", "codex:2"),
-                    "voice-upload": ("upload",)}
+                    "voice-upload": ("upload",), "talk-send": ("confirm", "act9")}
         for name, nav, _ in all_screens():
             with self.subTest(name=name):
                 keys = ui.Keys()
@@ -109,7 +109,7 @@ class Safety(unittest.TestCase):
         n.tap("b")
         self.assertEqual(hold(n), ("answer", "q1", [{"option": 0}] * 4 + [{"option": 1}]))
 
-    def test_hold_a_and_b_three_seconds_on_details_dictates_to_that_session(self):
+    def test_hold_a_and_b_on_details_dictates_to_that_session(self):
         done = dict(EMPTY, active=1, sessions=[
             {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
              "att": None, "why": "", "ago": 30}])
@@ -121,9 +121,10 @@ class Safety(unittest.TestCase):
             self.assertEqual(n.screen, "session")
             return n
 
-        def chord(n, ms):
+        def chord(n, ms, first=0):
             keys = ui.Keys()
             keys.edge(n, "a", True)
+            keys.tick(n, first)  # A alone first: the talk hold starts only with both keys.
             keys.edge(n, "b", True)
             got = None
             for _ in range(ms // 80):
@@ -131,31 +132,54 @@ class Safety(unittest.TestCase):
             return keys, got
 
         n = details()
-        keys, got = chord(n, 2960)
+        keys, got = chord(n, 1440, first=600)
         self.assertIsNone(got)
-        self.assertEqual(keys.progress(n), 9)  # Both key bars fill over the 3 s.
+        self.assertTrue(keys.talking(n))
+        self.assertEqual(ui.lights(n, keys.talking(n)), (ui.BLUE,) * 3)
+        self.assertEqual(keys.progress(n), 9)  # The bar fills over 1.5 s.
         self.assertIsNone(keys.edge(n, "a", False))  # Let go early: nothing records.
         self.assertIsNone(keys.edge(n, "b", False))
         self.assertEqual(n.screen, "session")
 
         n = details()
-        keys, got = chord(n, 3040)
+        keys, got = chord(n, 1520)
         self.assertEqual(got, ("record", "claude-code:s1"))
         self.assertEqual((n.screen, n.stage, n.target), ("voice", "listening", "vibeos"))
+        self.assertFalse(keys.talking(n))
+        self.assertEqual(ui.lights(n), (ui.RED,) * 3)  # The microphone is on.
         self.assertIsNone(keys.edge(n, "a", False))
         self.assertIsNone(keys.edge(n, "b", False))
         # The server's reply is only a proposal: sending needs the usual confirm hold.
         n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act9",
                                          "preview": 'Send to Claude (vibeos): "add tests"'}})
-        self.assertEqual(n.screen, "confirm")
+        self.assertEqual((n.screen, n.target, n.target_key), ("confirm", "vibeos", "claude-code:s1"))
+        self.assertEqual(n.rows, [("body", "add tests")])  # The title names the session.
+        self.assertEqual(n.labels(), ("Switch", "Send"))
+        confirm = copy.deepcopy(n)
         self.assertEqual(hold(n), ("confirm", "act9"))
+        # The same hold on the confirm screen records again and discards the older prompt.
+        n = copy.deepcopy(confirm)
+        keys, got = chord(n, 1520)
+        self.assertEqual(got, ("rerecord", "act9", "claude-code:s1"))
+        self.assertEqual((n.screen, n.stage, n.target), ("voice", "listening", "vibeos"))
+        n = copy.deepcopy(confirm)
+        n.tap("a")
+        self.assertEqual(n.labels(), ("Switch", "Discard"))
+        self.assertEqual(hold(n), ("cancel", "act9"))
+        # A slow redraw counts in real time, but cannot skip past the bar.
+        n = details()
+        keys = ui.Keys()
+        keys.edge(n, "a", True)
+        keys.edge(n, "b", True)
+        self.assertIsNone(keys.tick(n, 5000))
+        self.assertEqual(keys.progress(n), 1)
 
         busy = dict(done, sessions=[dict(done["sessions"][0], s="working")])
         n = details(summary=busy)
-        self.assertIsNone(chord(n, 3040)[1])
+        self.assertIsNone(chord(n, 1520)[1])
         self.assertEqual((n.screen, n.message), ("home", "vibeos is busy. Try when done."))
         n = details(voice=False)
-        self.assertIsNone(chord(n, 3040)[1])
+        self.assertIsNone(chord(n, 1520)[1])
         self.assertEqual(n.screen, "session")
 
     def test_question_and_session_stay_distinct(self):
@@ -206,3 +230,9 @@ class Safety(unittest.TestCase):
         self.assertEqual(ui.mood(n), "asking")
         n.offline("wifi")
         self.assertEqual(ui.mood(n), "offline")
+
+
+class PromptText(unittest.TestCase):
+    def test_only_a_send_preview_is_unwrapped(self):
+        self.assertEqual(ui.prompt_text('Send to Claude Code (vibeos): "say: "hi""'), 'say: "hi"')
+        self.assertEqual(ui.prompt_text('Start Claude in web: "x"'), 'Start Claude in web: "x"')

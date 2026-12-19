@@ -321,7 +321,7 @@ config and fall back to the original config on upgrade without rewriting it.
 - Keep the existing summary poll, question-detail read, POST routes and rendering limits.
   Run both clients' tests and use the same scenarios to compare their screens.
 
-### ADR-026 Dictate a prompt to the session on the K10's Details screen (2026-12-19) — delivery superseded by ADR-027
+### ADR-026 Dictate a prompt to the session on the K10's Details screen (2026-12-19) — delivery superseded by ADR-027, gesture by ADR-030
 
 Extends ADR-020 and supersedes ADR-025's "every POST requires a fresh B hold" **for this one
 upload only**. The owner wants to prompt the session they are looking at by voice.
@@ -418,3 +418,23 @@ for a periodic probe.
 - **When.** Checked every minute; runs only if a K10 (a request with `X-Device-Id`) polled in the
   last 5 minutes, no reading arrived within `VIBEOS_LIMITS_PROBE_MINUTES` (default 15; 0 = off),
   none ran within that interval (even a failed one), and none is running.
+
+### ADR-030 Hold-to-talk feedback for dictated prompts (2026-12-19)
+
+Supersedes ADR-026's 3 s gesture. On hardware the owner held A+B and saw nothing: the only
+feedback was a 5 px bar on the bottom edge while the key labels kept saying Back/Dismiss.
+
+- **Hold.** The moment both keys are down where they record (Details, or the confirm screen of a
+  dictated prompt), the whole screen becomes "Keep holding / Then say your prompt for <project>",
+  a large 10-step bar and "Let go of a key to cancel"; all three LEDs turn blue. The hold is
+  1.5 s, counted from the moment the second key goes down, in real time (a slow redraw adds at
+  most one step). Letting go earlier still records nothing.
+- **Record.** "Speak now / Say your prompt for <project>"; the LEDs turn red before the blocking
+  recording starts, and return to normal afterwards. The details title reads "HOLD A+B TO TALK".
+- **Send.** The confirm screen is titled "Send prompt?" with "For <project> / Ns left" and shows
+  only the spoken text. Keys read "Switch" and "Hold Send"/"Hold Discard"; the POSTs are the
+  existing confirm and cancel, after the 0.8 s B hold (ADR-017 unchanged). Holding A+B there
+  records again: the K10 first cancels the older pending prompt (a failed cancel lets it
+  expire), then records. After sending, Home says "Sent to <project>." with that session selected.
+- **Why 1.5 s is still safe.** Recording only uploads audio; nothing reaches the agent until the
+  separate confirm hold. A pocket squeeze would need both keys held for 1.5 s.

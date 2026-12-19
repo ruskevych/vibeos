@@ -311,9 +311,14 @@ def reader(nav, regions):
         total, color = 1, PEACH
         paragraph(ops, 122, "Hand this question back to the agent in your terminal.", 4)
     else:
-        tag = "EXECUTE ACTION"
-        title = "Cancel request?" if nav.choice else "Run action?"
+        tag = "SEND PROMPT" if nav.target_key else "EXECUTE ACTION"
+        if nav.target_key:
+            title = "Discard it?" if nav.choice else "Send prompt?"
+        else:
+            title = "Cancel request?" if nav.choice else "Run action?"
         note = "Check the request" if nav.remaining is None else "%ds left" % ((nav.remaining + 999) // 1000)
+        if nav.target_key:
+            note = "For %s  /  %s" % (nav.target, note)
         total, color = 2, ROSE if nav.choice else GOLD
     top(nav, regions, tag)
     text(ops, M, 39, title, PAPER, 24)
@@ -339,9 +344,11 @@ def reader(nav, regions):
     if nav.more():
         hint = "Read on before choosing"
     elif nav.screen == "confirm":
-        hint = "Hold A to leave"
+        hint = "Hold A+B to record again" if nav.target_key else "Hold A to leave"
         if len(rows) <= 5:
-            text(ops, M, 222, "A switches to " + ("confirm" if nav.choice else "cancel"), color)
+            other = ("send" if nav.choice else "discard") if nav.target_key else (
+                "confirm" if nav.choice else "cancel")
+            text(ops, M, 222, "A switches to " + other, color)
     text(ops, M, 250, hint, MUTED)
     band(regions, "reader", 28, 244, ops)
 
@@ -350,7 +357,7 @@ LATEST = {"review": "REPLY", "approval": "APPROVAL", "input": "QUESTION", "error
 
 
 def session(nav, regions):
-    top(nav, regions, "SESSION  /  A+B talk" if nav.has_voice else "SESSION")
+    top(nav, regions, "HOLD A+B TO TALK" if nav.has_voice else "SESSION")
     s = nav.item()
     att = s.get("att")
     color = GOLD if att else SKY
@@ -409,7 +416,7 @@ def system(nav, regions, info):
 
 
 def voice(nav, regions, tick):
-    top(nav, regions, "VOICE   /   vibo")
+    top(nav, regions, "TALK  /  " + nav.target if nav.target else "VOICE   /   vibo")
     portrait(regions, ui.mood(nav), tick)
     ops = []
     title, copy = {
@@ -419,7 +426,7 @@ def voice(nav, regions, tick):
         "reply": ("Reply", nav.reply),
     }[nav.stage]
     if nav.target and nav.stage == "listening":
-        title, copy = "Listening", "Say your prompt for %s. You confirm it next." % nav.target
+        title, copy = "Speak now", "Say your prompt for %s." % nav.target
     elif nav.target and nav.stage == "waiting":
         title, copy = "Writing it down", "Your server turns the audio into text..."
 
@@ -429,6 +436,29 @@ def voice(nav, regions, tick):
         for i, h in enumerate((5, 12, 21, 10, 15, 23, 12, 6, 12, 17, 7)):
             rect(ops, M + i * 8, 239 - h // 2, 4, h, PEACH)
     band(regions, "voice", 142, 130, ops)
+
+
+def talk(nav, regions, ctx):
+    """Both keys down where they record a prompt: say so while the hold counts (ADR-030)."""
+    top(nav, regions, "HOLD TO TALK")
+    ops = []
+    text(ops, M, 46, "Keep holding", MINT, 24)
+    paragraph(ops, 82, "Then say your prompt for %s." % nav.talk_target(), 3)
+    band(regions, "talk", 28, 118, ops)
+    ops = []
+    steps = ctx.get("progress", 0)
+    for i in range(10):
+        rect(ops, M + 21 * i, 156, 19, 28, MINT if i < steps else LINE)
+    band(regions, "talkbar", 146, 48, ops)
+    ops = []
+    paragraph(ops, 206, "Let go of a key to cancel. You read the text before it is sent.", 3, MUTED)
+    band(regions, "talkfoot", 194, 78, ops)
+    ops = []
+    rect(ops, M, 276, RIGHT - M, 3, GOLD)
+    text(ops, M, 290, "A+B", GOLD)
+    text(ops, M + 40, 290, "Keep holding", PAPER)
+    band(regions, "keys", 272, 38, ops)
+    band(regions, "progress", 310, 10, [])
 
 
 def keys(nav, regions, ctx):
@@ -453,6 +483,9 @@ def keys(nav, regions, ctx):
 def frame(nav, ctx):
     regions = []
     tick = ctx.get("tick", 0)
+    if ctx.get("talk"):
+        talk(nav, regions, ctx)
+        return "talk", regions
     if nav.screen == "home":
         home(nav, regions, tick)
     elif nav.screen == "voice":
