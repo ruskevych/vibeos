@@ -251,13 +251,17 @@ export async function buildApp({
     devices.set(id, { id, ip: req.ip, lastSeen: now().toISOString() });
     const at = now();
     const summary = deviceSummary(store.listSessions(), at);
-    // `q`: id of a question the device can answer for that session (ADR-015).
-    // `actions`: pending execute actions the K10 can confirm with a hold (ADR-017, ADR-024).
+    // `q`: id of a question the device can answer for that session (ADR-015); `qe`: seconds
+    // left to answer it. `actions`: pending execute actions the K10 can confirm with a hold
+    // (ADR-017, ADR-024).
     return {
       ...summary,
       questions: questions.list().length,
       actions: deviceActions(orch.actions.list(at, { status: 'pending', limit: 20 }), at),
-      sessions: summary.sessions.map((s) => ({ ...s, q: questions.forSession(s.k) })),
+      sessions: summary.sessions.map((s) => {
+        const q = questions.forSession(s.k);
+        return { ...s, q, qe: q ? (questions.get(q)?.expiresInS ?? 0) : null };
+      }),
     };
   });
 

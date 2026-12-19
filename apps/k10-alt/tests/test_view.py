@@ -75,6 +75,22 @@ class Display(unittest.TestCase):
         self.assertNotIn(250, shown)  # Older servers send no run time.
         self.assertEqual([ui.span(v) for v in (5, 60, 3599, 7200, 90000)], ["5s", "1m", "59m", "2h", "1d"])
 
+    def test_question_time_left_and_terminal_hint_after_the_window(self):
+        def labels(nav):
+            return [op[-1] for r in view.frame(nav, {})[1] for op in r[-1] if op[0] == "t"]
+
+        asked = dict(preview.stock.sess("demo", "web", "waiting_for_input", "input",
+                                        why="Question: which option?"), q="q_1", qe=200)
+        nav = preview.nav_for(dict(preview.EMPTY, questions=1, sessions=[asked]))
+        self.assertIn("QUESTION 3m left", labels(nav))
+        # The window closed: the session still waits for input, but only the terminal can answer.
+        closed = dict(asked, q=None, qe=None)
+        nav = preview.nav_for(dict(preview.EMPTY, sessions=[closed]))
+        self.assertIn("INPUT", labels(nav))
+        nav.tap("b")
+        self.assertIn("Answer in terminal", labels(nav))
+        self.assertEqual(nav.hold_label(), "Dismiss")
+
     def test_startup_is_not_a_lost_connection(self):
         nav = ui.Nav()
 

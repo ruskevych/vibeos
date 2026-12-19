@@ -158,6 +158,8 @@ def home(nav, regions, tick):
         tag, title, info = "ACTION", "Your decision", item["preview"]
     else:
         tag = "QUESTION" if kind == "question" else (item.get("att") or item["s"]).upper()
+        if kind == "question" and item.get("qe") is not None:
+            tag += "  " + ui.span(item["qe"]) + " left"
         title = item["p"]
         info = item.get("why") or task_text(item) or item["a"]
     track(ops, 169, nav.index, len(nav.track), color, nav.needed)
@@ -261,6 +263,9 @@ def session(nav, regions):
     paragraph(ops, 210, (s.get("why") if att else last) or "Nothing yet.", 2, color if att else PAPER)
     if att == "approval":
         text(ops, M, 250, "Approve only in terminal", MUTED)
+    elif att == "input" and not s.get("q"):
+        # The answer window closed: Claude now asks in its own terminal dialog.
+        text(ops, M, 250, "Answer in terminal", MUTED)
     elif "run" in s:
         text(ops, M, 250, "ran %s   /   %d events" % (ui.span(s["run"]), s.get("n", 0)), MUTED)
     band(regions, "session", 28, 244, ops)

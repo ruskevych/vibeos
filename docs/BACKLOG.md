@@ -91,6 +91,9 @@ Home and Details photos pending. Claude now strips reminder blocks from incoming
 Details showed raw `<task-notification>` text from tasks stored before that fix, and little
 else. The device summary now cleans stored tasks and adds `la` (last action), `run` and `n`;
 Details shows Task, Latest (or the reply/alert), and run time. Needs `pnpm k10:install`.
+Live test: answering from the K10 works, but took 49 s of the default 60 s window. The summary
+now sends `qe` (seconds left); Home shows it on the question card, and Details says "Answer in
+terminal" once the window closed. Use `VIBEOS_ANSWER_WINDOW_SECONDS=240` with the K10.
 
 - AC: every Beacon screen (Home, Confirm, Question/Send, Session, System, Voice) works from a
   live server over Wi-Fi with token auth. Check text fit, keys, chords and LEDs against

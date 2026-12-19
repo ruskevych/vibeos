@@ -49,6 +49,9 @@ describe('agent questions (ADR-015)', () => {
     const summary = (await app.inject({ url: '/api/device/summary', ...remote })).json();
     expect(summary.questions).toBe(1);
     expect(summary.sessions[0]).toMatchObject({ k: KEY, att: 'input', q: id });
+    // Seconds left to answer, so the K10 can show it on Home.
+    expect(summary.sessions[0].qe).toBeGreaterThan(0);
+    expect(summary.sessions[0].qe).toBeLessThanOrEqual(5); // setup() default window
 
     const view = (await app.inject({ url: `/api/questions/${id}`, ...remote })).json();
     expect(view).toMatchObject({ sessionKey: KEY, project: 'demo' });
