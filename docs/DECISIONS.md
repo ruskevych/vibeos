@@ -747,5 +747,6 @@ question (the tool) only after every `PreToolUse` hook has returned.
   `AskUserQuestion`, so the two hooks never hold the same question twice.
 - **Attention.** The observation hook maps `PermissionRequest(AskUserQuestion)` to
   `input.requested` like its `PreToolUse`, so a question shows as a question, not an approval.
-- **Not verified yet:** that the desktop app keeps its card answerable while this hook is held,
-  and an end-to-end K10 answer through it (VOS-093).
+- **Verified live 2026-12-19** (desktop app, after `hooks:install --answers`): while the server
+  held the question, the desktop card was answerable; a click there released the device copy,
+  and a K10 answer (B hold) reached Claude as the user's answer.
