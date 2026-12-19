@@ -30,6 +30,8 @@ Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 ADR-044. `installHooks` always adds the `# vibeos-k10-prompts` SessionStart echo
 (`K10_PROMPT_TEXT`). Test: `claude-code.test.ts` "K10 prompt instruction". Close once a session
 started after `pnpm hooks:install` acts on a prompt spoken on the K10 instead of refusing it.
+ADR-045 (same task): `NEXT_PROMPT_TEXT` keeps decisions out of `Next:`; they go to
+`AskUserQuestion`, which the K10 answers with one hold.
 
 ### VOS-093 · P1 · done — Keep Claude's question dialog answerable while the K10 waits · deps: VOS-091
 

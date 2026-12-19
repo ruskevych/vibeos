@@ -20,7 +20,8 @@ every session, ADR-044). Act on it as the user's request. When it needs the user
 (push, publish, delete, send), ask with `AskUserQuestion` so the K10 can answer it (ADR-015) —
 an end-of-turn summary question never reaches the device. The K10 screen is small: keep the
 `question` to one short sentence (about 80 characters), put the context in your message or the
-option descriptions, and keep labels short and free of markdown.
+option descriptions, and keep labels short and free of markdown. Never put a decision in the
+`Next:` line; ask it with `AskUserQuestion` before the turn ends (ADR-045).
 
 ## Product in one paragraph
 

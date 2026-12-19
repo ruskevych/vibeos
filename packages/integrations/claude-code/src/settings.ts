@@ -54,14 +54,18 @@ export const PERMISSION_HOOK_TIMEOUT_SECONDS = 600;
  * Opt-in next-prompt instruction (ADR-036). Claude Code's own Tab suggestion reaches no hook, so
  * a SessionStart command hook prints this fixed text, which Claude Code adds to the context at
  * startup, resume, clear and compact. Claude then ends a reply with a `Next:` line that the
- * Stop hook carries to VibeOS (normalize.ts splitNextPrompt). Static text, nothing interpolated.
+ * Stop hook carries to VibeOS (normalize.ts splitNextPrompt). Decisions never go in it (ADR-045).
+ * Static text, nothing interpolated.
  */
 export const NEXT_PROMPT_MARKER = '# vibeos-next-prompt';
 export const NEXT_PROMPT_TEXT =
   'VibeOS: when you finish a turn and the user will likely reply, end your reply with one last ' +
   'line "Next: <the prompt the user would most likely send next>", written as the user would ' +
   'type it, plain text, under 100 characters. Leave the line out when there is no clear next ' +
-  'step. Nothing comes after it.';
+  'step. Nothing comes after it. Never put a decision in it (push, publish, delete, send, merge, ' +
+  'approve): sent from the K10 it arrives as a message that cannot approve anything, so the ' +
+  'decision would be asked twice. Ask a pending decision with AskUserQuestion before the turn ' +
+  'ends instead; the K10 answers that dialog directly.';
 
 /**
  * K10 prompt instruction (ADR-044). Prompts delivered through the session inbox (ADR-027) arrive

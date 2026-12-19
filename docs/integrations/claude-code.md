@@ -145,6 +145,7 @@ transcript (only `claude -p --prompt-suggestions` / the SDK emit it). `pnpm hook
 --next-prompt` instead adds a SessionStart `command` hook (`echo '<NEXT_PROMPT_TEXT>' #
 vibeos-next-prompt`) whose stdout Claude Code adds as context. Claude then ends a reply with
 `Next: <prompt>`; the Stop mapping moves that last line from the summary to `payload.next`.
+Decisions (push, delete, …) never go in it; Claude asks them with `AskUserQuestion` (ADR-045).
 Not yet observed in a live interactive session.
 
 ## K10 prompt instruction (ADR-044)

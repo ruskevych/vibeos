@@ -354,6 +354,9 @@ describe('settings merge', () => {
     expect(handler.type).toBe('command');
     expect(handler.command).toBe(`echo '${NEXT_PROMPT_TEXT}' # vibeos-next-prompt`);
     expect(NEXT_PROMPT_TEXT).not.toContain("'"); // stays inside the single-quoted echo
+    // ADR-045: a decision sent as a K10 suggestion would be asked twice; it goes to the dialog.
+    expect(NEXT_PROMPT_TEXT).toContain('Never put a decision in it');
+    expect(NEXT_PROMPT_TEXT).toContain('AskUserQuestion');
     expect(installHooks(withNext, url, { nextPrompt: true })).toEqual(withNext);
     expect(installHooks(withNext, url)).toEqual(installHooks(existing, url));
     expect(uninstallHooks(withNext)).toEqual(existing);

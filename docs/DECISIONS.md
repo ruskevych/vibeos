@@ -813,3 +813,15 @@ replies sent from the K10.
 - Not considered: making the message look typed (keystroke injection into the window). That
   would get around Claude Code's provenance label, which is a safety boundary VibeOS does not own.
 - Sessions pick it up at their next start, resume, clear or compact after `pnpm hooks:install`.
+
+### ADR-045 Decisions never go in the `Next:` line (2026-12-19)
+
+Amends ADR-036. A reply ended with `Next: Push it`. The K10 offered it as Send suggestion, the
+owner held B, and it arrived as an inbox message (ADR-027), which cannot approve a push
+(ADR-044). Claude then asked again with `AskUserQuestion`, so the owner had to answer the same
+decision twice. The desktop app's own next-step buttons reach no hook, so the K10 cannot press them.
+
+- `NEXT_PROMPT_TEXT` now says: never put a decision (push, publish, delete, send, merge,
+  approve) in the `Next:` line. Ask a pending decision with `AskUserQuestion` before the turn
+  ends; the K10 answers that dialog directly (ADR-015/042), with one B hold.
+- `Next:` stays for ordinary follow-up requests ("Run the tests", "Show me the diff").
