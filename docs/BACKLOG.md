@@ -326,6 +326,10 @@ Keep the full project name, scroll clipped lines within their bounds and preserv
 
 ## Done
 
+- VOS-095 Whisper's non-speech labels are not prompts: `cleanTranscript()` drops `(static)`,
+  `(indistinct chatter)`, `*music*` and `[BLANK_AUDIO]`, so a clip without words gets 422 "No
+  speech heard." and the K10 shows "Not sent". A K10 dictation was delivered as "(static)" on
+  2026-12-19.
 - VOS-094 Talk rewritten (ADR-043): records into a RAM buffer allocated at boot instead of
   flash (the flash loop dropped ~12% of the audio and blocked ~1 s per second spoken after
   release), uploads header + PCM from RAM (`vibeos_client.post_pcm`), 0.8 s B hold on Talk,

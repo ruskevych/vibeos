@@ -53,6 +53,18 @@ export class SayTts implements TextToSpeech {
 }
 
 /**
+ * Drop whisper's non-speech labels: `[BLANK_AUDIO]`, `(static)`, `(indistinct chatter)`,
+ * `*music*`. A clip with no words then comes back empty, so `/api/voice/prompt` answers
+ * "No speech heard." instead of proposing the label as the user's prompt (VOS-095).
+ */
+export function cleanTranscript(stdout: string): string {
+  return stdout
+    .replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * Speech-to-text through a local command configured in `.env` (e.g. whisper.cpp):
  * `VIBEOS_STT_COMMAND="/opt/homebrew/bin/whisper-cli -m /models/ggml-base.en.bin -nt -np -f {wav}"`.
  * Split on whitespace, `{wav}` replaced by the temp file path; run without a shell. The command
@@ -74,10 +86,7 @@ export class CommandStt implements SpeechToText {
       writeFileSync(file, wav, { mode: 0o600 });
       const [bin, ...args] = this.#argv.map((a) => (a === '{wav}' ? file : a));
       const { stdout } = await this.#exec(bin!, args, { timeout: 60_000 });
-      return stdout
-        .replace(/\[[^\]]*\]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      return cleanTranscript(stdout);
     });
   }
 }
