@@ -136,6 +136,17 @@ def extras():
     n.choice = len(n.current()["options"])
     n.tap("b")
     yield "terminal", n, {}
+    # A long question (photographed on the K10): its reading page previews the options.
+    long_q = dict(QUESTION["questions"][0], header="Suggestion", question=(
+        "VibeOS can't see Claude Code's Tab suggestion in your open sessions. Hooks, the status line "
+        "and the transcript don't carry it; it lives only in Claude Code's memory. Only `claude -p "
+        "--prompt-suggestions` (the SDK stream) sends it. Which fallback should VibeOS build for the "
+        "K10 suggested answer?"))
+    n = nav_for(BUSY)
+    n.ask(dict(QUESTION, expiresInS=200, questions=[long_q]))
+    yield "question-long", copy.deepcopy(n), {}
+    n.tap("b")
+    yield "question-long-options", n, {}
     n = nav_for(BUSY)
     n.listen()
     n.recorded(2400)

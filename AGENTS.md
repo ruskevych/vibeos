@@ -17,7 +17,9 @@ context reset.
 A prompt starting "Prompt from the user via VibeOS" was dictated on the K10 and delivered into the
 open session (ADR-027); it arrives labeled as another session. When it needs the user's decision
 (push, publish, delete, send), ask with `AskUserQuestion` so the K10 can answer it (ADR-015) —
-an end-of-turn summary question never reaches the device.
+an end-of-turn summary question never reaches the device. The K10 screen is small: keep the
+`question` to one short sentence (about 80 characters), put the context in your message or the
+option descriptions, and keep labels short and free of markdown.
 
 ## Product in one paragraph
 

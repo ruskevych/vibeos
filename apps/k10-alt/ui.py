@@ -333,7 +333,7 @@ class Nav:
 
     def ask(self, question):
         self.home()
-        self.question = question
+        self.question = plain_question(question)
         self.screen = "question"
         self.read()
         if "expiresInS" in question:
@@ -534,6 +534,25 @@ class Nav:
         elif a or not self.hold_label():
             self.home()
         self.read()
+
+
+def plain(value):
+    """Drop markdown marks the K10 would draw literally: `code`, **bold**, __bold__."""
+    return (value or "").replace("`", "").replace("**", "").replace("__", "")
+
+
+def plain_question(question):
+    """A copy with plain text for display. Answers go back by option index, so nothing else changes."""
+    out = dict(question)
+    out["questions"] = []
+    for q in question["questions"]:
+        q = dict(q, question=plain(q.get("question")))
+        if q.get("header"):
+            q["header"] = plain(q["header"])
+        q["options"] = [dict(o, label=plain(o.get("label")), description=plain(o.get("description")))
+                        for o in q["options"]]
+        out["questions"].append(q)
+    return out
 
 
 def prompt_text(preview):

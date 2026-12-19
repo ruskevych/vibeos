@@ -257,7 +257,7 @@ class Display(unittest.TestCase):
         self.assertEqual(first[4], view.MINT)
         self.assertTrue(first[2] <= cursor < first[2] + 18)
         top = [op[-1] for r in view.frame(nav, {})[1] if r[0] == "top" for op in r[-1] if op[0] == "t"]
-        self.assertIn("QUESTION 3m left", top)
+        self.assertIn("vibeos / 3m left", top)  # Who asks, and the time left.
         nav.tap("a")
         self.assertEqual(next(op for op in shown(nav)[1] if op[-1] == "2. Chart.js")[4], view.MINT)
         for _ in range(4):
@@ -270,6 +270,44 @@ class Display(unittest.TestCase):
         self.assertEqual(texts[:3], ["Library", "Submit", "Review your answers"])
         self.assertEqual(texts[3:5], ["Library", "Chart.js"])
         self.assertEqual(texts[-2:], ["A edits the last answer", "Hold B to send these answers"])
+
+    def test_question_text_is_plain_and_names_the_asking_project(self):
+        q = dict(preview.QUESTION["questions"][0], header="**Lib**",
+                 question="Use `uPlot` or **Chart.js**?",
+                 options=[{"label": "`uPlot`", "description": "Run `pnpm add uplot`."}])
+        nav = preview.nav_for(preview.BUSY)
+        nav.ask(dict(preview.QUESTION, project="landing-page-c94987", expiresInS=200, questions=[q]))
+        name, regions = view.frame(nav, {})
+        texts = [op[-1] for r in regions for op in r[-1] if op[0] == "t"]
+        self.assertIn("Use uPlot or Chart.js?", texts)
+        self.assertIn("1. uPlot", texts)
+        self.assertIn("Run pnpm add uplot.", texts)
+        self.assertIn("Lib", texts)
+        self.assertFalse([t for t in texts if "`" in t or "**" in t])
+        title = next(op[-1] for r in regions if r[0] == "top" for op in r[-1] if op[0] == "t")
+        self.assertTrue(title.endswith("... / 3m left"), title)  # A long name is cut, never the time.
+        self.assertLessEqual(view.width(title), view.TITLE_END - view.M)
+        self.assertEqual(preview.QUESTION["questions"][0]["question"],
+                         preview.QUESTION["questions"][0]["question"].replace("`", ""))
+        self.assertIsNot(nav.question, preview.QUESTION)  # The fixture is not modified.
+
+    def test_last_reading_page_previews_the_options(self):
+        photo = ("VibeOS can't see Claude Code's Tab suggestion in your open sessions. Hooks, the status "
+                 "line and the transcript don't carry it; it lives only in Claude Code's memory. Only "
+                 "`claude -p --prompt-suggestions` (the SDK stream) sends it. Which fallback should VibeOS "
+                 "build for the K10 suggested answer?")
+        q = dict(preview.QUESTION["questions"][0], question=photo)  # 9 rows + 4 options: too many.
+        nav = preview.nav_for(preview.BUSY)
+        nav.ask(dict(preview.QUESTION, questions=[q]))
+        self.assertEqual((len(nav.rows), nav.body_pages()), (9, 1))
+        texts = [op[-1] for r in view.frame(nav, {})[1] if r[0] == "ask" for op in r[-1] if op[0] == "t"]
+        self.assertEqual(texts[-2:], ["Options: uPlot, Chart.js, Hand-roll...", "B shows the options"])  # One row.
+        q = dict(q, options=q["options"] * 2, question="word " * 28)  # 5 rows + 6 options.
+        nav.ask(dict(preview.QUESTION, questions=[q]))
+        self.assertEqual(nav.body_pages(), 1)
+        texts = [op[-1] for r in view.frame(nav, {})[1] if r[0] == "ask" for op in r[-1] if op[0] == "t"]
+        self.assertEqual(texts[-6:], ["1. uPlot", "2. Chart.js", "3. Hand-rolled SVG", "4. uPlot",
+                                      "+2 more", "B shows the options"])  # Several rows: a list.
 
     def test_long_question_text_is_read_before_the_list(self):
         q = dict(preview.QUESTION["questions"][0], question="word " * 80)

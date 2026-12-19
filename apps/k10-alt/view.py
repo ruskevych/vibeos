@@ -12,17 +12,22 @@ M = (W - ui.TEXT_WIDTH) // 2
 RIGHT = W - M
 
 
-def text(ops, x, y, value, color=PAPER, size=16, end=RIGHT, center=False):
-    value = " ".join(str(value).split())
-    if width(value, size) > end - x:
-        remaining = end - x - width("...", size)
+def clip(value, room, size=16):
+    """`value` cut to `room` pixels with "...", or "" when even that does not fit."""
+    if width(value, size) <= room:
+        return value
+    remaining = room - width("...", size)
+    if remaining < 0:
+        return ""
+    for i, c in enumerate(value):
+        remaining -= ui.advance(c, size)
         if remaining < 0:
-            return
-        for i, c in enumerate(value):
-            remaining -= ui.advance(c, size)
-            if remaining < 0:
-                value = value[:i].rstrip(" .") + "..."
-                break
+            return value[:i].rstrip(" .") + "..."
+    return value
+
+
+def text(ops, x, y, value, color=PAPER, size=16, end=RIGHT, center=False):
+    value = clip(" ".join(str(value).split()), end - x, size)
     if center:
         x += (end - x - width(value, size)) // 2
     if value:
@@ -59,9 +64,12 @@ def band(regions, name, y, height, ops):
     regions.append((name, 0, y, W, height, BG, ops))
 
 
+TITLE_END = 146  # The top bar title stops before the M/F marks and the link state.
+
+
 def top(nav, regions, title):
     ops = []
-    text(ops, M, 9, title, PEACH, end=146)
+    text(ops, M, 9, title, PEACH, end=TITLE_END)
     color = MINT if nav.online else ROSE
     if nav.muted or nav.focus:
         text(ops, 146, 9, ("M" if nav.muted else "") + ("F" if nav.focus else ""), GOLD, end=168)
@@ -318,10 +326,10 @@ def tabs(nav, ops):
 
 def ask(nav, regions):
     """Question and review screens laid out like Claude Code's AskUserQuestion dialog."""
-    tag = "QUESTION"
-    if nav.remaining is not None:
-        tag += "  " + ui.span((nav.remaining + 999) // 1000) + " left"
-    top(nav, regions, tag)
+    # Who asks, then the time left: the project is cut first so the time always shows.
+    left = " / %s left" % ui.span((nav.remaining + 999) // 1000) if nav.remaining is not None else ""
+    asker = nav.question.get("project") or "QUESTION"
+    top(nav, regions, clip(asker, TITLE_END - M - width(left)) + left)
     ops = []
     tabs(nav, ops)
     y = 64
@@ -344,8 +352,20 @@ def ask(nav, regions):
     reading = nav.body_pages()
     if nav.page < reading:
         size = nav.BODY_ROWS
-        for i, (_, row) in enumerate(nav.rows[nav.page * size:nav.page * size + size]):
+        shown = nav.rows[nav.page * size:nav.page * size + size]
+        for i, (_, row) in enumerate(shown):
             text(ops, M, y + 18 * i, row)
+        if nav.page + 1 == reading:
+            # The last page's spare rows preview the choices B opens, so it is never half empty.
+            labels = ["%d. %s" % (i + 1, o["label"]) for i, o in enumerate(q["options"])]
+            room = size - len(shown) - 1  # One row of space under the text.
+            if room == 1 and len(labels) > 1:
+                labels = ["Options: " + ", ".join(o["label"] for o in q["options"])]  # Clipped to fit.
+            elif room >= 1 and len(labels) > room:
+                labels = labels[:room - 1] + ["+%d more" % (len(labels) - room + 1)]
+            if room >= 1:
+                for i, label in enumerate(labels):
+                    text(ops, M + 16, y + 18 * (len(shown) + 1) + 2 + 18 * i, label, MUTED)
         hint = "B shows the options" if nav.page + 1 == reading else "B reads on"
         keyline(ops, hint if reading == 1 else "Page %d of %d / %s" % (nav.page + 1, reading, hint))
         band(regions, "ask", BODY_Y, BODY_H, ops)
