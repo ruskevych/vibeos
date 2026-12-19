@@ -266,6 +266,13 @@ under 0.6 s are dropped, `RECORD_MAX_SECONDS` (30) caps a stuck key, other firmw
 fixed `recode_sys`. Tests in `test_ui`/`test_device`. Done once recorded and sent on hardware
 (the read-only REPL probe of the mic members failed; facts are from the DFRobot source).
 
+### VOS-083 · P2 · in-progress — K10 lists only relevant sessions · deps: VOS-080
+
+ADR-034. `/api/device/summary` filters on the server with `isRelevant()` (core): attention or an
+open question always; else not ended, and running sessions until 30 min silent, others until
+15 min. Counts and indicator follow the list; the dashboard still shows everything. Tests in
+`core.test.ts` and `questions.test.ts`. Done once Home shows the shorter list on hardware.
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

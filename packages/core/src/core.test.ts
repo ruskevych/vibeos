@@ -7,6 +7,7 @@ import {
   cleanTask,
   deviceSummary,
   indicator,
+  isRelevant,
 } from './index.ts';
 
 let n = 0;
@@ -130,6 +131,58 @@ describe('device summary details', () => {
     const [row] = deviceSummary([s], new Date(s.lastActivityAt)).sessions;
     expect(row?.why.length).toBe(240);
     expect(row?.why.endsWith('…')).toBe(true);
+  });
+});
+
+describe('relevant sessions on the device (ADR-034)', () => {
+  const MIN = 60_000;
+  const after = (s: Session, ms: number) => new Date(Date.parse(s.lastActivityAt) + ms);
+  const quiet = (s: Session): Session => ({ ...s, attention: null }); // e.g. a dismissed review
+
+  it('keeps a finished or quiet session for 15 minutes', () => {
+    const done = quiet(run([ev('prompt.submitted', {}, 'd'), ev('turn.completed', {}, 'd')]));
+    expect(isRelevant(done, after(done, 14 * MIN))).toBe(true);
+    expect(isRelevant(done, after(done, 15 * MIN))).toBe(false);
+    const waiting = quiet(run([ev('input.requested', {}, 'i')]));
+    expect(isRelevant(waiting, after(waiting, 20 * MIN))).toBe(false);
+  });
+
+  it('keeps a silent working session for 30 minutes', () => {
+    const working = run([ev('prompt.submitted', {}, 'w')]);
+    expect(isRelevant(working, after(working, 29 * MIN))).toBe(true);
+    expect(isRelevant(working, after(working, 30 * MIN))).toBe(false);
+  });
+
+  it('hides ended sessions at once', () => {
+    const ended = run([ev('prompt.submitted', {}, 'e'), ev('session.ended', {}, 'e')]);
+    expect(isRelevant(ended, after(ended, 0))).toBe(false);
+  });
+
+  it('never hides a session that needs the person or has an open question', () => {
+    const review = run([ev('turn.completed', {}, 'r')]);
+    const approval = run([ev('approval.requested', {}, 'a')]);
+    const asked = quiet(run([ev('input.requested', {}, 'q')]));
+    const days = 3 * 24 * 60 * MIN;
+    expect(isRelevant(review, after(review, days))).toBe(true);
+    expect(isRelevant(approval, after(approval, days))).toBe(true);
+    expect(isRelevant(asked, after(asked, days), new Set([asked.key]))).toBe(true);
+  });
+
+  it('counts, lists and lights only relevant sessions', () => {
+    const stuck = run([ev('prompt.submitted', {}, 'stuck')]);
+    const old = quiet(run([ev('turn.completed', {}, 'old')]));
+    const asked = quiet(run([ev('input.requested', {}, 'asked')]));
+    const review = run([ev('turn.completed', {}, 'review')]);
+    const live = run([ev('prompt.submitted', {}, 'live')]);
+    const now = after(live, 45 * MIN);
+    const fresh = { ...live, lastActivityAt: now.toISOString() };
+    const sum = deviceSummary([stuck, old, asked, review, fresh], now, 12, new Set([asked.key]));
+    expect(sum.sessions.map((s) => s.k)).toEqual([review.key, asked.key, fresh.key]);
+    expect(sum.attention).toBe(1);
+    expect(sum.indicator).toBe('attention');
+    // A stuck "working" session no longer keeps the indicator on working.
+    expect(deviceSummary([stuck], now).indicator).toBe('idle');
+    expect(deviceSummary([stuck], now).active).toBe(0);
   });
 });
 

@@ -502,3 +502,24 @@ a recording should last exactly as long as both keys are held.
 - **Unchanged.** Recording only uploads audio. Nothing reaches the agent until the separate
   confirm hold of B (ADR-017/030); after the recording all queued edges are dropped, so a key
   still held does not count as that hold.
+
+### ADR-034 The K10 lists only relevant sessions (2026-12-19)
+
+The owner saw "7 sessions" on Home when only one or two mattered. Live data on 2026-12-19: of 11
+listed sessions, 1 needed the owner and 1 was working; 6 were finished and already reviewed (idle
+1–120 min) and 3 were hand-made test sessions (silent 92–108 min, one stuck in `working`). They
+stayed because a session was listed until 2 h without events (`STALE_AFTER_MS`). VibeOS's own
+calls are not the cause: the ADR-029 limits probe runs without settings, so it fires no hooks.
+
+- **Rule (server side, `isRelevant()` in `packages/core/src/summary.ts`).** Always listed: a
+  session with attention, or with an open question (ADR-015) even after its attention was
+  dismissed. Otherwise an ended session is hidden; a running one (`starting`, `working`) stays
+  until 30 min without events (`SILENT_WORK_VISIBLE_MS`); any other until 15 min
+  (`QUIET_VISIBLE_MS`). The two windows were the owner's choice.
+- **Order.** Attention queue, then open-question sessions, then the rest by last activity.
+- **Counts follow the list.** `active`, `attention` and `indicator` in `/api/device/summary` are
+  computed from the listed sessions, so a stuck session no longer keeps the LEDs on "working".
+  Pending actions are listed separately and are not filtered.
+- **Dashboard unchanged.** It is the debug UI and keeps every session and the 2 h `isActive`
+  rule; voice answers still look at all sessions.
+- **No device change.** The K10 already counts `len(sessions)` on Home.

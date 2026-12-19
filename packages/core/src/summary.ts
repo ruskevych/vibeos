@@ -16,6 +16,29 @@ export function isActive(session: Session, now: Date): boolean {
   return now.getTime() - Date.parse(session.lastActivityAt) < STALE_AFTER_MS;
 }
 
+/** A finished or quiet session stays on the device this long after its last event (ADR-034). */
+export const QUIET_VISIBLE_MS = 15 * 60 * 1000;
+/** A running session silent this long has likely died without SessionEnd (ADR-034). */
+export const SILENT_WORK_VISIBLE_MS = 30 * 60 * 1000;
+
+const RUNNING_STATUSES = new Set<string>(['starting', 'working']);
+
+/**
+ * Whether a session belongs on the device (ADR-034). Anything needing the person, or listed in
+ * `keep` (e.g. it has an open question), always does. Otherwise: not ended, and a running
+ * session heard from within 30 min, any other within 15 min.
+ */
+export function isRelevant(
+  session: Session,
+  now: Date,
+  keep: ReadonlySet<string> = new Set(),
+): boolean {
+  if (session.attention || keep.has(session.key)) return true;
+  if (session.endedAt) return false;
+  const quiet = now.getTime() - Date.parse(session.lastActivityAt);
+  return quiet < (RUNNING_STATUSES.has(session.status) ? SILENT_WORK_VISIBLE_MS : QUIET_VISIBLE_MS);
+}
+
 /** Sessions needing the user, most urgent first; ties broken by oldest first. */
 export function attentionQueue(sessions: Session[]): Session[] {
   return sessions
@@ -102,12 +125,27 @@ export function cleanTask(text: string | null): string {
 const seconds = (from: string, to: number) =>
   Math.max(0, Math.round((to - Date.parse(from)) / 1000));
 
-export function deviceSummary(sessions: Session[], now: Date, limit = 12): DeviceSummary {
-  const queue = attentionQueue(sessions);
-  const rest = sessions
-    .filter((s) => !s.attention && isActive(s, now))
-    .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
-  const ov = overview(sessions, now);
+/**
+ * Lists only relevant sessions (ADR-034); the counts and indicator describe the same set, so the
+ * device's session count matches its list. `keep`: session keys that must stay listed even
+ * without attention (open questions); they follow the attention queue.
+ */
+export function deviceSummary(
+  sessions: Session[],
+  now: Date,
+  limit = 12,
+  keep: ReadonlySet<string> = new Set(),
+): DeviceSummary {
+  const shown = sessions.filter((s) => isRelevant(s, now, keep));
+  const queue = attentionQueue(shown);
+  const rest = shown
+    .filter((s) => !s.attention)
+    .sort(
+      (a, b) =>
+        Number(keep.has(b.key)) - Number(keep.has(a.key)) ||
+        b.lastActivityAt.localeCompare(a.lastActivityAt),
+    );
+  const ov = overview(shown, now);
   return {
     v: 1,
     ts: now.toISOString(),

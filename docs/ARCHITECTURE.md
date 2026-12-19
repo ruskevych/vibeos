@@ -74,6 +74,8 @@ waiting_for_approval, completed, failed, interrupted, idle, unknown), `currentTa
 Attention priority: approval > input > error > review (completed, awaiting review). Attention is
 cleared by subsequent agent activity, by session end, or by user dismissal (`POST
 /api/sessions/:key/dismiss`; status is left unchanged). Sessions idle for 2h or ended are inactive.
+The K10 summary lists only relevant sessions (ADR-034, `isRelevant()`): attention or an open
+question always; otherwise not ended and active within 30 min (running) or 15 min (other).
 
 ## HTTP API (apps/server/src/app.ts)
 

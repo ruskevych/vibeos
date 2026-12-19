@@ -27,7 +27,8 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - Landing page: `python3 -m http.server -d site`; data in `site/content/*.js`, how-to in
   `site/README.md`; keep its feature statuses in step with this file.
 - `pnpm hooks:install` connects Claude Code; `pnpm codex-hooks:install` connects Codex.
-- K10 endpoint `GET /api/device/summary` with bearer token.
+- K10 endpoint `GET /api/device/summary` with bearer token; lists only relevant sessions
+  (VOS-083, ADR-034): needs-you always, otherwise 30 min (working) / 15 min (other) after activity.
 - Agent control (set `VIBEOS_PROJECT_ROOTS`): propose start/message/interrupt/handoff/approval →
   confirm on dashboard or K10 hold B → runs. Verified live once with `claude -p`.
 - Session detail: copyable resume command (VOS-053) and "open in terminal" (VOS-054, ADR-023,
@@ -51,7 +52,7 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - K10 panel shows bright blue for navy. [Hardware checks](../apps/k10-alt/README.md#firmware-and-verification) remain (VOS-020/022).
 - Answer hook not yet tried in an interactive terminal: the terminal likely waits while the hook
   is held (VOS-034). Codex questions are not answerable via hooks (app-server path: VOS-033).
-- No event retention; sessions without SessionEnd go inactive only after 2h.
+- No event retention; sessions without SessionEnd go inactive only after 2h (the K10 hides them sooner).
 
 **Blockers:** VOS-011 waits for real Claude permission/notification payloads. VOS-028/050 need
 Codex installed + logged in. VOS-049 needs a Slack app.

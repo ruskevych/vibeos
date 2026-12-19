@@ -299,7 +299,9 @@ export async function buildApp({
     const id = String(req.headers['x-device-id'] ?? 'unknown').slice(0, 64);
     devices.set(id, { id, ip: req.ip, lastSeen: now().toISOString() });
     const at = now();
-    const summary = deviceSummary(store.listSessions(), at);
+    // Only relevant sessions (ADR-034); one with an open question always stays listed.
+    const asked = new Set(questions.list().map((q) => q.sessionKey));
+    const summary = deviceSummary(store.listSessions(), at, 12, asked);
     // `q`: id of a question the device can answer for that session (ADR-015); `qe`: seconds
     // left to answer it. `actions`: pending execute actions the K10 can confirm with a hold
     // (ADR-017, ADR-024).

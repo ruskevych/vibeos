@@ -43,6 +43,27 @@ async function hold() {
 }
 
 describe('agent questions (ADR-015)', () => {
+  it('keeps a session with an open question on the device even after dismissal (ADR-034)', async () => {
+    await app.close();
+    store.close();
+    let clock = new Date('2026-12-19T10:00:00Z');
+    store = new Store(':memory:');
+    app = await buildApp({
+      store,
+      config: { deviceToken: TOKEN, answerWindowSeconds: 3600 },
+      now: () => clock,
+    });
+    const { hook } = await hold();
+    await app.inject({ method: 'POST', url: `/api/sessions/${encodeURIComponent(KEY)}/dismiss` });
+    clock = new Date(clock.getTime() + 20 * 60_000);
+    const summary = (await app.inject({ url: '/api/device/summary', ...remote })).json();
+    expect(summary.sessions.map((s: { k: string }) => s.k)).toEqual([KEY]);
+    expect(summary.sessions[0]).toMatchObject({ att: null });
+    expect(summary.sessions[0].q).toBeTruthy();
+    await app.inject({ method: 'POST', url: `/api/questions/${summary.sessions[0].q}/release` });
+    await hook;
+  });
+
   it('answers AskUserQuestion from the device with the documented hook body', async () => {
     const { hook, id } = await hold();
 
