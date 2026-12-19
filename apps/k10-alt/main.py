@@ -242,7 +242,7 @@ def main():
         elapsed = time.ticks_diff(now, last)
         last = now
         clip = nav.stage == "recorded"
-        dirty = nav.tick(elapsed)
+        dirty = nav.tick(elapsed, bool(keys.down or events))
         before = keys.progress(nav)
         intent = None
         # Start timing only when the edge reaches the loop, never before a blocking call.

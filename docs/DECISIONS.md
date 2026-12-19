@@ -523,3 +523,31 @@ calls are not the cause: the ADR-029 limits probe runs without settings, so it f
 - **Dashboard unchanged.** It is the debug UI and keeps every session and the 2 h `isActive`
   rule; voice answers still look at all sessions.
 - **No device change.** The K10 already counts `len(sessions)` on Home.
+
+### ADR-035 Home brings what needs the user to the front (2026-12-19)
+
+The owner's main ask for the K10: when an agent finishes or asks for something, Home should
+already show that session, without pressing A. Before this, a poll kept the selected card by
+identity and only chimed (optional) for urgent items; the new item waited somewhere in the track.
+
+- **What comes forward.** Anything that newly needs the user: a pending action, an open question,
+  and session attention of every kind (`approval`, `input`, `error` and `review`). Reviews (a
+  finished turn) count too, always, also with Focus on: the owner's choice ("yes always"). Focus
+  still only dims the review lights; Mute still only silences the chime.
+- **What is new.** `ui.needs()` gives each need an identity: action id, question id, or session
+  key plus attention kind. One not in the previous poll is an arrival, so a turn that finishes
+  after an approval is new, the same review on the next poll is not. The first poll and the poll
+  after reconnecting count nothing (Home starts at the most urgent card anyway).
+- **Several at once.** The arrival earliest in track order wins (actions, questions, then
+  sessions with attention). A later, more urgent arrival replaces a waiting one.
+- **When it may move.** `Nav.forward()` runs from `Nav.tick()` and selects the card only when:
+  the screen is Home; no key is down and no edge is queued (`main.py` passes `held`); 8 s
+  (`ui.QUIET_MS`) have passed since the user's last A on Home; no notice ("Sent to web.") is
+  showing; and the card on screen is not itself a need that comes earlier in the track. Until
+  then the arrival waits; it is dropped if it is resolved elsewhere first.
+- **Inside a flow.** Details, Question, Confirm, Voice and System never change. Back on Home, the
+  waiting arrival comes forward at once (or after a notice ends).
+- **Visible.** The speech line says why for 3 s: "web finished.", "web needs you.", "api asks
+  you." or "A request needs you."
+- **Safety unchanged (ADR-017/024).** It only changes which Home card is selected. It never opens,
+  answers, dismisses or sends; opening still takes B, sending still the confirm hold of B.

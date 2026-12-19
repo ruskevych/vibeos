@@ -278,6 +278,122 @@ class Safety(unittest.TestCase):
         self.assertEqual(ui.mood(n), "offline")
 
 
+def s(k, p, st="working", att=None, q=None):
+    return {"k": k, "a": "claude-code", "p": p, "s": st, "t": "", "att": att, "why": "", "ago": 5, "q": q}
+
+
+def poll(*sessions, actions=()):
+    return dict(EMPTY, active=len(sessions), sessions=list(sessions), actions=list(actions))
+
+
+WEB, API, DOCS = s("w", "web"), s("a", "api"), s("d", "docs")
+WEB_DONE = s("w", "web", "completed", "review")
+API_ASKS = s("a", "api", "waiting_for_approval", "approval")
+
+
+class AutoFocus(unittest.TestCase):
+    """ADR-035: Home brings an arrival that needs the user to the front by itself."""
+
+    def started(self):
+        n = nav_for(poll(DOCS, API, WEB))
+        n.tick(0)
+        self.assertEqual((n.track[n.index], n.pending), (("session", "d"), None))
+        return n
+
+    def test_finished_turn_comes_forward_with_a_line(self):
+        n = self.started()
+        self.assertFalse(n.update(poll(DOCS, API, WEB_DONE)))  # No chime for a review.
+        self.assertTrue(n.tick(20))
+        self.assertEqual((n.screen, n.item()["k"], ui.speech(n)), ("home", "w", "web finished."))
+        self.assertFalse(n.tick(20))
+        n.update(poll(DOCS, API, WEB_DONE))  # Seen before: stays where the user moves.
+        n.tap("a")
+        n.tick(ui.QUIET_MS)
+        self.assertNotEqual(n.item()["k"], "w")
+
+    def test_most_urgent_arrival_wins_and_each_kind_is_named(self):
+        n = self.started()
+        act = {"id": "x1", "preview": "Start Claude in web", "exp": 60}
+        n.update(poll(DOCS, API_ASKS, WEB_DONE, actions=[act]))
+        n.tick(0)
+        self.assertEqual((n.track[n.index], n.message), (("action", "x1"), "A request needs you."))
+        n = self.started()
+        n.update(poll(DOCS, s("a", "api", "waiting_for_input", "input", "q7"), WEB_DONE))
+        n.tick(0)
+        self.assertEqual((n.track[n.index], n.message), (("question", "q7"), "api asks you."))
+        n = self.started()
+        n.update(poll(DOCS, API_ASKS, WEB))
+        n.tick(0)
+        self.assertEqual(n.message, "api needs you.")
+
+    def test_never_moves_under_a_finger_or_right_after_a(self):
+        n = self.started()
+        n.tap("a")
+        n.update(poll(DOCS, API, WEB_DONE))
+        self.assertFalse(n.tick(ui.QUIET_MS - 1))
+        self.assertTrue(n.tick(1))
+        self.assertEqual(n.item()["k"], "w")
+        n = self.started()
+        n.update(poll(DOCS, API, WEB_DONE))
+        self.assertFalse(n.tick(5000, held=True))
+        self.assertTrue(n.tick(0))
+
+    def test_waits_outside_home_and_comes_forward_on_return(self):
+        for leave in ("tap", "hold"):
+            n = self.started()
+            n.tap("b")
+            n.update(poll(DOCS, API, WEB_DONE))
+            self.assertFalse(n.tick(10000))
+            self.assertEqual((n.screen, n.item()["k"]), ("session", "d"))
+            if leave == "tap":
+                n.tap("a")
+            else:
+                hold(n, "a")
+            self.assertTrue(n.tick(0))
+            self.assertEqual((n.screen, n.item()["k"], n.message), ("home", "w", "web finished."))
+
+    def test_lets_a_notice_finish_and_drops_what_resolved(self):
+        n = self.started()
+        n.home("Sent to docs.", "happy")
+        n.update(poll(DOCS, API, WEB_DONE))
+        self.assertFalse(n.tick(2999))
+        self.assertTrue(n.tick(1))
+        self.assertEqual(n.message, "web finished.")
+        n = self.started()
+        n.tap("b")
+        n.update(poll(DOCS, API, WEB_DONE))
+        n.update(poll(DOCS, API, WEB))  # Dismissed elsewhere before the user came back.
+        n.tap("a")
+        self.assertFalse(n.tick(0))
+        self.assertIsNone(n.pending)
+
+    def test_keeps_a_more_urgent_card_on_screen(self):
+        n = nav_for(poll(DOCS, API_ASKS, WEB))
+        self.assertEqual(n.item()["k"], "a")
+        n.update(poll(DOCS, API_ASKS, WEB_DONE))
+        self.assertFalse(n.tick(0))
+        self.assertEqual(n.item()["k"], "a")
+        n.update(poll(DOCS, API, WEB_DONE))  # The approval was answered in the terminal.
+        self.assertTrue(n.tick(0))
+        self.assertEqual(n.item()["k"], "w")
+
+    def test_only_selects_never_opens_or_sends_and_ignores_mute(self):
+        n = self.started()
+        n.muted = True
+        before = (n.screen, n.action, n.question, n.picks, n.remaining)
+        n.update(poll(DOCS, API_ASKS, WEB))
+        self.assertTrue(n.tick(0))
+        self.assertEqual((n.screen, n.action, n.question, n.picks, n.remaining), before)
+        self.assertIsNone(hold(n, "b"))  # Home has no hold: the card still needs B to open.
+
+    def test_first_poll_and_reconnect_do_not_count_as_arrivals(self):
+        n = nav_for(poll(DOCS, API, WEB_DONE))
+        self.assertIsNone(n.pending)
+        n.offline("wifi")
+        n.update(poll(DOCS, API, WEB_DONE))
+        self.assertIsNone(n.pending)
+
+
 class PromptText(unittest.TestCase):
     def test_only_a_send_preview_is_unwrapped(self):
         self.assertEqual(ui.prompt_text('Send to Claude Code (vibeos): "say: "hi""'), 'say: "hi"')

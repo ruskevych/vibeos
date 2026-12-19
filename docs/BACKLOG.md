@@ -273,6 +273,14 @@ open question always; else not ended, and running sessions until 30 min silent, 
 15 min. Counts and indicator follow the list; the dashboard still shows everything. Tests in
 `core.test.ts` and `questions.test.ts`. Done once Home shows the shorter list on hardware.
 
+### VOS-084 · P1 · in-progress — K10 Home brings what needs you to the front · deps: VOS-083
+
+ADR-035. A new action, question, approval/input/error or finished turn (review) selects its card
+on Home by itself, with a speech line ("web finished."). Only on Home, never with a key down,
+not within 8 s of the user's last A, after any notice, and never away from a more urgent card;
+arrivals during a flow come forward on return. Only changes the selection. Tests in
+`test_ui.AutoFocus`. Done once seen on hardware.
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

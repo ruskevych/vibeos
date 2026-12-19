@@ -29,6 +29,10 @@ for a larger face, less reading and a fixed place to look for the next step.
 
 **Screens.** Home includes empty and offline (retry or System). Its card shows the task, the
 reason or last tool, and `agent / ago / ran / events`; A swaps it at once (ADR-031).
+When something newly needs you (an action, a question, approval, input, error or a finished
+turn), Home selects its card by itself and the speech line says why ("web finished."). It waits
+while you are in a flow, hold a key, pressed A in the last 8 s, or look at a more urgent card,
+and it never opens or sends anything (ADR-035).
 Session shows `agent / ago / ran / events`, status, the task and Claude's reply (six rows
 between them) with hold to dismiss. Question fetches options on open, then Review
 shows the picks before sending. Confirm shows the proposed action and remaining time.
