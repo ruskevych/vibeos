@@ -238,19 +238,31 @@ def reader(nav, regions):
     band(regions, "reader", 28, 244, ops)
 
 
+LATEST = {"review": "REPLY", "approval": "APPROVAL", "input": "QUESTION", "error": "ERROR"}
+
+
 def session(nav, regions):
     top(nav, regions, "SESSION")
     s = nav.item()
+    att = s.get("att")
+    color = GOLD if att else SKY
     ops = []
     text(ops, M, 39, s["p"], PAPER, 24)
-    text(ops, M, 71, "%s   /   %ds ago" % (s["a"], s["ago"]), MUTED)
-    color = GOLD if s.get("att") else SKY
+    text(ops, M, 71, "%s   /   %s ago" % (s["a"], ui.span(s["ago"])), MUTED)
     text(ops, M, 102, s["s"].replace("_", " ").upper(), color)
     rect(ops, M, 124, RIGHT - M, 3, color)
-    paragraph(ops, 140, task_text(s) or "No task reported.", 3)
-    paragraph(ops, 199, s.get("why") or "No alerts.", 2, color)
-    if s.get("att") == "approval":
+    last = s.get("la") or ""
+    task = task_text(s)
+    if last and task[:40] == last[:40]:
+        task = ""  # The server fell back to the last action: show it once, below.
+    text(ops, M, 132, "TASK", MUTED)
+    paragraph(ops, 150, task or "No prompt recorded.", 2)
+    text(ops, M, 192, LATEST.get(att, "LATEST"), color if att else MUTED)
+    paragraph(ops, 210, (s.get("why") if att else last) or "Nothing yet.", 2, color if att else PAPER)
+    if att == "approval":
         text(ops, M, 250, "Approve only in terminal", MUTED)
+    elif "run" in s:
+        text(ops, M, 250, "ran %s   /   %d events" % (ui.span(s["run"]), s.get("n", 0)), MUTED)
     band(regions, "session", 28, 244, ops)
 
 

@@ -79,8 +79,28 @@ export interface DeviceSummary {
     att: AttentionKind | null;
     why: string;
     ago: number;
+    /** Last tool or notification, e.g. `Bash: pnpm test`. */
+    la: string;
+    /** Seconds from session start to its last activity (or end). */
+    run: number;
+    /** Events seen in the session. */
+    n: number;
   }>;
 }
+
+const INJECTED = /<(system-reminder|task-notification)>[\s\S]*?<\/\1>/g;
+
+/**
+ * Task text without blocks Claude Code injects into prompts. Tasks stored before the hook
+ * stripped them may be cut off mid-block: an unclosed leading block leaves nothing.
+ */
+export function cleanTask(text: string | null): string {
+  const rest = (text ?? '').replace(INJECTED, '').trim();
+  return /^<(system-reminder|task-notification)>/.test(rest) ? '' : rest;
+}
+
+const seconds = (from: string, to: number) =>
+  Math.max(0, Math.round((to - Date.parse(from)) / 1000));
 
 export function deviceSummary(sessions: Session[], now: Date, limit = 12): DeviceSummary {
   const queue = attentionQueue(sessions);
@@ -99,10 +119,13 @@ export function deviceSummary(sessions: Session[], now: Date, limit = 12): Devic
       a: s.agent,
       p: truncate(s.project, 24),
       s: s.status,
-      t: truncate(s.currentTask ?? s.lastAction ?? '', 80),
+      t: truncate(cleanTask(s.currentTask) || s.lastAction || '', 80),
       att: s.attention?.kind ?? null,
       why: truncate(s.attention?.reason ?? '', 60),
-      ago: Math.max(0, Math.round((now.getTime() - Date.parse(s.lastActivityAt)) / 1000)),
+      ago: seconds(s.lastActivityAt, now.getTime()),
+      la: truncate(s.lastAction ?? '', 60),
+      run: seconds(s.startedAt, Date.parse(s.endedAt ?? s.lastActivityAt)),
+      n: s.eventCount,
     })),
   };
 }

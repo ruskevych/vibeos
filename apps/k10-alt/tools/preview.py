@@ -95,6 +95,12 @@ def extras():
         if name == "session-long-title":
             n.tap("b")
         yield name, n, {}
+    details = dict(stock.sess("demo:3", "landing-page-c94987", "completed", ago=1330,
+                              t="Make the hero section data-driven."),
+                   la="Bash: pnpm test", run=840, n=132)
+    n = nav_for(dict(EMPTY, active=1, sessions=[details]))
+    n.tap("b")
+    yield "session-details", n, {}
     n = nav_for(ACTION)
     n.tap("b")
     n.tap("a")

@@ -88,6 +88,9 @@ stdio JSON-RPC client: `thread/list` for discovery, feed
 with token auth, advances with A and opens Details with B. Measured both LVGL fonts over USB.
 Uploaded pixel-based clipping and wrapping. All 190 installed advances matched LVGL.
 Home and Details photos pending. Claude now strips reminder blocks from incoming prompts.
+Details showed raw `<task-notification>` text from tasks stored before that fix, and little
+else. The device summary now cleans stored tasks and adds `la` (last action), `run` and `n`;
+Details shows Task, Latest (or the reply/alert), and run time. Needs `pnpm k10:install`.
 
 - AC: every Beacon screen (Home, Confirm, Question/Send, Session, System, Voice) works from a
   live server over Wi-Fi with token auth. Check text fit, keys, chords and LEDs against

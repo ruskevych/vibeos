@@ -117,6 +117,14 @@ def width(value, size=16):
     return total
 
 
+def span(seconds):
+    """Compact duration: 45s, 22m, 3h, 2d."""
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= size:
+            return "%d%s" % (seconds // size, unit)
+    return "%ds" % seconds
+
+
 def lines(value):
     """Wrap at word boundaries, splitting long tokens without losing review text."""
     out, row, used = [], "", 0

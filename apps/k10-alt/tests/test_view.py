@@ -44,16 +44,36 @@ class Display(unittest.TestCase):
     def test_truncated_legacy_task_markup_on_home_and_details(self):
         for task, home, details in (
             ("<task-notification>\\n<task-id>demo...", "Background task update", "Background task update"),
-            (" <system-reminder>Linked...", "claude-code", "No task reported."),
+            (" <system-reminder>Linked...", "claude-code", "No prompt recorded."),
             ("Review <button> labels", "Review <button> labels", "Review <button> labels"),
         ):
             session = preview.stock.sess("demo", "web", "completed", t=task)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
-            for y, expected in ((234, home), (140, details)):
+            for y, expected in ((234, home), (150, details)):
                 rows = [op[-1] for r in view.frame(nav, {})[1] for op in r[-1]
                         if op[0] == "t" and op[2] == y]
                 self.assertEqual(rows, [expected])
                 nav.tap("b")
+
+    def test_details_show_task_latest_activity_and_run_time(self):
+        def rows(**fields):
+            session = dict(preview.stock.sess("demo", "web", "completed", ago=1330), **fields)
+            nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
+            nav.tap("b")
+            name, regions = view.frame(nav, {})
+            self.assertEqual(name, "session")
+            return {op[2]: op[-1] for r in regions for op in r[-1] if op[0] == "t" and op[2] >= 71}
+
+        shown = rows(t="Fix the layout", la="Bash: pnpm test", run=840, n=132)
+        self.assertEqual(shown[71], "claude-code / 22m ago")
+        self.assertEqual((shown[132], shown[150]), ("TASK", "Fix the layout"))
+        self.assertEqual((shown[192], shown[210]), ("LATEST", "Bash: pnpm test"))
+        self.assertEqual(shown[250], "ran 14m / 132 events")
+        # The server falls back to the last action when no prompt is known: show it once.
+        shown = rows(t="Bash: pnpm test", la="Bash: pnpm test", att="review", why="All green.")
+        self.assertEqual((shown[150], shown[192], shown[210]), ("No prompt recorded.", "REPLY", "All green."))
+        self.assertNotIn(250, shown)  # Older servers send no run time.
+        self.assertEqual([ui.span(v) for v in (5, 60, 3599, 7200, 90000)], ["5s", "1m", "59m", "2h", "1d"])
 
     def test_startup_is_not_a_lost_connection(self):
         nav = ui.Nav()

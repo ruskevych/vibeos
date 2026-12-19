@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent, EventType, Session } from './index.ts';
-import { agentEventSchema, applyEvent, attentionQueue, deviceSummary, indicator } from './index.ts';
+import {
+  agentEventSchema,
+  applyEvent,
+  attentionQueue,
+  cleanTask,
+  deviceSummary,
+  indicator,
+} from './index.ts';
 
 let n = 0;
 function ev(
@@ -89,6 +96,32 @@ describe('summaries', () => {
     expect(sum.attention).toBe(1);
     expect(sum.indicator).toBe('attention');
     expect(sum.sessions[0]?.att).toBe('input');
+  });
+});
+
+describe('device summary details', () => {
+  it('hides injected prompt blocks, including ones cut off when stored', () => {
+    expect(cleanTask('<task-notification> <task-id>b6ox</task-id> <tool-use-id>toolu_01…')).toBe(
+      '',
+    );
+    expect(cleanTask('<system-reminder>Linked</system-reminder> Fix the layout')).toBe(
+      'Fix the layout',
+    );
+    expect(cleanTask('Review <button> labels')).toBe('Review <button> labels');
+    expect(cleanTask(null)).toBe('');
+  });
+
+  it('falls back to the last action and reports run time and event count', () => {
+    const s = run([
+      ev('session.started'),
+      ev('prompt.submitted', { text: '<system-reminder> The session "x" finished…' }),
+      ev('tool.completed', { summary: 'Bash: pnpm test' }),
+      ev('turn.completed', { summary: 'All green.' }),
+    ]);
+    const now = new Date(Date.parse(s.lastActivityAt) + 90_000);
+    const [row] = deviceSummary([s], now).sessions;
+    expect(row).toMatchObject({ t: 'Bash: pnpm test', la: 'Bash: pnpm test', ago: 90, n: 4 });
+    expect(row?.run).toBe(3);
   });
 });
 
