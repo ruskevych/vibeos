@@ -82,13 +82,16 @@ hook is still pending (assumed: no, hooks run "before processing the tool call",
 waits); what happens to a late hook answer if the user already answered (assumed impossible for
 the same reason); the SDK-only `response` field via hooks.
 
-**What VibeOS does:** `pnpm hooks:install --answers` adds one extra group, `PreToolUse` with
-`matcher: "AskUserQuestion"` → `http://127.0.0.1:7420/hooks/claude-code/ask`, `timeout: 300`.
-The server holds that request for at most `VIBEOS_ANSWER_WINDOW_SECONDS` (default 60, max 280)
-while the question is shown on the K10 and dashboard. An answer → `200` with the JSON above. No
-answer, "answer in terminal", the hook connection closing, or server shutdown → `204` (no
-decision), so Claude shows its own dialog as usual. The observation hook maps
-`PreToolUse(AskUserQuestion)` to `input.requested`, so the question shows as attention either way.
+**What VibeOS does (ADR-042):** `pnpm hooks:install --answers` adds one extra group,
+`PermissionRequest` with `matcher: "AskUserQuestion"` → `http://127.0.0.1:7420/hooks/claude-code/ask`,
+`timeout: 300` (until ADR-042 it was `PreToolUse`, which greyed out the dialog while held). The
+server holds that request for at most `VIBEOS_ANSWER_WINDOW_SECONDS` (default 60, max 280) while
+the question is shown on the K10 and dashboard; Claude's own dialog stays answerable. An answer →
+`200` with `decision {behavior: "allow", updatedInput: {questions, answers}}`. No answer, "answer in
+terminal", an answer in Claude's dialog first (its `PostToolUse`, or the turn ending), the hook
+connection closing, or server shutdown → `204` (no decision). A `PreToolUse` from an older install
+is answered `204` at once. The observation hook maps `PreToolUse(AskUserQuestion)` and
+`PermissionRequest(AskUserQuestion)` to `input.requested`, so the question shows as attention.
 
 ## Answering permission prompts (ADR-040, VOS-091)
 

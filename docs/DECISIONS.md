@@ -93,7 +93,7 @@ an async command hook that forwards stdin to `POST /hooks/codex` on loopback (VO
 app-server client is secondary, for threads VibeOS starts and for `thread/list` discovery
 (VOS-014). Neither channel ever answers approval requests.
 
-### ADR-015 Answer agent questions from the K10 and dashboard (2026-12-18) — permission scope superseded by ADR-040
+### ADR-015 Answer agent questions from the K10 and dashboard (2026-12-18) — permission scope superseded by ADR-040, hook event by ADR-042
 
 Supersedes the "always answer `204` with no body" rule of ADR-006 **for one new endpoint only**
 (`POST /hooks/claude-code/ask`). Research: `docs/integrations/claude-code.md` and `codex.md`.
@@ -719,3 +719,33 @@ like an action that did nothing.
   hold there sends it (ADR-017/024). Why a single key is acceptable here: ADR-033 required both
   keys so a pocket squeeze never records. On Talk, the button has to be selected first and B
   held for 1.5 s, so it is still a deliberate gesture.
+
+### ADR-042 Answer AskUserQuestion from a PermissionRequest hook so the dialog stays usable (2026-12-19)
+
+Supersedes ADR-015's hook event and its "known cost". The owner could not answer a question in
+the Claude desktop app while the K10 offered it: the card was greyed out until the K10 answered
+or the window expired. Cause: the answer hook was a `PreToolUse` hook, and Claude Code shows the
+question (the tool) only after every `PreToolUse` hook has returned.
+
+- **Event.** `pnpm hooks:install --answers` adds `PermissionRequest` with `matcher:
+"AskUserQuestion"` → `/hooks/claude-code/ask` (timeout 300 s) instead of `PreToolUse`. A
+  `PermissionRequest` is held while Claude's own dialog stays answerable (ADR-040, verified in a
+  terminal with 2.1.170). The desktop app fires it for `AskUserQuestion` (captured payload:
+  `fixtures/ask-user-question.permission-request.desktop.json`).
+- **Answer body.** `decision {behavior: "allow", updatedInput: {…original input, answers}}`, the
+  documented form for `AskUserQuestion` ("needs `updatedInput`"). Never `updatedPermissions`,
+  rules, modes or `interrupt`. Everything else in ADR-015 is unchanged: only a person's answer on
+  the K10 or dashboard, the same window (`VIBEOS_ANSWER_WINDOW_SECONDS`), no default answer, `204`
+  for every other outcome.
+- **Whichever answers first.** An answer in Claude's dialog runs the tool; its `PostToolUse` (or
+  `PostToolUseFailure`) for `AskUserQuestion`, or the turn ending, releases the K10/dashboard copy
+  (`settledQuestion`), and a late device answer gets `409`. A dialog answer carries `answers` in
+  `tool_input`, so the session is matched, not the input.
+- **Older installs.** A `PreToolUse` reaching `/ask` is ingested and answered `204` at once,
+  never held, so it no longer greys out the dialog; the K10 can answer again after re-running
+  `pnpm hooks:install --answers`. `/hooks/claude-code/permission` still answers `204` at once for
+  `AskUserQuestion`, so the two hooks never hold the same question twice.
+- **Attention.** The observation hook maps `PermissionRequest(AskUserQuestion)` to
+  `input.requested` like its `PreToolUse`, so a question shows as a question, not an approval.
+- **Not verified yet:** that the desktop app keeps its card answerable while this hook is held,
+  and an end-to-end K10 answer through it (VOS-093).

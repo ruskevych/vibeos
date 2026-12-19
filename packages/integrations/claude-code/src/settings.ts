@@ -34,8 +34,9 @@ export const HOOK_EVENTS = [
 export const HOOK_TIMEOUT_SECONDS = 2;
 
 /**
- * Opt-in answer hook (ADR-015): PreToolUse for AskUserQuestion only. The server holds it for at
- * most its answer window (≤ 280 s), so this timeout is only a backstop; a timeout is non-blocking.
+ * Opt-in answer hook (ADR-015, event per ADR-042): PermissionRequest for AskUserQuestion only, so
+ * Claude's own question dialog stays answerable while the server holds it for at most its answer
+ * window (≤ 280 s). This timeout is only a backstop; a timeout renders no decision.
  */
 export const ASK_HOOK_PATH = `${HOOK_PATH}/ask`;
 export const ASK_HOOK_MATCHER = 'AskUserQuestion';
@@ -97,7 +98,7 @@ function strip(settings: Json): Json {
 
 /**
  * `url` is the observation endpoint (`…/hooks/claude-code`). With `answers`, also add the
- * AskUserQuestion answer hook at `${url}/ask`; with `approvals`, the PermissionRequest hook at
+ * AskUserQuestion answer hook (PermissionRequest) at `${url}/ask`; with `approvals`, the PermissionRequest hook at
  * `${url}/permission`; with `nextPrompt`, the SessionStart instruction for a `Next:` line.
  * Without an option, its previous hook is removed.
  */
@@ -116,8 +117,8 @@ export function installHooks(
     ];
   }
   if (opts.answers) {
-    hooks.PreToolUse = [
-      ...(hooks.PreToolUse ?? []),
+    hooks.PermissionRequest = [
+      ...(hooks.PermissionRequest ?? []),
       {
         matcher: ASK_HOOK_MATCHER,
         hooks: [{ type: 'http', url: `${url}/ask`, timeout: ASK_HOOK_TIMEOUT_SECONDS }],

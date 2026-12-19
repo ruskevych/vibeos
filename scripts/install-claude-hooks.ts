@@ -94,7 +94,7 @@ console.log(
     ? `Removed VibeOS hooks from ${settingsPath}`
     : `Installed VibeOS hooks (${HOOK_EVENTS.length} events -> ${url}) in ${settingsPath}\n` +
         (values.answers
-          ? `AskUserQuestion answer hook -> ${url}/ask (answer window: VIBEOS_ANSWER_WINDOW_SECONDS)\n`
+          ? `AskUserQuestion answer hook (PermissionRequest) -> ${url}/ask (answer window: VIBEOS_ANSWER_WINDOW_SECONDS)\n`
           : '') +
         (values.approvals
           ? `Permission hook -> ${url}/permission (allow/deny from K10/dashboard; the terminal ` +

@@ -6,7 +6,7 @@ import { Store } from '../src/db/store.ts';
 
 const TOKEN = 'test-token-0123456789abcdef';
 /** Docs-shaped AskUserQuestion PreToolUse payload (not a live capture). */
-const ask = JSON.parse(
+const askPre = JSON.parse(
   readFileSync(
     new URL(
       '../../../packages/integrations/claude-code/fixtures/ask-user-question.from-docs.json',
@@ -15,6 +15,9 @@ const ask = JSON.parse(
     'utf8',
   ),
 ) as Record<string, unknown>;
+/** The same question as the PermissionRequest the answer hook holds (ADR-042): no tool_use_id. */
+const ask: Record<string, unknown> = { ...askPre, hook_event_name: 'PermissionRequest' };
+delete ask.tool_use_id;
 const KEY = 'claude-code:11111111-2222-3333-4444-555555555555';
 const remote = { remoteAddress: '192.168.1.50', headers: { authorization: `Bearer ${TOKEN}` } };
 
@@ -102,9 +105,11 @@ describe('agent questions (ADR-015)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'allow',
-        updatedInput: { answers: { 'Which framework?': 'Vue', 'Which extras?': 'Tests, Lint' } },
+        hookEventName: 'PermissionRequest',
+        decision: {
+          behavior: 'allow',
+          updatedInput: { answers: { 'Which framework?': 'Vue', 'Which extras?': 'Tests, Lint' } },
+        },
       },
     });
 
@@ -142,10 +147,54 @@ describe('agent questions (ADR-015)', () => {
       url: `/api/questions/${id}/answer`,
       payload: { answers: [{ text: 'Svelte' }, { option: 1 }] },
     });
-    expect((await hook).json().hookSpecificOutput.updatedInput.answers).toEqual({
+    expect((await hook).json().hookSpecificOutput.decision.updatedInput.answers).toEqual({
       'Which framework?': 'Svelte',
       'Which extras?': 'Lint',
     });
+  });
+
+  it('never holds a PreToolUse from an older install: the dialog waits for it (ADR-042)', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/hooks/claude-code/ask',
+      payload: askPre,
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    expect((await app.inject({ url: '/api/questions' })).json()).toEqual([]);
+    // Still ingested as input attention.
+    expect((await app.inject({ url: `/api/sessions/${KEY}` })).json().session.attention.kind).toBe(
+      'input',
+    );
+  });
+
+  it("lets go when Claude's own dialog answered first, or the turn ended (ADR-042)", async () => {
+    const { hook, id } = await hold();
+    const post = {
+      session_id: ask.session_id,
+      cwd: ask.cwd,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'AskUserQuestion',
+      tool_use_id: 'toolu_01AskFromDocs000000000000',
+      tool_input: { ...(ask.tool_input as object), answers: { 'Which framework?': 'React' } },
+      tool_response: {},
+    };
+    const seen = await app.inject({ method: 'POST', url: '/hooks/claude-code', payload: post });
+    expect(seen.statusCode).toBe(204);
+    const res = await hook;
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    const late = await app.inject({
+      method: 'POST',
+      url: `/api/questions/${id}/answer`,
+      payload: { answers: [{ option: 0 }, { option: 0 }] },
+    });
+    expect(late.statusCode).toBe(409);
+
+    const again = await hold();
+    const stop = { session_id: ask.session_id, cwd: ask.cwd, hook_event_name: 'Stop' };
+    await app.inject({ method: 'POST', url: '/hooks/claude-code', payload: stop });
+    expect((await again.hook).statusCode).toBe(204);
   });
 
   it('releases to the terminal with an empty 204 (no decision)', async () => {

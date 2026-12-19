@@ -66,6 +66,16 @@ export function splitNextPrompt(reply: string): { text: string; next?: string } 
   return { text: lines.slice(0, -1).join('\n').trim(), next: parsed.data };
 }
 
+/** Claude is about to show a question dialog: the user is needed (ADR-015). */
+function askedQuestion(tool: string, input: unknown) {
+  const first = (input as { questions?: { question?: unknown }[] } | undefined)?.questions?.[0]
+    ?.question;
+  return {
+    type: 'input.requested' as const,
+    payload: { tool, summary: truncate(redact(`Question: ${s(first) ?? 'input'}`), 120) },
+  };
+}
+
 function mapHook(h: HookInput): { type: EventType; payload: Record<string, unknown> } {
   const tool = s(h.tool_name) ?? 'tool';
   switch (h.hook_event_name) {
@@ -85,15 +95,7 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
       };
     }
     case 'PreToolUse':
-      if (tool === 'AskUserQuestion') {
-        // Claude is about to show a question dialog: the user is needed (ADR-015).
-        const first = (h.tool_input as { questions?: { question?: unknown }[] } | undefined)
-          ?.questions?.[0]?.question;
-        return {
-          type: 'input.requested',
-          payload: { tool, summary: truncate(redact(`Question: ${s(first) ?? 'input'}`), 120) },
-        };
-      }
+      if (tool === 'AskUserQuestion') return askedQuestion(tool, h.tool_input);
       return { type: 'tool.started', payload: { tool, summary: describeTool(tool, h.tool_input) } };
     case 'PostToolUse':
       return {
@@ -110,6 +112,8 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
         },
       };
     case 'PermissionRequest':
+      // The desktop app asks permission for its question dialog too: still a question (ADR-042).
+      if (tool === 'AskUserQuestion') return askedQuestion(tool, h.tool_input);
       return {
         type: 'approval.requested',
         payload: { tool, summary: describeTool(tool, h.tool_input) },

@@ -124,7 +124,8 @@ const settledSchema = z
   })
   .passthrough();
 
-const TURN_ENDS = new Set(['Stop', 'StopFailure', 'UserPromptSubmit', 'SessionEnd']);
+/** Hook events after which no tool call of that turn is still waiting on the user. */
+export const TURN_ENDS = new Set(['Stop', 'StopFailure', 'UserPromptSubmit', 'SessionEnd']);
 
 /**
  * What an observation hook payload says about held permission prompts: one call ran or failed

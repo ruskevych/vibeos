@@ -8,7 +8,7 @@ import { resolveAnswers, truncate } from '@vibeos/core';
  * other outcome releases it so the agent falls back to its own UI. Nothing here is persisted:
  * a server restart drops the held connections, which the agent treats as "no decision".
  */
-export type ReleaseReason = 'timeout' | 'terminal' | 'cancelled' | 'shutdown';
+export type ReleaseReason = 'timeout' | 'terminal' | 'cancelled' | 'settled' | 'shutdown';
 
 export type Outcome =
   | { kind: 'answered'; answers: ResolvedAnswer[]; source: string }
@@ -106,6 +106,15 @@ export class QuestionBroker {
 
   releaseAll(reason: ReleaseReason): void {
     for (const id of [...this.#pending.keys()]) this.release(id, reason);
+  }
+
+  /**
+   * Claude's own dialog answered first, or the session's turn ended (ADR-042): its questions are
+   * no longer the device's to answer.
+   */
+  settle(sessionKey: string): void {
+    for (const p of [...this.#pending.values()])
+      if (p.sessionKey === sessionKey) this.release(p.id, 'settled');
   }
 
   /** Whether a question is pending, was recently answered/released, or is unknown. */

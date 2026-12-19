@@ -23,6 +23,7 @@ import {
   parsePermissionRequest,
   permissionHookDecision,
   settledPermission,
+  settledQuestion,
   statusLineText,
   validInboxPath,
 } from '@vibeos/claude-code';
@@ -175,7 +176,7 @@ export async function buildApp({
   /**
    * Agent observation hook targets (loopback only). Always answer 204 with an empty body so these
    * hooks can never block or alter the agent (Claude reads a JSON body as a hook decision; Codex's
-   * curl forwarder discards output anyway). The only endpoint that may answer is `/ask` below.
+   * curl forwarder discards output anyway). Only `/ask` and `/permission` below may answer.
    */
   const hookRoute = (
     agent: string,
@@ -199,6 +200,9 @@ export async function buildApp({
     // The terminal answered a held permission prompt first, or the turn is over (ADR-040).
     const settled = settledPermission(raw);
     if (settled) permissions.settle(sessionKey('claude-code', settled.sessionId), settled.callKey);
+    // Claude's own question dialog answered first, or the turn is over (ADR-042).
+    const asked = settledQuestion(raw);
+    if (asked) questions.settle(sessionKey('claude-code', asked.sessionId));
     if (!claudeInbox) return;
     const header = headers[INBOX_HEADER];
     if (event.eventType === 'session.ended') {
@@ -222,10 +226,12 @@ export async function buildApp({
 
   /**
    * Claude Code AskUserQuestion answer hook (ADR-015, opt-in via `hooks:install --answers`).
-   * Holds the request while the question is offered on the K10/dashboard. Replies 200 with the
-   * documented PreToolUse `allow` + `updatedInput.answers` body ONLY after a person answered;
-   * every other outcome (window expired, "answer in terminal", hook connection closed, shutdown,
-   * any other tool or payload) replies 204 = no decision, and Claude shows its own dialog.
+   * A PermissionRequest is held while the question is offered on the K10/dashboard; Claude's own
+   * dialog stays answerable meanwhile (ADR-042). Replies 200 with the documented `allow` +
+   * `updatedInput.answers` body ONLY after a person answered; every other outcome (window
+   * expired, "answer in terminal", the dialog answered first, hook connection closed, shutdown,
+   * any other tool or payload) replies 204 = no decision. A PreToolUse from an older install is
+   * never held: Claude shows the dialog only after PreToolUse hooks return.
    */
   app.post('/hooks/claude-code/ask', { preHandler: requireLocal() }, async (req, reply) => {
     let ask = null;
@@ -238,7 +244,8 @@ export async function buildApp({
     } catch (err) {
       req.log.error(err, 'failed to read AskUserQuestion hook');
     }
-    if (!ask || answerWindowMs <= 0) return reply.code(204).send();
+    if (!ask || ask.event !== 'PermissionRequest' || answerWindowMs <= 0)
+      return reply.code(204).send();
 
     const key = sessionKey('claude-code', ask.sessionId);
     const { id, outcome } = questions.open(
@@ -251,6 +258,7 @@ export async function buildApp({
       },
       answerWindowMs,
     );
+    // Claude closes the connection when its dialog is dismissed or the turn is interrupted.
     reply.raw.on('close', () => {
       if (!reply.raw.writableEnded) questions.release(id, 'cancelled');
     });

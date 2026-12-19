@@ -25,6 +25,15 @@ Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
 - AC: if `SessionStart` does not fire over http, document it and decide (ADR) whether to add a
   tiny `command` hook fallback.
 
+### VOS-093 · P1 · in-progress — Keep Claude's question dialog answerable while the K10 waits · deps: VOS-091
+
+ADR-042. The answer hook moved from `PreToolUse` to `PermissionRequest(AskUserQuestion)`; a
+dialog answer or the turn end releases the device copy (`settledQuestion`). Tests:
+`apps/server/test/questions.test.ts`, `claude-code.test.ts` (real desktop fixture).
+
+- AC: after `pnpm hooks:install --answers`, the desktop card is answerable while the K10 shows the
+  question, and a K10 answer still reaches Claude. Not yet checked live.
+
 ### VOS-092 · P1 · in-progress — Hold B on Talk records a prompt · deps: VOS-086
 
 ADR-041. On Details with Talk selected, a 1.5 s B hold starts dictation and records while B is

@@ -19,6 +19,7 @@ import {
   permissionDetail,
   permissionHookDecision,
   settledPermission,
+  settledQuestion,
 } from './index.ts';
 
 /** Real payloads captured from `claude -p` (Claude Code 2.1.170), paths/ids sanitized. */
@@ -29,6 +30,13 @@ const at = new Date('2026-01-01T00:00:00.000Z');
 /** Docs-shaped AskUserQuestion PreToolUse payload (not captured live). */
 const askFixture = JSON.parse(
   readFileSync(new URL('../fixtures/ask-user-question.from-docs.json', import.meta.url), 'utf8'),
+) as Record<string, unknown>;
+/** Real desktop-app PermissionRequest for AskUserQuestion (ADR-042), sanitized. */
+const askDesktop = JSON.parse(
+  readFileSync(
+    new URL('../fixtures/ask-user-question.permission-request.desktop.json', import.meta.url),
+    'utf8',
+  ),
 ) as Record<string, unknown>;
 
 describe('normalizeHook', () => {
@@ -224,12 +232,57 @@ describe('AskUserQuestion (docs-shaped)', () => {
     const custom = askHookAnswer(req, [
       { questionId: 'q0', labels: [], text: 'Svelte' },
       { questionId: 'q1', labels: ['Lint'], text: null },
-    ]);
-    expect(custom.hookSpecificOutput.updatedInput.answers).toEqual({
+    ]).hookSpecificOutput as { updatedInput: Record<string, unknown> };
+    expect(custom.updatedInput.answers).toEqual({
       'Which framework?': 'Svelte',
       'Which extras?': 'Lint',
     });
     expect(() => askHookAnswer(req, [])).toThrow();
+  });
+
+  it('answers a real desktop PermissionRequest with allow + updatedInput (ADR-042)', () => {
+    expect(normalizeHook(askDesktop, at)).toMatchObject({
+      eventType: 'input.requested',
+      payload: { summary: 'Question: Which fallback should we build for the suggested answer?' },
+    });
+    const req = parseAskUserQuestion(askDesktop)!;
+    expect(req).toMatchObject({ event: 'PermissionRequest', project: 'demo', toolUseId: null });
+    const body = askHookAnswer(req, [
+      { questionId: 'q0', labels: ['Ask a small model'], text: null },
+    ]);
+    const input = askDesktop.tool_input as { questions: unknown };
+    expect(body).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PermissionRequest',
+        decision: {
+          behavior: 'allow',
+          updatedInput: {
+            questions: input.questions,
+            answers: {
+              'Which fallback should we build for the suggested answer?': 'Ask a small model',
+            },
+          },
+        },
+      },
+    });
+    // Never a rule, mode change or interrupt (AGENTS.md security).
+    expect(JSON.stringify(body)).not.toMatch(/updatedPermissions|interrupt|setMode/);
+  });
+
+  it('ends a held question when its dialog answered first or the turn ended', () => {
+    const session_id = askDesktop.session_id as string;
+    const post = { session_id, hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion' };
+    expect(settledQuestion(post)).toEqual({ sessionId: session_id });
+    expect(settledQuestion({ ...post, hook_event_name: 'PostToolUseFailure' })).toEqual({
+      sessionId: session_id,
+    });
+    expect(settledQuestion({ session_id, hook_event_name: 'Stop' })).toEqual({
+      sessionId: session_id,
+    });
+    expect(settledQuestion({ ...post, tool_name: 'Bash' })).toBeNull();
+    expect(settledQuestion({ ...post, hook_event_name: 'PreToolUse' })).toBeNull();
+    expect(settledQuestion(askDesktop)).toBeNull();
+    expect(settledQuestion({ hook_event_name: 'Stop' })).toBeNull();
   });
 
   it('ignores other tools and ambiguous question sets', () => {
@@ -277,10 +330,12 @@ describe('settings merge', () => {
 
   it('adds the AskUserQuestion answer hook only when asked, and removes it otherwise', () => {
     const withAsk = installHooks(existing, url, { answers: true });
-    const pre = (withAsk.hooks as Record<string, { matcher?: string; hooks: unknown[] }[]>)
-      .PreToolUse!;
-    expect(pre).toHaveLength(3);
-    expect(pre[2]).toEqual({
+    const hooks = withAsk.hooks as Record<string, { matcher?: string; hooks: unknown[] }[]>;
+    // PermissionRequest, not PreToolUse: Claude's dialog stays answerable while held (ADR-042).
+    expect(hooks.PreToolUse).toHaveLength(2);
+    const pre = hooks.PermissionRequest!;
+    expect(pre).toHaveLength(2);
+    expect(pre[1]).toEqual({
       matcher: 'AskUserQuestion',
       hooks: [{ type: 'http', url: `${url}/ask`, timeout: 300 }],
     });

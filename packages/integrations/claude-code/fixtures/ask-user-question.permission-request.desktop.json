@@ -1,0 +1,27 @@
+{
+  "_note": "Real PermissionRequest for AskUserQuestion captured 2026-12-19 from a Claude desktop-app session. Sanitized: ids, paths and the question/option texts replaced; field set, nesting and value kinds unchanged (no tool_use_id, effort object, prompt_id, scratchpad_dir).",
+  "session_id": "8b2c4e10-1a2b-4c3d-9e8f-0123456789ab",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/8b2c4e10-1a2b-4c3d-9e8f-0123456789ab.jsonl",
+  "cwd": "/Users/dev/projects/demo",
+  "scratchpad_dir": "/private/tmp/claude-501/s/000000000000/scratchpad",
+  "prompt_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+  "permission_mode": "auto",
+  "effort": { "level": "high" },
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Which fallback should we build for the suggested answer?",
+        "header": "Suggestion",
+        "options": [
+          { "label": "Claude writes a Next: line", "description": "One extra line per reply." },
+          { "label": "Ask a small model", "description": "Extra tokens per turn." },
+          { "label": "Own sessions only", "description": "Covers fewer sessions." },
+          { "label": "Don't build it now", "description": "Record it as blocked." }
+        ],
+        "multiSelect": false
+      }
+    ]
+  }
+}
