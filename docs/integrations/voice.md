@@ -110,10 +110,14 @@ Voice never approves operations, runs commands, or bypasses agent permissions. S
 intents only create pending actions; a spoken "yes" never confirms — only a B hold on the K10 or the
 local dashboard does (ADR-017). Agent approval prompts are not answerable by voice.
 
-## Mode B (natural language) — server side built, device side wired, unverified
+## Mode B (natural language) — K10 checks
 
 Built: Mac-side STT hook, TTS, conversation context, `/api/voice/audio` + `/api/voice/tts`.
 K10 push-to-talk (VOS-055, `config.VOICE`; Beacon records while A+B are held, ADR-033) → streamed upload →
-reply in the robot's bubble. Not run on a device (VOS-022); playing a downloaded WAV is open
-(VOS-024..026). An LLM intent parser may be added
-behind the same schema; none is wired.
+reply on the device. On 2026-12-19 the K10 reached upload review and received a reply.
+A USB probe confirmed 16 kHz, 16-bit mono and the streaming helpers on firmware 0.9.8.
+With synthesized audio through the live local Whisper endpoint, “What are my agents doing?”
+matched the status command. “Can you hear me?” transcribed correctly but matched no command.
+Silence also produced an unmatched transcript. A transcript alone does not establish audio
+quality. Beacon shows unmatched text only on the reply screen (VOS-088). To dictate arbitrary
+text, record from Details. Playback of downloaded WAVs remains open (VOS-024..026).

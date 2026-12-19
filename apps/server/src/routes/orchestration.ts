@@ -10,11 +10,11 @@ import {
   slackTriageInputSchema,
 } from '@vibeos/slack';
 import type { SpeechToText, TextToSpeech } from '@vibeos/voice';
-import { parseWavHeader } from '@vibeos/voice';
+import { COMMIT_PROMPT, isCommitCommand, parseWavHeader } from '@vibeos/voice';
 import { isLocalRequest, requireLocal } from '../auth.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import { OrchestrationError } from '../orchestrator.ts';
-import type { VoiceGateway } from '../voice-gateway.ts';
+import { BUSY, type VoiceGateway } from '../voice-gateway.ts';
 
 type PreHandler = (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
 
@@ -29,8 +29,7 @@ export interface OrchestrationRouteDeps {
 }
 
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
-/** A resumed run must not race a turn the user's own window is in, or a dialog it is showing. */
-const BUSY = new Set(['starting', 'working', 'waiting_for_approval', 'waiting_for_input']);
+const selectedSession = z.string().min(1).max(220).optional();
 const LOOPBACK_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /**
@@ -337,6 +336,7 @@ export function registerOrchestrationRoutes(
       const body = z
         .object({
           text: z.string().max(500).optional(),
+          sessionKey: selectedSession,
           intent: z.unknown().optional(),
           interrupt: z.boolean().optional(),
         })
@@ -370,13 +370,17 @@ export function registerOrchestrationRoutes(
     const info = parseWavHeader(body);
     if (!info) return reply.code(415).send({ error: 'not a PCM WAV file' });
     if (info.durationMs > 30_000) return reply.code(413).send({ error: 'audio longer than 30s' });
+    const selection = z.object({ sessionKey: selectedSession }).safeParse(req.query);
+    if (!selection.success) return fail(reply, selection.error);
     const text = await deps.stt.transcribe(body);
-    const res = await gateway.converse(deviceId(req), { text });
+    const res = await gateway.converse(deviceId(req), {
+      text,
+      sessionKey: selection.data.sessionKey,
+    });
     return { transcript: text, ...res };
   });
 
-  // ADR-026: dictate a prompt to the session open on the device. The transcript is the prompt as
-  // spoken (no intent parsing); it only becomes a pending `agent.send_message`, confirmed by a hold.
+  // ADR-026/039: keep dictation verbatim except for the exact "yes commit" shortcut.
   app.post<{ Params: { key: string } }>('/api/voice/prompt/:key', write, async (req, reply) => {
     if (!deps.stt)
       return reply
@@ -396,7 +400,11 @@ export function registerOrchestrationRoutes(
     try {
       const action = orch.propose(
         'agent.send_message',
-        { agent: session.agent, sessionId: session.sessionId, prompt: text },
+        {
+          agent: session.agent,
+          sessionId: session.sessionId,
+          prompt: isCommitCommand(text) ? COMMIT_PROMPT : text,
+        },
         requester(req),
       );
       return {

@@ -29,6 +29,9 @@ const now = new Date(T0 + 10 * 60 * 1000);
 describe('parseIntent', () => {
   it.each([
     ['Vibe status', 'GET_AGENT_STATUS', {}],
+    ['yes commit', 'COMMIT_CHANGES', {}],
+    ['  YES, Commit. ', 'COMMIT_CHANGES', {}],
+    ['yes', 'CONFIRM', {}],
     ['what are my agents doing?', 'GET_AGENT_STATUS', {}],
     ['Next session', 'SWITCH_SESSION', { target: 'next' }],
     ['previous session', 'SWITCH_SESSION', { target: 'previous' }],
@@ -51,6 +54,9 @@ describe('parseIntent', () => {
   });
 
   it('returns null for unrelated speech', () => {
+    expect(parseIntent('yes commit and push')).toBeNull();
+    expect(parseIntent("don't say yes commit")).toBeNull();
+    expect(parseIntent('yes commit later')).toBeNull();
     expect(parseIntent('order a pizza')).toBeNull();
     expect(parseIntent('   ')).toBeNull();
   });

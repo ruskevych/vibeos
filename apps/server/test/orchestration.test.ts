@@ -253,6 +253,14 @@ describe('agent control through confirmed actions', () => {
     expect((await summary()).actions).toEqual([{ id: a.id, preview: a.preview, exp: 100 }]);
     await post(`/api/actions/${a.id}/cancel`, undefined, DEVICE);
     expect((await summary()).actions).toEqual([]);
+    ingest({ eventType: 'session.started', payload: { cwd: '/work/api' } });
+    const long = (
+      await post('/api/agents/claude-code/sessions/sess-api/messages', {
+        prompt: 'Check '.repeat(30) + 'the final line',
+      })
+    ).json();
+    expect(long.preview.length).toBeGreaterThan(100);
+    expect((await summary()).actions[0].preview).toBe(long.preview);
   });
 
   it('expires, cancels and rejects unsafe requests', async () => {
@@ -532,6 +540,53 @@ describe('voice gateway', () => {
     expect(tts.rawPayload.subarray(0, 4).toString()).toBe('RIFF');
   });
 
+  it('proposes yes commit only for the selected session and never treats it as consent', async () => {
+    const audio = (url: string) =>
+      app.inject({
+        method: 'POST',
+        url,
+        payload: Buffer.from(pcmWav(new Int16Array(1600), 16000)),
+        headers: { ...DEVICE.headers, 'content-type': 'audio/wav' },
+        ...REMOTE,
+      });
+    const url = '/api/voice/audio?sessionKey=claude-code%3Asess-api';
+    ingest({ eventType: 'session.started', payload: { cwd: '/work/api' } });
+    const other = await say('tell claude in api to run tests');
+    expect((await audio(url + '&sessionKey=other')).statusCode).toBe(400);
+    for (const path of ['/api/voice/audio', '/api/voice/audio?sessionKey=missing', url]) {
+      transcripts.push('Yes, commit.');
+      const refused = (await audio(path)).json();
+      expect(refused).toMatchObject({ intent: 'COMMIT_CHANGES', supported: false });
+      expect(refused.deviceAction).toBeUndefined();
+    }
+    ingest({ eventType: 'turn.completed' });
+    ingest({ sessionId: 'other', eventType: 'session.started', payload: { cwd: '/work/api' } });
+    ingest({ sessionId: 'other', eventType: 'turn.completed' });
+    transcripts.push('Yes, commit.');
+    const proposal = (await audio(url)).json();
+    expect(proposal).toMatchObject({
+      kind: 'command',
+      intent: 'COMMIT_CHANGES',
+      requiresConfirmation: true,
+      deviceAction: {
+        type: 'confirm_action',
+        preview: 'Send to Claude (api): "Commit the changes"',
+      },
+    });
+    expect(orch.actions.get(other.pendingAction.id, clock)?.status).toBe('pending');
+    expect((await say('yes')).deviceAction.actionId).toBe(proposal.deviceAction.actionId);
+    expect(claude.sent).toEqual([]);
+    const confirmed = await post(
+      `/api/actions/${proposal.deviceAction.actionId}/confirm`,
+      undefined,
+      DEVICE,
+    );
+    expect(confirmed.json()).toMatchObject({ status: 'succeeded', confirmedBy: 'device-button' });
+    expect(claude.sent).toEqual([
+      { sessionId: 'sess-api', cwd: '/work/api', prompt: 'Commit the changes' },
+    ]);
+  });
+
   it('dictates a prompt to the session on the device, sent only after a confirm (ADR-026)', async () => {
     const wav = Buffer.from(pcmWav(new Int16Array(1600), 16000));
     const dictate = (key: string) =>
@@ -552,6 +607,17 @@ describe('voice gateway', () => {
     ingest({ eventType: 'turn.completed', payload: { summary: 'Done.' } });
     transcripts.push('');
     expect((await dictate('claude-code:sess-api')).statusCode).toBe(422);
+    for (const [words, prompt] of [
+      ['Yes, commit.', 'Commit the changes'],
+      ['yes', 'yes'],
+      ['yes commit and push', 'yes commit and push'],
+    ] as const) {
+      transcripts.push(words);
+      expect((await dictate('claude-code:sess-api')).json()).toMatchObject({
+        transcript: words,
+        deviceAction: { type: 'confirm_action', preview: `Send to Claude (api): "${prompt}"` },
+      });
+    }
     // Spoken as is: no intent parsing, so "stop" or "yes" is just prompt text.
     const spoken = 'Now add a retry to the checkout test and rerun the whole CI suite, then stop';
     transcripts.push(spoken);

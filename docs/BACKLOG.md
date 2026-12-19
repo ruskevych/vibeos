@@ -298,6 +298,20 @@ Details keeps four reply rows above a one-line suggestion. A cycles outlined act
 polls preserve selection. B opens review or explains the hold for Dismiss or Talk. Hold B sends.
 Check the new layout, Dismiss and suggestion review on a physical K10 before closing.
 
+### VOS-088 · P1 · in-progress — Diagnose K10 voice commands · deps: VOS-087
+
+Show clip duration and distinguish an empty transcript from an unrecognized Home command.
+Keep a late B press after holding A to leave Details from recording a Home command.
+Verify a spoken status request on the K10 using the local speech recognizer.
+
+### VOS-089 · P1 · in-progress — “Yes commit” for the selected K10 session · deps: VOS-075
+
+Pin the selected session at recording time. Propose “Commit the changes” for review only.
+
+### VOS-090 · P1 · in-progress — Scroll clipped text throughout Beacon · deps: VOS-086
+
+Keep the full project name, scroll clipped lines within their bounds and preserve question timers.
+
 ## Done
 
 - VOS-087 Recording panel instead of the voice bars (ADR-037): while recording or transcribing,

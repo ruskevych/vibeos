@@ -101,6 +101,17 @@ describe('summaries', () => {
 });
 
 describe('device summary details', () => {
+  it('keeps long stored names and text for the K10 scrolling lines', () => {
+    const project = 'personal-migration-workspace-for-testing';
+    const text = 'a'.repeat(199) + 'z';
+    const session = run([ev('turn.completed', { summary: text, next: text })]);
+    const [row] = deviceSummary(
+      [{ ...session, project, currentTask: text, lastAction: text }],
+      new Date(session.lastActivityAt),
+    ).sessions;
+    expect(row).toMatchObject({ p: project, t: text, la: text, why: text, nx: text });
+  });
+
   it('hides injected prompt blocks, including ones cut off when stored', () => {
     expect(cleanTask('<task-notification> <task-id>b6ox</task-id> <tool-use-id>toolu_01…')).toBe(
       '',

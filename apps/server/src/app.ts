@@ -456,7 +456,7 @@ export function deviceActions(
 ): Array<{ id: string; preview: string; exp: number }> {
   return actions.slice(0, 3).map((a) => ({
     id: a.id,
-    preview: truncate(a.preview, 100),
+    preview: truncate(a.preview, 600),
     exp: Math.max(0, Math.round((Date.parse(a.expiresAt) - at.getTime()) / 1000)),
   }));
 }

@@ -58,7 +58,7 @@ def draw(tick, progress=0):
         ctx["sys"] = system_info()
     elif nav.stage == "listening":
         ctx["max_s"] = getattr(config, "RECORD_MAX_SECONDS", 30)  # The recording panel says the cap.
-    dirty = painter.changed(view.frame(nav, ctx))
+    dirty = painter.changed(view.frame(nav, ctx, painter))
     for _, x, y, w, h, bg, ops in dirty:
         fill(x, y, w, h, bg)
         for kind, x, y, first, second, value in ops:
@@ -231,7 +231,8 @@ def run(intent, tick):
                 nav.home("Request failed (%d)." % status, "sad")
         elif kind == "upload":
             draw(tick)
-            upload("/api/voice/audio")
+            query = "?sessionKey=" + segment(nav.command_key) if nav.command_key else ""
+            upload("/api/voice/audio" + query)
         else:
             send(intent)
             poll()
@@ -289,6 +290,8 @@ def main():
         if time.ticks_diff(now, animated) >= 250:
             animated = now
             tick = (tick + 1) % 296
+            if not keys.down and not events and nav.stage not in ("listening", "waiting"):
+                dirty |= painter.advance()
             if nav.screen in ("home", "voice"):
                 face = ui.mood(nav)
                 dirty |= ui.animation(face, tick) != ui.animation(face, tick - 1)

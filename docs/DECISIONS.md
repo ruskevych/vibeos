@@ -636,3 +636,15 @@ same screen. Showing the available actions makes the effect of the next press vi
 - Buttons name actions. The selected outline is thicker, and the hint names the gesture.
   No key legends or transitions return (ADR-031/032). Changing the selection redraws
   only the action bar. The classic client keeps its controls.
+
+### ADR-039 “Yes commit” proposes a message to the selected session (2026-12-19)
+
+Extends ADR-020 and supersedes ADR-026's verbatim dictation rule for this one phrase.
+“Yes commit” (including “Yes, commit.”) means “Commit the changes”. It never confirms a
+pending action. Beacon captures the Home session key when recording starts and includes it
+with the reviewed audio upload. Details already names the session. A missing or busy target
+cannot fall back to a different session. Other Details dictation stays verbatim.
+
+Use the existing pending `agent.send_message` and show its destination and instruction.
+The K10 requires a fresh hold of B after review (ADR-017/024). No Git or shell command is
+executed by the voice handler.

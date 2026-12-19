@@ -210,6 +210,7 @@ class Device(unittest.TestCase):
         m.run(m.nav.listen(), 0)
         self.board.mic.recode_sys.assert_not_called()
         self.assertEqual(m.nav.stage, "recorded")
+        self.assertEqual(m.nav.clip_ms, 1280)  # 40 chunks of 512 mono samples at 16 kHz.
         m.request_file.assert_not_called()
         m.request_file.return_value = (200, {"speech": "Yes", "deviceAction": {
             "type": "confirm_action", "actionId": "act1", "preview": "Run tests"}})
@@ -223,6 +224,50 @@ class Device(unittest.TestCase):
         self.assertEqual(m.nav.screen, "confirm")
         m.api.assert_not_called()
         self.assertIsNone(keys.tick(m.nav, 80))
+
+    def test_yes_commit_pins_the_recorded_session_until_a_fresh_confirm_hold(self):
+        m = self.client
+        s = {"k": "claude-code:one/a", "a": "claude-code", "p": "web", "s": "completed", "ago": 1}
+        other = dict(s, k="claude-code:two")
+        m.nav = nav_for({"sessions": [other, s], "actions": []})
+        m.nav.tap("a")
+        m.nav.listen()
+        m.nav.recorded(1600)
+        m.nav.update({"sessions": [other], "actions": []})
+        keys = ui.Keys()
+        keys.edge(m.nav, "b", True)
+        for _ in range(10):
+            intent = keys.tick(m.nav, 80)
+        m.request_file.return_value = (200, {"intent": "COMMIT_CHANGES", "deviceAction": {
+            "type": "confirm_action", "actionId": "act3",
+            "preview": 'Send to Claude (web): "Commit the changes"'}})
+        m.run(intent, 0)
+        self.assertEqual(m.request_file.call_args.args[2], "/api/voice/audio?sessionKey=claude-code%3Aone%2Fa")
+        self.assertEqual(m.nav.screen, "confirm")
+        self.assertIsNone(keys.tick(m.nav, 800))
+        self.assertIsNone(keys.edge(m.nav, "b", False))
+        self.assertIsNone(m.nav.tap("b"))
+        m.api.assert_not_called()
+        keys.edge(m.nav, "b", True)
+        for _ in range(9):
+            self.assertIsNone(keys.tick(m.nav, 80))
+        self.assertEqual(keys.tick(m.nav, 80), ("confirm", "act3"))
+        self.assertEqual(m.nav.command_key, "")
+
+    def test_unmatched_home_audio_shows_only_this_transcript_and_never_sends(self):
+        m = self.client
+        for words in ("Can you hear me?", "   ", "W" * 500):
+            m.nav.listen()
+            m.nav.recorded(2400)
+            m.request_file.return_value = (200, {"kind": "unknown", "understood": False,
+                                               "transcript": words, "speech": "Sorry, I didn't get that."})
+            m.run(m.nav._send(), 0)
+            self.assertEqual((m.nav.stage, m.nav.unmatched), ("reply", words.strip()[:160]))
+            self.assertIsNone(m.nav._send())
+            m.nav.tap("a")
+            self.assertEqual((m.nav.screen, m.nav.clip_ms, m.nav.unmatched), ("home", 0, None))
+        m.api.assert_not_called()
+        self.assertEqual(m.request_file.call_count, 3)
 
     def test_blocking_poll_cannot_replay_queued_buttons(self):
         m = self.client

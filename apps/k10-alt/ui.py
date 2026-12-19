@@ -196,6 +196,9 @@ class Nav:
         self.index = self.choice = self.needed = 0
         self.highlight = "Back"
         self.stage = self.reply = self.message = self.flash = ""
+        self.clip_ms = 0
+        self.command_key = ""
+        self.unmatched = None
         self.notice_ms = self.quiet_ms = 0
         self.pending = None  # Track key that arrived needing the user and should come forward.
         self.action = self.question = None
@@ -214,6 +217,9 @@ class Nav:
         self.picks = []
         self.rows, self.page = [], 0
         self.stage = self.reply = self.target = self.target_key = ""
+        self.clip_ms = 0
+        self.command_key = ""
+        self.unmatched = None
         self.back = "home"
         self.message, self.flash = message, flash
         self.notice_ms = 3000 if message or flash else 0
@@ -430,6 +436,9 @@ class Nav:
         else:
             self.stage = "reply"
             self.reply = response.get("speech") or "No reply."
+            # Home commands can be transcribed correctly but fail to match an intent.
+            if response.get("kind") == "unknown":
+                self.unmatched = (response.get("transcript") or "").strip()[:160]
 
     def read(self):
         """Keep long prompts and every chosen label accessible before enabling a send."""
@@ -518,6 +527,10 @@ class Nav:
     def listen(self):
         """Both keys just went down on Home: record a local command while they stay down."""
         self.home()
+        # A poll can reorder the cards before upload. Never retarget a spoken command.
+        kind, key = self.track[self.index]
+        if kind == "session":
+            self.command_key = key
         self.screen, self.stage = "voice", "listening"
         return ("record",)
 
@@ -526,6 +539,7 @@ class Nav:
         if ms < MIN_CLIP_MS:
             self.home("Too short. Hold A+B while you speak.")
         else:
+            self.clip_ms = ms
             self.stage = "recorded"
 
     def tap(self, key):
@@ -645,7 +659,8 @@ class Keys:
             else:
                 self.chord = True
                 self.elapsed = 0  # The talk hold counts from the moment both keys are down.
-                if nav.can_listen():
+                # Holding A may already have left Details. Don't reuse that hold on Home.
+                if not self.consumed and nav.can_listen():
                     self.down.append(key)
                     self.consumed = True  # Push-to-talk: the releases only stop the recording.
                     return nav.listen()

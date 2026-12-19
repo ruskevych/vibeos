@@ -26,8 +26,15 @@ def clip(value, room, size=16):
     return value
 
 
-def text(ops, x, y, value, color=PAPER, size=16, end=RIGHT, center=False):
-    value = clip(" ".join(str(value).split()), end - x, size)
+def text(ops, x, y, value, color=PAPER, size=16, end=RIGHT, center=False, suffix=""):
+    full = " ".join(str(value).split())
+    room = end - x - width(suffix, size)
+    value = clip(full, room, size)
+    if value != full and value:
+        # Keep the source until frame() resolves the window. The board sees normal text ops.
+        ops.append(("t", x, y, size, color, (full, room, suffix), value + suffix))
+        return
+    value += suffix
     if center:
         x += (end - x - width(value, size)) // 2
     if value:
@@ -67,9 +74,9 @@ def band(regions, name, y, height, ops):
 TITLE_END = 146  # The top bar title stops before the M/F marks and the link state.
 
 
-def top(nav, regions, title):
+def top(nav, regions, title, suffix=""):
     ops = []
-    text(ops, M, 9, title, PEACH, end=TITLE_END)
+    text(ops, M, 9, title, PEACH, end=TITLE_END, suffix=suffix)
     color = MINT if nav.online else ROSE
     if nav.muted or nav.focus:
         text(ops, 146, 9, ("M" if nav.muted else "") + ("F" if nav.focus else ""), GOLD, end=168)
@@ -309,9 +316,13 @@ def keyline(ops, value, color=MUTED):
 
 def paragraph(ops, y, value, count, color=PAPER):
     rows = ui.lines(value)
+    if len(rows) > count:
+        # Scroll the whole remainder on the last row, including the rest of a split token.
+        rest = " ".join(value.split())
+        for row in rows[:count - 1]:
+            rest = rest[len(row):].lstrip()
+        rows[count - 1] = rest
     for i, row in enumerate(rows[:count]):
-        if i == count - 1 and len(rows) > count:
-            row += "..."
         text(ops, M, y + i * 18, row, color)
     return min(len(rows), count)
 
@@ -350,7 +361,7 @@ def ask(nav, regions):
     # Who asks, then the time left: the project is cut first so the time always shows.
     left = " / %s left" % ui.span((nav.remaining + 999) // 1000) if nav.remaining is not None else ""
     asker = nav.question.get("project") or "QUESTION"
-    top(nav, regions, clip(asker, TITLE_END - M - width(left)) + left)
+    top(nav, regions, asker, left)
     ops = []
     tabs(nav, ops)
     y = 64
@@ -600,17 +611,23 @@ def voice(nav, regions, tick):
     top(nav, regions, "TALK  /  " + nav.target if nav.target else "VOICE   /   vibo")
     portrait(regions, ui.mood(nav), tick)
     ops = []
-    title, copy = {
-        "recorded": ("Send audio?", "Recorded on this device. Nothing is sent yet."),
-        "reply": ("Reply", nav.reply),
-    }[nav.stage]
-    text(ops, M, 152, title, MINT, 24)
-    paragraph(ops, 186, copy, 5 if nav.stage == "reply" else 4)
     if nav.stage == "recorded":
+        text(ops, M, 152, "Send audio?", MINT, 24)
+        tenths = (nav.clip_ms + 50) // 100
+        text(ops, M, 186, "Recorded %d.%d s on this device." % (tenths // 10, tenths % 10))
+        text(ops, M, 204, "Nothing sent yet.", MUTED)
         text(ops, M, NOTE_Y, "A deletes the clip", MUTED)
         if nav.hold_label() == "Upload":
             keyline(ops, "Hold B to upload the clip", GOLD)
     else:
+        if nav.unmatched is None:
+            text(ops, M, 152, "Reply", MINT, 24)
+            paragraph(ops, 186, nav.reply, 5)
+        else:
+            text(ops, M, 152, "I heard" if nav.unmatched else "No words", GOLD, 24)
+            paragraph(ops, 186, nav.unmatched or "Speak while holding A+B.", 3)
+            text(ops, M, 246, 'Try "What are my agents doing?"', MINT)
+            text(ops, M, 266, "For a prompt, open Details.", MUTED)
         keyline(ops, "A or B goes back to vibo")
     band(regions, "voice", 142, 168, ops)
 
@@ -702,7 +719,7 @@ def hold_strip(regions, ctx):
     band(regions, "progress", 310, 10, ops)
 
 
-def frame(nav, ctx):
+def layout(nav, ctx):
     regions = []
     tick = ctx.get("tick", 0)
     if ctx.get("talk"):
@@ -729,11 +746,58 @@ def frame(nav, ctx):
     return nav.screen, regions
 
 
+def scroll_window(value, room, size, tick):
+    """Whole glyphs only: draw_text cannot mask a partial glyph at either edge."""
+    last, spare = len(value), room
+    while last and ui.advance(value[last - 1], size) <= spare:
+        last -= 1
+        spare -= ui.advance(value[last], size)
+    step = 1 if size == 24 else 2
+    phase = tick % (4 + (last + step - 1) // step + 5)
+    if phase < 4:
+        return clip(value, room, size)
+    start = min(last, (phase - 4) * step)
+    end = start
+    while end < len(value):
+        room -= ui.advance(value[end], size)
+        if room < 0:
+            break
+        end += 1
+    return value[start:end]
+
+
+def frame(nav, ctx, painter=None):
+    name, regions = layout(nav, ctx)
+    moving = {}
+    for band_name, _, _, _, _, _, ops in regions:
+        for i, op in enumerate(ops):
+            if len(op) == 6:
+                continue
+            kind, x, y, size, color, source, initial = op
+            full, room, suffix = source
+            tick = ctx.get("scroll", 0)
+            if painter is not None:
+                key = (name, nav.track[nav.index], band_name, x, y, full)
+                tick = painter.moving.get(key, 0)
+                moving[key] = tick
+            shown = scroll_window(full, room, size, tick) + suffix if tick else initial
+            ops[i] = (kind, x, y, size, color, shown)
+    if painter is not None:
+        painter.moving = moving
+    return name, regions
+
+
 class Painter:
     """Fixed bands per screen. Only the static shell has children (lamp and face)."""
     def __init__(self):
         self.screen = None
         self.last = {}
+        self.moving = {}
+
+    def advance(self):
+        for key in self.moving:
+            self.moving[key] += 1
+        return bool(self.moving)
 
     def changed(self, frame):
         name, regions = frame

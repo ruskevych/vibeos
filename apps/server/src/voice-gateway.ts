@@ -3,6 +3,7 @@ import { attentionQueue, isActive, truncate } from '@vibeos/core';
 import type { ConversationState, DeviceAction, UtteranceKind, VoiceIntent } from '@vibeos/voice';
 import {
   agentName,
+  COMMIT_PROMPT,
   freshContext,
   remember,
   resolveUtterance,
@@ -14,6 +15,7 @@ import { OrchestrationError } from './orchestrator.ts';
 
 export interface ConverseRequest {
   text?: string;
+  sessionKey?: string;
   intent?: unknown;
   /** The user interrupted playback (e.g. pressed a button while the device was speaking). */
   interrupt?: boolean;
@@ -32,6 +34,8 @@ export interface ConverseResponse {
 }
 
 const AGENT_IDS: Record<string, string> = { claude: 'claude-code', codex: 'codex' };
+/** Do not resume a turn or dialog already in progress in the user's window. */
+export const BUSY = new Set(['starting', 'working', 'waiting_for_approval', 'waiting_for_input']);
 const NUMBER_WORDS = [
   'No',
   'One',
@@ -124,7 +128,7 @@ export class VoiceGateway {
         requiresConfirmation: false,
       };
     } else {
-      res = { kind, ...(await this.#handle(intent, state)) };
+      res = { kind, ...(await this.#handle(intent, state, req.sessionKey)) };
     }
 
     const pendingId =
@@ -144,6 +148,7 @@ export class VoiceGateway {
   async #handle(
     intent: VoiceIntent,
     state: ConversationState,
+    sessionKey?: string,
   ): Promise<Omit<ConverseResponse, 'kind'>> {
     const base = {
       understood: true,
@@ -205,6 +210,26 @@ export class VoiceGateway {
           ...base,
           speech: `${n(proposed.length)} proposed and ${n(approved.length).toLowerCase()} approved. Top: ${truncate(top.title, 60)}.`,
         };
+      }
+      case 'COMMIT_CHANGES': {
+        const session = sessions.find((s) => s.key === sessionKey);
+        if (!session)
+          return {
+            ...base,
+            supported: false,
+            speech: 'Select a session first, then say yes commit.',
+          };
+        if (BUSY.has(session.status))
+          return {
+            ...base,
+            supported: false,
+            speech: `${session.project} is busy. Try when it is done.`,
+          };
+        return this.#propose(base, 'agent.send_message', {
+          agent: session.agent,
+          sessionId: session.sessionId,
+          prompt: COMMIT_PROMPT,
+        });
       }
       case 'SEND_AGENT_INSTRUCTION':
         return this.#instruct(base, intent);

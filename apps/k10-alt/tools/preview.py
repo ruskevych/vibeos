@@ -96,6 +96,7 @@ def extras():
         if name == "session-long-title":
             n.tap("b")
         yield name, n, {}
+        yield name + "-end", n, {"scroll": 7}
     details = dict(stock.sess("demo:3", "landing-page-c94987", "completed", ago=1330,
                               t="Make the hero section data-driven."),
                    la="Bash: pnpm test", run=840, n=132)
@@ -210,6 +211,11 @@ def extras():
     n.listen()
     n.recorded(2400)
     yield "voice-upload", n, {}
+    for name, words in (("voice-unmatched", "Can you hear me?"), ("voice-empty", "")):
+        n = nav_for(BUSY)
+        n.listen()
+        n.voice_result({"kind": "unknown", "transcript": words, "understood": False})
+        yield name, n, {}
     # What a failed recording leaves: Home with the reason on vibo's line.
     n = nav_for(BUSY)
     n.listen()

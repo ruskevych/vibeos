@@ -80,6 +80,10 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   proposed by voice needs a fresh review and hold. Recording and network operations block
   the firmware loop. Button edges during them are discarded. The clip is removed after
   upload, discard or reboot. Network failures never retry a POST.
+  To test Home, wait for the red LEDs and say “What are my agents doing?” Check the
+  duration on “Send audio?” before uploading. “I heard” shows the transcript of a phrase
+  that did not match a command. “No words” means the recognizer returned empty text.
+  For free-form prompts, start from the session's Details screen.
 - **Hold A+B on a session's Details** (title shows `HOLD A+B TO TALK`) to dictate a prompt for
   that session: after 1.5 s "Keep holding" a "Recording" panel covers the lower half (ADR-037)
   and it records until you let go,
@@ -116,9 +120,9 @@ passes the length, then `seek(0)` and `write_wav_header(f, samples)`, then `i2s.
 `button.status()` returns 1 while pressed by reading the pin directly (`Button.status`), so it
 works while that loop blocks; callbacks go through `micropython.schedule`. `main.record()` runs
 that loop itself and checks both keys before each read. `machine.I2S.readinto` returning the
-byte count is from the MicroPython docs. A read-only REPL probe (`dir(mic)`) on 2026-12-19
-failed to enter the raw REPL while Beacon ran, so these members are not yet confirmed on the
-installed firmware; `main.record()` falls back to fixed-length `recode_sys` if they are missing.
+byte count is from the MicroPython docs. A USB probe on 2026-12-19 confirmed `mic.reinit`,
+`mic.write_wav_header` and 16 kHz, 16-bit mono settings on 0.9.8. `main.record()` falls back
+to fixed-length `recode_sys` if those methods are missing.
 
 `ui.py` owns gestures and navigation. `view.py` builds fixed display bands and compares them
 with the prior frame. `main.py` owns hardware, polling every three seconds, the existing

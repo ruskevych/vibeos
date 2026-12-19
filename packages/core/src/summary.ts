@@ -157,16 +157,16 @@ export function deviceSummary(
     sessions: [...queue, ...rest].slice(0, limit).map((s) => ({
       k: s.key,
       a: s.agent,
-      p: truncate(s.project, 24),
+      p: truncate(s.project, 200),
       s: s.status,
-      t: truncate(cleanTask(s.currentTask) || s.lastAction || '', 80),
+      t: truncate(cleanTask(s.currentTask) || s.lastAction || '', 200),
       att: s.attention?.kind ?? null,
       why: truncate(s.attention?.reason ?? '', 240),
       ago: seconds(s.lastActivityAt, now.getTime()),
-      la: truncate(s.lastAction ?? '', 60),
+      la: truncate(s.lastAction ?? '', 200),
       run: seconds(s.startedAt, Date.parse(s.endedAt ?? s.lastActivityAt)),
       n: s.eventCount,
-      ...(s.suggestion ? { nx: truncate(s.suggestion, 160) } : {}),
+      ...(s.suggestion ? { nx: truncate(s.suggestion, 200) } : {}),
     })),
   };
 }

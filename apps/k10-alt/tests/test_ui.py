@@ -233,6 +233,34 @@ class Safety(unittest.TestCase):
         self.assertIsNone(chord(n, 1520)[1])
         self.assertEqual(n.screen, "session")
 
+    def test_late_b_after_leaving_details_cannot_record_a_home_command(self):
+        for att in ("review", None):
+            for delay in (799, 800):
+                with self.subTest(att=att, delay=delay):
+                    n = ui.Nav(True)
+                    n.update(dict(EMPTY, sessions=[{"k": "claude-code:s1", "p": "web",
+                                                  "s": "completed", "att": att}]))
+                    n.tap("b")
+                    self.assertEqual(n.highlight, "Dismiss" if att else "Talk")
+                    keys = ui.Keys()
+                    keys.edge(n, "a", True)
+                    for _ in range(9):
+                        keys.tick(n, 80)
+                    keys.tick(n, delay - 720)
+                    self.assertIsNone(keys.edge(n, "b", True))
+                    for _ in range(14):
+                        self.assertIsNone(keys.tick(n, 100))
+                    intent = keys.tick(n, 100)
+                    if delay < ui.HOLD_MS:
+                        self.assertEqual(intent, ("record", "claude-code:s1"))
+                    else:
+                        self.assertIsNone(intent)
+                        self.assertEqual((n.screen, n.stage), ("home", ""))
+                        self.assertIsNone(keys.edge(n, "b", False))
+                        self.assertIsNone(keys.edge(n, "a", False))
+                        keys.edge(n, "a", True)
+                        self.assertEqual(keys.edge(n, "b", True), ("record",))
+
     def test_tap_b_on_details_proposes_the_suggested_prompt(self):
         s = {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
              "att": "review", "why": "Done.", "ago": 30, "nx": "Run the CI suite"}

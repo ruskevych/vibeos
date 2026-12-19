@@ -160,6 +160,7 @@ export function respond(intent: VoiceIntent, sessions: Session[], now: Date): Vo
     case 'CANCEL':
       return ok(intent.intent, 'Cancelled.', { deviceAction: { type: 'stop_speech' } });
     case 'SEND_AGENT_INSTRUCTION':
+    case 'COMMIT_CHANGES':
     case 'HANDOFF_SESSION':
       // respond() is pure and never acts. The voice gateway (/api/voice/converse) turns these
       // into pending actions that need a button press; this stateless path never executes.

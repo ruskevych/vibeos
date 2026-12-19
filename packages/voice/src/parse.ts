@@ -1,5 +1,12 @@
 import type { VoiceIntent } from './intents.ts';
 
+export const COMMIT_PROMPT = 'Commit the changes';
+
+/** The only shortcut shared with otherwise verbatim session dictation (ADR-039). */
+export function isCommitCommand(text: string): boolean {
+  return /^yes[\s,.!?]+commit[.!?,]*$/i.test(text.trim());
+}
+
 /**
  * Deterministic text → intent parser (the default, provider-free "rules" parser).
  * Input is a transcript from any speech-to-text engine. Returns null when nothing matches;
@@ -7,6 +14,7 @@ import type { VoiceIntent } from './intents.ts';
  * must emit the same VoiceIntent schema (see docs/integrations/voice.md).
  */
 export function parseIntent(transcript: string): VoiceIntent | null {
+  if (isCommitCommand(transcript)) return { intent: 'COMMIT_CHANGES', slots: {} };
   // `o` keeps the speaker's casing for free-text slots (prompts, task titles: "getUserID");
   // `t` is the lowercased form used for keyword matching. Punctuation is dropped in both.
   const o = transcript

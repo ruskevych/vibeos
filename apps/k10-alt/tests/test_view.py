@@ -41,6 +41,61 @@ def layouts():
 
 
 class Display(unittest.TestCase):
+    def test_scrolling_reveals_every_glyph_pauses_and_restarts_on_both_screens(self):
+        title = "personal-migration-workspace-for-testing"
+        s = preview.stock.sess("demo", title, "completed")
+        n = preview.nav_for(dict(preview.EMPTY, sessions=[s]))
+        painter = view.Painter()
+        for screen, y in (("home", 179), ("session", 32)):
+            windows = []
+            for tick in range(60):
+                name, regions = view.frame(n, {}, painter)
+                self.assertEqual(name, screen)
+                visible = next(op[-1] for r in regions for op in r[-1] if op[:4] == ("t", 14, y, 24))
+                self.assertLessEqual(ui.width(visible, 24), ui.TEXT_WIDTH)
+                windows.append(visible)
+                self.assertTrue(painter.advance())
+                if tick == 6:
+                    n.update(dict(preview.EMPTY, sessions=[dict(s, ago=60)]))
+            self.assertEqual(windows[:4], [view.clip(title, ui.TEXT_WIDTH, 24)] * 4)
+            end = next(i for i, t in enumerate(windows) if t.endswith("testing"))
+            self.assertEqual(windows[end:end + 5], [windows[end]] * 5)
+            self.assertEqual(windows[end + 5], windows[0])
+            self.assertEqual("".join(w[0] for w in windows[4:end]) + windows[end], title)
+            n.tap("b")
+
+    def test_scroll_keeps_the_timer_and_reveals_wrapped_text_and_suggestions(self):
+        title = "personal-migration-long-title"
+        n = preview.nav_for(preview.BUSY)
+        n.ask(dict(preview.QUESTION, project=title, expiresInS=200))
+        titles = [view.frame(n, {"scroll": i})[1][0][-1][0][-1] for i in range(30)]
+        self.assertTrue(all(t.endswith(" / 3m left") and ui.width(t) <= view.TITLE_END - view.M
+                            for t in titles))
+        self.assertTrue(any(t.endswith("title / 3m left") for t in titles))
+        s = dict(preview.stock.sess("demo", "web", "completed", "review"),
+                 why="W" * 100 + "END", nx="Please investigate the checkout failure then run tests")
+        n = preview.nav_for(dict(preview.EMPTY, sessions=[s]))
+        n.tap("b")
+        rows = [dict((op[2], op[-1]) for r in view.frame(n, {"scroll": i})[1]
+                     for op in r[-1] if op[0] == "t") for i in range(50)]
+        self.assertTrue(all(r[32] == "web" and r[118] == "W" * 17 for r in rows))
+        self.assertTrue(any(r[172].endswith("WEND") for r in rows))
+        self.assertTrue(any(r[210].endswith("run tests") for r in rows))
+        self.assertFalse(any(" " in r[172] for r in rows))
+
+    def test_short_lines_stop_the_animation_and_only_changed_bands_repaint(self):
+        s = preview.stock.sess("demo", "a-very-long-project-name", "completed")
+        n = preview.nav_for(dict(preview.EMPTY, sessions=[s]))
+        n.tap("b")
+        painter = view.Painter()
+        painter.changed(view.frame(n, {}, painter))
+        for _ in range(4):
+            painter.advance()
+        self.assertEqual([r[0] for r in painter.changed(view.frame(n, {}, painter))], ["session"])
+        n.update(dict(preview.EMPTY, sessions=[dict(s, p="web")]))
+        view.frame(n, {}, painter)
+        self.assertFalse(painter.advance())
+
     def test_truncated_legacy_task_markup_on_home_and_details(self):
         for task, home, details in (
             ("<task-notification>\\n<task-id>demo...", "Background task update", "Background task update"),
@@ -531,6 +586,31 @@ class Display(unittest.TestCase):
                     self.assertTrue(x <= u < u + p <= x + w and y <= v < v + q <= y + h,
                                     (context, u, v, p, q, value))
                     previous.append((u, v, p, q))
+
+    def test_voice_review_duration_and_command_feedback(self):
+        def shown(nav):
+            return [op[-1] for r in view.frame(nav, {})[1] if r[0] == "voice"
+                    for op in r[-1] if op[0] == "t"]
+
+        nav = preview.nav_for(preview.BUSY)
+        nav.listen()
+        nav.recorded(2352)
+        self.assertIn("Recorded 2.4 s on this device.", shown(nav))
+        self.assertIn("Hold B to upload the clip", shown(nav))
+        for words, title in (("Can you hear me?", "I heard"), ("", "No words"), ("W" * 160, "I heard")):
+            nav.listen()
+            nav.voice_result({"kind": "unknown", "transcript": words})
+            rows = shown(nav)
+            self.assertEqual(rows[0], title)
+            self.assertIn('Try "What are my agents doing?"', rows)
+            self.assertIn("For a prompt, open Details.", rows)
+            if len(words) > 40:
+                self.assertTrue(rows[3].endswith("..."))
+            else:
+                self.assertIn(words or "Speak while holding A+B.", rows)
+        nav.listen()
+        nav.voice_result({"kind": "question", "transcript": "Status", "speech": "Two agents working."})
+        self.assertEqual(shown(nav), ["Reply", "Two agents working.", "A or B goes back to vibo"])
 
     def test_recording_is_a_panel_over_the_screen_you_were_on(self):
         """VOS-087: no bars; a panel replaces the lower part of Home or Details while recording."""

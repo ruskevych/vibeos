@@ -12,6 +12,7 @@ export const VOICE_INTENTS = [
   'SWITCH_SESSION',
   'SUMMARIZE_ACTIVITY',
   'SEND_AGENT_INSTRUCTION',
+  'COMMIT_CHANGES',
   'MUTE_NOTIFICATIONS',
   'ENABLE_FOCUS_MODE',
   // Orchestration (ADR-020). Execute-level intents only ever create a pending action.
