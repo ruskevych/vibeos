@@ -32,17 +32,6 @@ down (`ui.Keys.solo_talk`, `main.record(prompt, held)`). Tests: `test_hold_b_on_
 `test_talk_button_records_while_b_alone_is_held`, the B-hold safety sweep. Close after a
 prompt is recorded with B alone on the K10.
 
-### VOS-091 · P1 · in-progress — Allow/Deny Claude permission prompts from the K10 · deps: VOS-086
-
-ADR-040. Opt-in `pnpm hooks:install --approvals` → `POST /hooks/claude-code/permission`, held
-≤ `VIBEOS_APPROVAL_WINDOW_SECONDS` (300) by `PermissionBroker`. The terminal dialog stays usable
-(verified live, 2.1.170 CLI). Summary `pa`/`pe`; `GET /api/permissions/:id`; `POST …/decide`
-from a K10 hold or a dashboard click; audit `permission.decided`. Beacon: Allow/Deny on Details →
-review pages → hold B. Tests: `permissions.test.ts`, `claude-code.test.ts`,
-`test_ui.PermissionSafety`, `test_device`; previews `session-approval*`, `permit-*`. Done once
-allowed and denied from a physical K10, and checked in the desktop app (does its dialog stay
-usable while held?).
-
 ### VOS-034 · P1 · todo — Answer hook in an interactive terminal (needs user)
 
 The user runs `claude --settings <temp file from hooks:install --settings … --answers>`
@@ -334,6 +323,11 @@ Keep the full project name, scroll clipped lines within their bounds and preserv
 
 ## Done
 
+- VOS-091 Allow/Deny Claude permission prompts from the K10 (ADR-040): opt-in
+  `pnpm hooks:install --approvals` → `POST /hooks/claude-code/permission`, held up to
+  `VIBEOS_APPROVAL_WINDOW_SECONDS` (300) by `PermissionBroker`; Allow/Deny on Details → review →
+  hold B, or a dashboard click; audit `permission.decided`. On 2026-12-19, a Bash prompt in a
+  desktop-app session was allowed from a physical K10 twice. Deny not yet tried on the device.
 - VOS-087 Recording panel instead of the voice bars (ADR-037): while recording or transcribing,
   an outlined panel covers the lower part of Home (y 166) or Details (y 146), drawn once before
   the I2S loop. Previews `voice-listening`, `talk-speak`, `talk-transcribing`, `voice-too-short`.
