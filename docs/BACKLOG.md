@@ -258,6 +258,14 @@ in plain words; every B hold that sends says "Hold B to ..." and what it sends (
 preview screens). Details gets Home's meta line and six rows for task and reply; question pages
 show 11 rows. Done once the screens are checked on hardware.
 
+### VOS-082 · P2 · in-progress — Push-to-talk: record only while A+B are held · deps: VOS-079
+
+ADR-033. `main.record()` runs the firmware's own I2S-to-WAV loop and stops within 32 ms of letting
+go of A or B (Details keeps its 1.5 s hold first; Home records as soon as both are down). Clips
+under 0.6 s are dropped, `RECORD_MAX_SECONDS` (30) caps a stuck key, other firmware falls back to
+fixed `recode_sys`. Tests in `test_ui`/`test_device`. Done once recorded and sent on hardware
+(the read-only REPL probe of the mic members failed; facts are from the DFRobot source).
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

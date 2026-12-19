@@ -43,7 +43,10 @@ class Safety(unittest.TestCase):
                     clone = copy.deepcopy(nav)
                     keys = ui.Keys()
                     for key in sequence:
-                        self.assertIsNone(keys.edge(clone, key, True))
+                        result = keys.edge(clone, key, True)
+                        if result:  # Push-to-talk on Home only records; uploading needs a hold.
+                            self.assertEqual((result, key), (("record",), sequence[1]), name)
+                            self.assertTrue(nav.can_listen(), name)
                     for _ in range(ticks):
                         self.assertIsNone(keys.tick(clone, 80))
                     for key in sequence:
@@ -71,8 +74,9 @@ class Safety(unittest.TestCase):
 
     def test_spoken_yes_can_only_open_review(self):
         n = nav_for(BUSY)
-        self.assertEqual(n.tap("ab"), ("record",))
-        n.stage = "recorded"
+        self.assertTrue(n.can_listen())
+        self.assertEqual(n.listen(), ("record",))
+        n.recorded(2000)
         self.assertEqual(hold(n), ("upload",))
         self.assertIsNone(n.voice_result({"transcript": "yes", "deviceAction": {
             "type": "confirm_action", "actionId": "act1", "preview": "Send?"}}))
@@ -80,6 +84,48 @@ class Safety(unittest.TestCase):
         self.assertIsNone(n.tap("ab"))
         self.assertIsNone(n.tap("b"))
         self.assertEqual(hold(n), ("confirm", "act1"))
+
+    def test_home_push_to_talk_records_only_while_both_keys_are_down(self):
+        n = nav_for(BUSY)
+        keys = ui.Keys()
+        self.assertIsNone(keys.edge(n, "b", True))
+        self.assertEqual(keys.edge(n, "a", True), ("record",))  # Starts the moment both are down.
+        self.assertEqual((n.screen, n.stage), ("voice", "listening"))
+        self.assertEqual(ui.lights(n), (ui.RED,) * 3)
+        self.assertIsNone(keys.tick(n, 5000))
+        self.assertIsNone(keys.edge(n, "a", False))  # Letting go stops the recording, nothing more.
+        self.assertIsNone(keys.edge(n, "b", False))
+        n.recorded(ui.MIN_CLIP_MS - 1)  # A tap or a squeeze: too short, back Home, nothing uploads.
+        self.assertEqual((n.screen, n.stage, n.message), ("home", "", "Too short. Hold A+B while you speak."))
+        self.assertIsNone(n.hold_label() or None)
+        n.listen()
+        n.recorded(ui.MIN_CLIP_MS)
+        self.assertEqual((n.stage, n.hold_label()), ("recorded", "Upload"))
+        # Without voice, offline, or anywhere but Home the chord does not record at once.
+        for n in (ui.Nav(False), nav_for(BUSY)):
+            n.update(BUSY)
+            if n.has_voice:
+                n.offline("down")
+            keys = ui.Keys()
+            keys.edge(n, "a", True)
+            self.assertIsNone(keys.edge(n, "b", True))
+        n = nav_for(dict(EMPTY, active=1, sessions=[
+            {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
+             "att": None, "why": "", "ago": 30}]))
+        n.tap("b")
+        keys = ui.Keys()
+        keys.edge(n, "a", True)
+        self.assertIsNone(keys.edge(n, "b", True))  # Details keeps its 1.5 s talk hold (ADR-030).
+        self.assertEqual(n.screen, "session")
+
+    def test_dictated_prompt_too_short_is_dropped(self):
+        n = nav_for(dict(EMPTY, active=1, sessions=[
+            {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
+             "att": None, "why": "", "ago": 30}]))
+        n.tap("b")
+        self.assertEqual(n.dictate(), ("record", "claude-code:s1"))
+        n.recorded(200)
+        self.assertEqual((n.screen, n.target_key), ("home", ""))
 
     def test_expired_or_replaced_request_cannot_send(self):
         n = nav_for(ACTION)

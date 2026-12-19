@@ -511,7 +511,7 @@ def voice(nav, regions, tick):
     portrait(regions, ui.mood(nav), tick)
     ops = []
     title, copy = {
-        "listening": ("Listening", "Recording on this device."),
+        "listening": ("Speak now", "Recording on this device while you hold A and B."),
         "recorded": ("Send audio?", "Recorded on this device. Nothing is sent yet."),
         "waiting": ("Thinking", "Checking with your server..."),
         "reply": ("Reply", nav.reply),
@@ -530,8 +530,10 @@ def voice(nav, regions, tick):
         text(ops, M, NOTE_Y, "A deletes the clip", MUTED)
         if nav.hold_label() == "Upload":
             keyline(ops, "Hold B to upload the clip", GOLD)
-    else:
+    elif nav.stage == "reply":
         keyline(ops, "A or B goes back to vibo")
+    if nav.stage == "listening":
+        keyline(ops, "Let go of A or B to stop", PAPER)  # Push-to-talk (ADR-033).
     band(regions, "voice", 142, 168, ops)
 
 
@@ -540,7 +542,7 @@ def talk(nav, regions, ctx):
     top(nav, regions, "HOLD TO TALK")
     ops = []
     text(ops, M, 46, "Keep holding", MINT, 24)
-    paragraph(ops, 82, "Then say your prompt for %s." % nav.talk_target(), 3)
+    paragraph(ops, 82, "Then keep holding and say your prompt for %s." % nav.talk_target(), 3)
     band(regions, "talk", 28, 118, ops)
     ops = []
     steps = ctx.get("progress", 0)

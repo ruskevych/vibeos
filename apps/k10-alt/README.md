@@ -71,14 +71,17 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   is read in pages with B first. A moves the cursor, B picks, and "Answer in terminal" is the last
   entry (it also needs a hold to release). Review your answers, then hold B to send; A edits.
   For free text or multiple selections use the dashboard.
-- **Tap A+B on Home** for a local recording. A discards it or hold B to upload it. An action
+- **Hold A+B on Home and speak** for a local recording. It records while both keys are down
+  and stops when you let go of either (ADR-033). A discards it or hold B to upload it. An action
   proposed by voice needs a fresh review and hold. Recording and network operations block
   the firmware loop. Button edges during them are discarded. The clip is removed after
   upload, discard or reboot. Network failures never retry a POST.
-- **Hold A+B for 3 s on a session's Details** (title shows `A+B talk`) to dictate a prompt
-  for that session: it records `PROMPT_SECONDS` (default 8), uploads, and shows
-  `Send to Claude (<project>): "<your words>"`. Hold B sends it, A switches to cancel. Busy
-  sessions are refused. Needs `VOICE = True` and speech-to-text on the server (ADR-026).
+- **Hold A+B on a session's Details** (title shows `HOLD A+B TO TALK`) to dictate a prompt for
+  that session: after 1.5 s "Keep holding" it says "Speak now" and records until you let go,
+  then uploads and shows `Send to Claude (<project>): "<your words>"`. Hold B sends it, A
+  switches to discard. Busy sessions are refused. Needs `VOICE = True` and speech-to-text on
+  the server (ADR-026/030/033). Clips under 0.6 s are dropped; `RECORD_MAX_SECONDS` (30) caps
+  a stuck key.
 
 ## Firmware and verification
 
@@ -100,6 +103,18 @@ uses zero-based RGB indices and exposes `acce.shake()`. Its
 documents the pressed state in code and handles absolute paths for recording and playback.
 Confirm those details on the installed firmware.
 
+Push-to-talk (ADR-033) relies on the same base module. At that commit `Mic.recode_sys(name,
+time)` only resolves the path and calls `Mic.recode_to_wav`, a Python loop: `reinit()` opens
+`machine.I2S` 0 as RX (16 kHz, 16-bit, mono, `ibuf=20000`), `write_wav_header(f, 0)`, then
+`i2s.readinto()` into a 1024-byte buffer and a file write until `time.time()` (whole seconds)
+passes the length, then `seek(0)` and `write_wav_header(f, samples)`, then `i2s.deinit()`.
+`button.status()` returns 1 while pressed by reading the pin directly (`Button.status`), so it
+works while that loop blocks; callbacks go through `micropython.schedule`. `main.record()` runs
+that loop itself and checks both keys before each read. `machine.I2S.readinto` returning the
+byte count is from the MicroPython docs. A read-only REPL probe (`dir(mic)`) on 2026-12-19
+failed to enter the raw REPL while Beacon ran, so these members are not yet confirmed on the
+installed firmware; `main.record()` falls back to fixed-length `recode_sys` if they are missing.
+
 `ui.py` owns gestures and navigation. `view.py` builds fixed display bands and compares them
 with the prior frame. `main.py` owns hardware, polling every three seconds, the existing
 question-detail GET on open and hold-gated POSTs. `faces.py` and `vibeos_client.py` are copies.
@@ -107,4 +122,5 @@ question-detail GET on open and hold-gated POSTs. `faces.py` and `vibeos_client.
 Still to check on a board: long titles on Home and Details, RAM, strip clearing, flush speed and
 animation, edge ordering and hold progress, LED order and brightness, shake sensitivity,
 speaker playback and mute, Wi-Fi recovery, System, question expiry and action results,
-WAV recording, upload, cleanup and transcription. Use disposable requests for the live checks.
+WAV recording, upload, cleanup and transcription, push-to-talk stop latency and audio gaps from
+the per-chunk flash write, free flash for a 30 s clip (about 960 KB). Use disposable requests for the live checks.

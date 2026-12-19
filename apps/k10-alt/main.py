@@ -101,6 +101,41 @@ def remove_clip():
         pass
 
 
+def record(prompt):
+    """Record while A and B both stay down (ADR-033) and return the clip length in ms.
+
+    DFRobot's mic.recode_sys(name, time) is a Python loop over these same public parts (k10_base
+    Mic.recode_to_wav at the commit the README links): reinit() opens I2S, i2s.readinto() fills
+    1 KB (32 ms at 16 kHz, 16-bit mono) and write_wav_header() fixes the sizes at the end. Running
+    it here lets the loop stop on the first chunk after a key is let go, or at the length cap.
+    """
+    from unihiker_k10 import mic
+    if not hasattr(mic, "write_wav_header") or not hasattr(mic, "reinit"):
+        # Not the firmware the README checked: fall back to the fixed length.
+        seconds = getattr(config, "PROMPT_SECONDS", 8) if prompt else getattr(config, "VOICE_SECONDS", 4)
+        mic.recode_sys(name=WAV, time=seconds)
+        return seconds * 1000
+    limit = getattr(config, "RECORD_MAX_SECONDS", 30) * 1000  # A stuck key cannot record forever.
+    buf = bytearray(1024)
+    mv = memoryview(buf)  # Writes only the bytes read.
+    width = mic.bits // 8 * mic.channels
+    size = 0
+    mic.reinit(bits=mic.bits, sample_rate=mic.sample_rate, channels=mic.channels)
+    start = time.ticks_ms()
+    try:
+        with open(WAV, "wb") as f:
+            mic.write_wav_header(f, 0)
+            while a.status() and b.status() and time.ticks_diff(time.ticks_ms(), start) < limit:
+                n = mic.i2s.readinto(buf)
+                f.write(mv[:n])
+                size += n
+            f.seek(0)
+            mic.write_wav_header(f, size // width)
+    finally:
+        mic.i2s.deinit()
+    return size // width * 1000 // mic.sample_rate
+
+
 def segment(key):
     # Keep agent-controlled session keys within one URL path segment.
     out = ""
@@ -174,12 +209,9 @@ def run(intent, tick):
             draw(tick)
             leds(ui.lights(nav))  # Red while the microphone is on; the loop restores them.
             remove_clip()
-            # A dictated prompt (ADR-026) names its session and may run longer than a command.
-            seconds = getattr(config, "PROMPT_SECONDS", 8) if len(intent) > 1 else getattr(config, "VOICE_SECONDS", 4)
+            # A dictated prompt (ADR-026) names its session; both record only while A+B are held.
             try:
-                from unihiker_k10 import mic
-                mic.recode_sys(name=WAV, time=seconds)
-                nav.stage = "recorded"
+                nav.recorded(record(len(intent) > 1))  # Too short: back Home, the clip is removed.
             except Exception:
                 nav.home("Recording failed.", "sad")
             if len(intent) > 1 and nav.stage == "recorded":

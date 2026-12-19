@@ -6,7 +6,8 @@ DEVICE_TOKEN = "paste-token-here"
 DEVICE_ID = "k10-desk"
 
 VOICE = False
-VOICE_SECONDS = 4
-PROMPT_SECONDS = 8  # Hold A+B 3 s on a session's Details to dictate a prompt for it.
+RECORD_MAX_SECONDS = 30  # A+B records while both are held (ADR-033); this caps a stuck key.
+VOICE_SECONDS = 4  # Fixed lengths, used only if the firmware lacks the mic parts ADR-033 needs.
+PROMPT_SECONDS = 8
 SHAKE = False
 CHIME = False  # also copy the generated beacon.wav

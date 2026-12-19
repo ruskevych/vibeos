@@ -79,7 +79,7 @@ def scenarios():
     add("system", n, sys=stock.SYS[:4])
     for name, stage in (("voice-listening", "listening"), ("voice", "waiting"), ("voice-reply", "reply")):
         n = nav_for(BUSY)
-        n.tap("ab")
+        n.listen()
         n.stage = stage
         if stage == "reply":
             n.reply = "vibeos asks which library. billing needs approval to run the migration."
@@ -137,8 +137,8 @@ def extras():
     n.tap("b")
     yield "terminal", n, {}
     n = nav_for(BUSY)
-    n.tap("ab")
-    n.stage = "recorded"
+    n.listen()
+    n.recorded(2400)
     yield "voice-upload", n, {}
     for mood, status, att in (("asking", "waiting_for_input", "input"), ("sad", "failed", "error"),
                               ("idle", "idle", None), ("happy", "completed", "review")):

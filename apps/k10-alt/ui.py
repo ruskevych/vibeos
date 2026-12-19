@@ -3,6 +3,7 @@ from faces import FACES
 
 HOLD_MS = 800
 DICTATE_MS = 1500  # Both keys held this long on Details records a prompt for that session (ADR-030).
+MIN_CLIP_MS = 600  # Recording stops when a key is let go (ADR-033); a shorter clip is never uploaded.
 # A resumed run must not race a turn or a dialog in the user's own window.
 BUSY = ("starting", "working", "waiting_for_approval", "waiting_for_input")
 SYSTEM = ("system", "")
@@ -404,13 +405,25 @@ class Nav:
             return "Back", "Answer" if self.item().get("q") else "Home"
         return "Back", self.hold_label() or "Home"
 
+    def can_listen(self):
+        return self.has_voice and bool(self.online) and self.screen == "home"
+
+    def listen(self):
+        """Both keys just went down on Home: record a local command while they stay down."""
+        self.home()
+        self.screen, self.stage = "voice", "listening"
+        return ("record",)
+
+    def recorded(self, ms):
+        """The recording stopped. Only a clip long enough to hold words goes on to review or upload."""
+        if ms < MIN_CLIP_MS:
+            self.home("Too short. Hold A+B while you speak.")
+        else:
+            self.stage = "recorded"
+
     def tap(self, key):
         if key == "ab":
-            if self.has_voice and self.online and self.screen == "home":
-                self.home()
-                self.screen, self.stage = "voice", "listening"
-                return ("record",)
-            return
+            return  # A+B records while held (Keys.edge), never on release (ADR-033).
         a = key == "a"
         if not a and self.more():
             self.page += 1
@@ -490,6 +503,10 @@ class Keys:
             else:
                 self.chord = True
                 self.elapsed = 0  # The talk hold counts from the moment both keys are down.
+                if nav.can_listen():
+                    self.down.append(key)
+                    self.consumed = True  # Push-to-talk: the releases only stop the recording.
+                    return nav.listen()
             self.down.append(key)
         elif key in self.down:
             self.down.remove(key)

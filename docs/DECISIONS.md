@@ -419,7 +419,7 @@ for a periodic probe.
   last 5 minutes, no reading arrived within `VIBEOS_LIMITS_PROBE_MINUTES` (default 15; 0 = off),
   none ran within that interval (even a failed one), and none is running.
 
-### ADR-030 Hold-to-talk feedback for dictated prompts (2026-12-19)
+### ADR-030 Hold-to-talk feedback for dictated prompts (2026-12-19) — recording length superseded by ADR-033
 
 Supersedes ADR-026's 3 s gesture. On hardware the owner held A+B and saw nothing: the only
 feedback was a 5 px bar on the bottom edge while the key labels kept saying Back/Dismiss.
@@ -476,3 +476,29 @@ is gone everywhere; ADR-024 stays as it is for the classic client.
   Question text is read 11 rows a page (was 9). Terminal text gets 5 rows, the voice reply 5.
 - **Unchanged:** which keys and holds do what, the 0.8 s B hold for every POST, hold A leaves,
   A+B gestures (ADR-030), no motion (ADR-031). Only the drawing changed.
+
+### ADR-033 Push-to-talk: record only while A and B are held (2026-12-19)
+
+Supersedes the fixed recording length of ADR-026/ADR-030 (`PROMPT_SECONDS`) and the Home
+"A+B tap" of ADR-025 (`VOICE_SECONDS`). On hardware the owner found 8 s of fixed recording wrong:
+a recording should last exactly as long as both keys are held.
+
+- **Firmware.** `mic.recode_sys(name, time)` in DFRobot's `k10_base` (0.9.8, commit linked in
+  `apps/k10-alt/README.md`) is a Python loop, not a native call: `Mic.reinit()` opens I2S 0
+  (16 kHz, 16-bit mono, 20 000-byte ring), `i2s.readinto()` fills 1 KB (32 ms) per pass, and
+  `write_wav_header()` fixes the sizes at the end. `main.py` runs the same loop and checks
+  `button.status()` (a direct pin read, works while the loop blocks) before every 1 KB read, so
+  recording stops within one 32 ms chunk of letting go of A or B. If the installed firmware lacks
+  those members, it falls back to the old fixed-length `recode_sys`.
+- **Details (dictated prompt).** Unchanged 1.5 s "Keep holding" hold (pocket guard), then
+  "Speak now"; recording runs while both keys stay down and stops on the first release.
+- **Home (local command).** Recording starts the moment both keys are down (no tap) and stops on
+  release. The review stays: A deletes the clip, the 0.8 s B hold uploads it.
+- **Limits.** A clip under 0.6 s (`ui.MIN_CLIP_MS`) is discarded, never uploaded, and Home says
+  "Too short. Hold A+B while you speak." `RECORD_MAX_SECONDS` (default 30, about 960 KB) caps a
+  stuck key; the server's 2 MiB upload cap is about 65 s.
+- **No redraw while recording.** The "Speak now" screen and red LEDs are drawn once before the
+  loop; a flush inside it would pause the I2S reads.
+- **Unchanged.** Recording only uploads audio. Nothing reaches the agent until the separate
+  confirm hold of B (ADR-017/030); after the recording all queued edges are dropped, so a key
+  still held does not count as that hold.

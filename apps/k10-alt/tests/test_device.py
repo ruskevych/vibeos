@@ -1,6 +1,9 @@
 """Exercise the actual board entry points under CPython without using hardware or the LAN."""
 import importlib
+import itertools
+import os
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -11,7 +14,7 @@ from tools.preview import ACTION, BUSY, QUESTION, WORKING, nav_for
 class Device(unittest.TestCase):
     def setUp(self):
         self.board = Mock()
-        config = Mock(VOICE=True, CHIME=True, SHAKE=False, VOICE_SECONDS=4)
+        config = Mock(VOICE=True, CHIME=True, SHAKE=False, VOICE_SECONDS=4, RECORD_MAX_SECONDS=30)
         self.modules = patch.dict(sys.modules, {"config": config, "unihiker_k10": self.board, "k10_base": Mock()})
         self.modules.start()
         self.addCleanup(self.modules.stop)
@@ -20,6 +23,25 @@ class Device(unittest.TestCase):
         self.client.request_file = Mock()
         self.client.remove_clip = Mock()
         self.client.nav = nav_for(BUSY)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.client.WAV = os.path.join(folder.name, "beacon-voice.wav")
+
+    def held(self, chunks, a=1):
+        """Fake the firmware Mic parts: B stays down for `chunks` 1 KB reads (32 ms each), then up."""
+        m, mic = self.client, self.board.mic
+        mic.bits, mic.sample_rate, mic.channels = 16, 16000, 1
+        mic.i2s.readinto.return_value = 1024
+        self.headers = []
+        def header(f, samples):
+            f.write(b"H" * 44)
+            self.headers.append(samples)
+        mic.write_wav_header.side_effect = header
+        m.a, m.b = Mock(), Mock()  # The board mock hands both buttons the same object.
+        m.a.status.return_value = a
+        m.b.status.side_effect = [1] * chunks + [0] * 5
+        clock = itertools.count(0, 32)
+        m.time = Mock(ticks_ms=lambda: next(clock), ticks_diff=lambda x, y: x - y)
 
     def test_edges_only_and_single_flush(self):
         m = self.client
@@ -57,23 +79,27 @@ class Device(unittest.TestCase):
 
     def test_dictated_prompt_uploads_to_its_session_and_waits_for_confirm(self):
         m = self.client
-        m.config.PROMPT_SECONDS = 8
+        self.held(40)
         m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
         m.request_file.return_value = (200, {"deviceAction": {
             "type": "confirm_action", "actionId": "act9", "preview": 'Send to Claude (vibeos): "hi"'}})
         m.run(("record", "claude-code:s1"), 0)
-        self.board.mic.recode_sys.assert_called_once_with(name=m.WAV, time=8)
+        self.board.mic.recode_sys.assert_not_called()
+        self.assertEqual(self.headers, [0, 40 * 512])  # Exactly what was held: 40 x 32 ms.
+        self.assertEqual(os.path.getsize(m.WAV), 44 + 40 * 1024)
+        self.board.mic.i2s.deinit.assert_called_once_with()
         self.assertEqual(m.request_file.call_args[0][2], "/api/voice/prompt/claude-code%3As1")
         self.assertEqual(m.nav.screen, "confirm")
         m.api.assert_not_called()  # Nothing is sent until the confirm hold.
         m.request_file.return_value = (409, {"error": "vibeos is busy. Try when it is done."})
         m.nav.screen, m.nav.stage = "voice", "listening"
+        self.held(40)
         m.run(("record", "claude-code:s1"), 0)
         self.assertEqual((m.nav.screen, m.nav.message), ("home", "vibeos is busy. Try when it is done."))
 
     def test_rerecord_discards_the_old_prompt_and_leds_show_the_microphone(self):
         m = self.client
-        m.config.PROMPT_SECONDS = 8
+        self.held(40)
         m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
         m.api.return_value = (200, {"status": "cancelled"})
         m.request_file.return_value = (200, {"deviceAction": {
@@ -90,6 +116,7 @@ class Device(unittest.TestCase):
         m.api.reset_mock()
         m.api.side_effect = OSError("timeout")
         m.nav.screen, m.nav.stage = "voice", "listening"
+        self.held(40)
         m.run(("rerecord", "act2", "claude-code:s1"), 0)
         self.assertEqual(m.nav.screen, "confirm")
 
@@ -111,10 +138,47 @@ class Device(unittest.TestCase):
         self.assertEqual(m.nav.screen, "home")
         self.assertEqual(m.nav.flash, "sad")
 
+    def test_release_or_length_cap_stops_and_short_clips_are_dropped(self):
+        m = self.client
+        m.config.RECORD_MAX_SECONDS = 1
+        self.held(10 ** 6)  # A stuck key: the cap stops it.
+        m.run(m.nav.listen(), 0)
+        self.assertEqual((m.nav.stage, self.headers[-1]), ("recorded", 31 * 512))  # 31 x 32 ms fit under 1 s.
+        m.nav = nav_for(BUSY)
+        self.held(30, a=0)  # A is already up: nothing is read.
+        m.run(m.nav.listen(), 0)
+        self.assertEqual(self.headers, [0, 0])
+        m.nav = nav_for(BUSY)
+        self.held(15)  # 480 ms: a tap, not words.
+        m.run(m.nav.listen(), 0)
+        self.assertEqual((m.nav.screen, m.nav.message), ("home", "Too short. Hold A+B while you speak."))
+        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
+        self.held(5)
+        m.run(("record", "claude-code:s1"), 0)
+        m.request_file.assert_not_called()  # A short prompt is never uploaded.
+        self.assertEqual(m.nav.screen, "home")
+        self.held(40)
+        self.board.mic.i2s.readinto.side_effect = OSError("i2s")
+        m.nav.screen, m.nav.stage = "voice", "listening"
+        m.run(("record", "claude-code:s1"), 0)
+        self.assertEqual((m.nav.screen, m.nav.message), ("home", "Recording failed."))
+        self.assertTrue(self.board.mic.i2s.deinit.called)
+
+    def test_other_firmware_falls_back_to_a_fixed_length(self):
+        m = self.client
+        self.board.mic = Mock(spec=["recode_sys"])
+        m.config.PROMPT_SECONDS = 8
+        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
+        m.request_file.return_value = (500, {})
+        m.run(("record", "claude-code:s1"), 0)
+        self.board.mic.recode_sys.assert_called_once_with(name=m.WAV, time=8)
+        m.request_file.assert_called_once()
+
     def test_record_and_upload_are_separate(self):
         m = self.client
-        m.run(m.nav.tap("ab"), 0)
-        self.board.mic.recode_sys.assert_called_once_with(name=m.WAV, time=4)
+        self.held(40)
+        m.run(m.nav.listen(), 0)
+        self.board.mic.recode_sys.assert_not_called()
         self.assertEqual(m.nav.stage, "recorded")
         m.request_file.assert_not_called()
         m.request_file.return_value = (200, {"speech": "Yes", "deviceAction": {

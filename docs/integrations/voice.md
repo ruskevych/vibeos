@@ -113,7 +113,7 @@ local dashboard does (ADR-017). Agent approval prompts are not answerable by voi
 ## Mode B (natural language) — server side built, device side wired, unverified
 
 Built: Mac-side STT hook, TTS, conversation context, `/api/voice/audio` + `/api/voice/tts`.
-K10 push-to-talk (VOS-055, `config.VOICE`): A+B tap → `mic.recode_sys` → streamed upload →
+K10 push-to-talk (VOS-055, `config.VOICE`; Beacon records while A+B are held, ADR-033) → streamed upload →
 reply in the robot's bubble. Not run on a device (VOS-022); playing a downloaded WAV is open
 (VOS-024..026). An LLM intent parser may be added
 behind the same schema; none is wired.
