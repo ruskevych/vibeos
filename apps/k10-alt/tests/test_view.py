@@ -280,6 +280,9 @@ class Display(unittest.TestCase):
         read = []
         for page in range(pages):
             self.assertTrue(nav.more())
+            hint = "B shows the options" if page + 1 == pages else "B reads on"
+            texts = [op[-1] for r in view.frame(nav, {})[1] if r[0] == "ask" for op in r[-1] if op[0] == "t"]
+            self.assertIn("Page %d of %d / %s" % (page + 1, pages, hint), texts)
             read += [r for _, r in nav.rows[page * nav.BODY_ROWS:(page + 1) * nav.BODY_ROWS]]
             nav.tap("b")
         self.assertEqual(" ".join(read).split(), q["question"].split())
@@ -288,6 +291,21 @@ class Display(unittest.TestCase):
         self.assertIn("1. uPlot", texts)
         nav.tap("a")
         self.assertFalse(nav.more())  # Moving the cursor never sends you back to the text.
+
+    def test_question_that_fits_shows_its_options_at_once(self):
+        # Six rows of text and the options fit one screen: no reading page in front of them.
+        text = ("K10 session list: how long should a finished or quiet session (done and reviewed, "
+                "idle, interrupted, waiting with no question) stay on the K10 after its last "
+                "activity? Sessions that need you are always shown.")
+        q = dict(preview.QUESTION["questions"][0], question=text)
+        nav = preview.nav_for(preview.BUSY)
+        nav.ask(dict(preview.QUESTION, questions=[q]))
+        self.assertGreater(len(nav.rows), 3)
+        self.assertEqual(nav.body_pages(), 0)
+        self.assertFalse(nav.more())
+        texts = [op[-1] for r in view.frame(nav, {})[1] if r[0] == "ask" for op in r[-1] if op[0] == "t"]
+        self.assertIn("1. uPlot", texts)
+        self.assertNotIn("B shows the options", texts)
 
     def test_startup_is_not_a_lost_connection(self):
         nav = ui.Nav()

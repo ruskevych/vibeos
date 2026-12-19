@@ -347,6 +347,9 @@ class Nav:
         """Question text longer than the list screen shows is read in pages first."""
         if self.screen != "question" or len(self.rows) <= 3:
             return 0
+        # Text and option labels (plus "Answer in terminal") share one screen when they fit.
+        if len(self.rows) + len(self.current()["options"]) + 1 <= self.BODY_ROWS:
+            return 0
         return (len(self.rows) + self.BODY_ROWS - 1) // self.BODY_ROWS
 
     def more(self):

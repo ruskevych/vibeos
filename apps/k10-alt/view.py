@@ -346,7 +346,8 @@ def ask(nav, regions):
         size = nav.BODY_ROWS
         for i, (_, row) in enumerate(nav.rows[nav.page * size:nav.page * size + size]):
             text(ops, M, y + 18 * i, row)
-        keyline(ops, "Page %d of %d / B reads on" % (nav.page + 1, reading))
+        hint = "B shows the options" if nav.page + 1 == reading else "B reads on"
+        keyline(ops, hint if reading == 1 else "Page %d of %d / %s" % (nav.page + 1, reading, hint))
         band(regions, "ask", BODY_Y, BODY_H, ops)
         return
     if reading:
