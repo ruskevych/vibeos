@@ -1,0 +1,16 @@
+{
+  "_note": "Real PermissionRequest captured 2026-12-18 from a Claude desktop-app session. Sanitized: ids, paths and the command text replaced; field set, nesting and value kinds unchanged (command with ';' and '|' parts, ~190 chars).",
+  "session_id": "8b2c4e10-1a2b-4c3d-9e8f-0123456789ab",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projects-demo/8b2c4e10-1a2b-4c3d-9e8f-0123456789ab.jsonl",
+  "cwd": "/Users/dev/projects/demo/.claude/worktrees/fix-migration",
+  "scratchpad_dir": "/private/tmp/claude-501/s/000000000000/scratchpad",
+  "prompt_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+  "permission_mode": "auto",
+  "effort": { "level": "high" },
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "sed -n 96,130p src/migrations/app.service.ts; grep -rn \"maskSecrets\" src/logger --include=*.ts -l | head; ls docs/runbooks; sed -n 1,40p docs/runbooks/README.md 2>/dev/null",
+    "description": "Read the step catch, secret masker location and runbook docs"
+  }
+}

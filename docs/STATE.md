@@ -50,13 +50,15 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
   (VOS-028). App-server driver mocked tests only (VOS-050).
 - `SessionStart` did not fire for http hooks in headless mode (Claude Code 2.1.170).
 - Claude PermissionRequest/Notification/StopFailure mappings not checked against live payloads.
-- Claude permission prompts can't be answered from VibeOS (`-p` reports denials).
+- Claude permission prompts: opt-in `hooks:install --approvals` (ADR-040, VOS-091) allows/denies
+  from the K10 (review + hold B) or dashboard; live-checked in the CLI, not on K10 hardware or in
+  the desktop app. Without it they stay terminal-only (`-p` reports denials).
 - K10 panel shows bright blue for navy. [Hardware checks](../apps/k10-alt/README.md#firmware-and-verification) remain (VOS-020/022).
 - Answer hook not yet tried in an interactive terminal: the terminal likely waits while the hook
   is held (VOS-034). Codex questions are not answerable via hooks (app-server path: VOS-033).
 - No event retention; sessions without SessionEnd go inactive only after 2h (the K10 hides them sooner).
 
-**Blockers:** VOS-011 waits for real Claude permission/notification payloads. VOS-028/050: Codex
+**Blockers:** VOS-011 waits for real Claude notification/failure payloads. VOS-028/050: Codex
 is in use (ChatGPT app) but VibeOS hooks are not installed yet (`pnpm codex-hooks:install`, then
 trust them). VOS-049 needs a Slack app.
 

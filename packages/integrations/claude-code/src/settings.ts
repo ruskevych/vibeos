@@ -42,6 +42,14 @@ export const ASK_HOOK_MATCHER = 'AskUserQuestion';
 export const ASK_HOOK_TIMEOUT_SECONDS = 300;
 
 /**
+ * Opt-in permission hook (ADR-040): every PermissionRequest; the server itself skips the tools it
+ * never decides. It holds the request for at most its approval window (≤ 580 s) while the
+ * terminal dialog stays usable; this timeout is a backstop and renders no decision.
+ */
+export const PERMISSION_HOOK_PATH = `${HOOK_PATH}/permission`;
+export const PERMISSION_HOOK_TIMEOUT_SECONDS = 600;
+
+/**
  * Opt-in next-prompt instruction (ADR-036). Claude Code's own Tab suggestion reaches no hook, so
  * a SessionStart command hook prints this fixed text, which Claude Code adds to the context at
  * startup, resume, clear and compact. Claude then ends a reply with a `Next:` line that the
@@ -89,13 +97,14 @@ function strip(settings: Json): Json {
 
 /**
  * `url` is the observation endpoint (`…/hooks/claude-code`). With `answers`, also add the
- * AskUserQuestion answer hook at `${url}/ask`; with `nextPrompt`, the SessionStart instruction
- * for a `Next:` line. Without an option, its previous hook is removed.
+ * AskUserQuestion answer hook at `${url}/ask`; with `approvals`, the PermissionRequest hook at
+ * `${url}/permission`; with `nextPrompt`, the SessionStart instruction for a `Next:` line.
+ * Without an option, its previous hook is removed.
  */
 export function installHooks(
   settings: Json,
   url: string,
-  opts: { answers?: boolean; nextPrompt?: boolean } = {},
+  opts: { answers?: boolean; approvals?: boolean; nextPrompt?: boolean } = {},
 ): Json {
   if (!url.endsWith(HOOK_PATH)) throw new Error(`hook url must end with ${HOOK_PATH}`);
   const out = strip(settings);
@@ -112,6 +121,16 @@ export function installHooks(
       {
         matcher: ASK_HOOK_MATCHER,
         hooks: [{ type: 'http', url: `${url}/ask`, timeout: ASK_HOOK_TIMEOUT_SECONDS }],
+      },
+    ];
+  }
+  if (opts.approvals) {
+    hooks.PermissionRequest = [
+      ...(hooks.PermissionRequest ?? []),
+      {
+        hooks: [
+          { type: 'http', url: `${url}/permission`, timeout: PERMISSION_HOOK_TIMEOUT_SECONDS },
+        ],
       },
     ];
   }

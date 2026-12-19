@@ -484,6 +484,41 @@ def reader(nav, regions):
     band(regions, "reader", BODY_Y, BODY_H, ops)
 
 
+def permit(nav, regions):
+    """Review a held Claude permission prompt (ADR-040): the server's full text of the call in
+    pages of 7 rows. Only a B hold after the last page sends the chosen decision."""
+    view = nav.permission
+    allow = nav.choice == "allow"
+    color = MINT if allow else ROSE
+    top(nav, regions, "PERMISSION  /  " + (view.get("project") or "claude"))
+    ops = []
+    tool = view.get("tool") or "tool"
+    text(ops, M, 39, ("Allow %s?" if allow else "Deny %s?") % tool, PAPER, 24)
+    note = "Check the call" if nav.remaining is None else "%ds left" % ((nav.remaining + 999) // 1000)
+    pages = (len(nav.rows) + 6) // 7
+    if pages > 1:
+        note += "   /   Page %d of %d" % (nav.page + 1, pages)
+    text(ops, M, 71, note, color)
+    track(ops, 94, 0, 1, color)
+    y = 110
+    for _, row in nav.rows[nav.page * 7:nav.page * 7 + 7]:
+        text(ops, M, y, row, PAPER)
+        y += 18
+    if allow and not nav.can_allow():
+        text(ops, M, NOTE_Y - 18, "Too long to allow here", GOLD)
+    text(ops, M, NOTE_Y, "A goes back, nothing is sent", MUTED)
+    hold = nav.hold_label()
+    if nav.message:
+        keyline(ops, nav.message, PAPER)
+    elif nav.more():
+        keyline(ops, "B reads on before choosing")
+    elif hold:
+        keyline(ops, "Hold B to %s this call" % hold.lower(), color)
+    else:
+        keyline(ops, "Allow it in the terminal")
+    band(regions, "permit", BODY_Y, BODY_H, ops)
+
+
 CONFIRM_KEYS = ({"Confirm": "Hold B to run this action", "Cancel": "Hold B to cancel the request"},
                 {"Confirm": "Hold B to send the prompt", "Cancel": "Hold B to discard the prompt"})
 
@@ -500,7 +535,7 @@ def button_row(ops, y, actions, selected, busy):
         active = action == selected
         label = labels[i]
         w = width(label) + spare // len(actions) + (i < spare % len(actions))
-        color = GOLD if action == "Dismiss" else MINT
+        color = GOLD if action == "Dismiss" else ROSE if action == "Deny" else MINT
         edge = color if active else LINE
         ink = MUTED if action != label else color if active else PAPER
         text(ops, x + 3, y + 5, label, ink, end=x + w - 3, center=True)
@@ -517,8 +552,9 @@ def action_bar(nav, regions, s, y):
     ops = []
     actions, selected = nav.detail_actions(), nav.highlight
     busy = s["s"] in ui.BUSY
-    if s.get("nx"):
-        split = actions.index("Send suggestion") + 1
+    first = "Deny" if "Deny" in actions else "Send suggestion" if "Send suggestion" in actions else ""
+    if first:
+        split = actions.index(first) + 1
         button_row(ops, y, actions[:split], selected, busy)
         actions = actions[split:]
     button_row(ops, 262, actions, selected, busy)
@@ -532,6 +568,8 @@ def action_bar(nav, regions, s, y):
         keyline(ops, "Session busy / A next" if busy else "Tap B to read and send it")
     elif selected == "Answer":
         keyline(ops, "Tap B to see the options")
+    elif selected in ("Allow", "Deny"):
+        keyline(ops, "Tap B to read the call first")
     else:
         keyline(ops, "B goes back to vibo")
     band(regions, "actions", y, 310 - y, ops)
@@ -552,6 +590,8 @@ def session(nav, regions):
     if s.get("q"):
         if s.get("qe") is not None:
             hint = ui.question_left(s["qe"])
+    elif s.get("pa"):
+        hint = ui.question_left(s.get("pe") or 0)  # Held for vibo; the terminal works too.
     elif att == "approval":
         hint = "Approve only in terminal"
     elif att == "input":
@@ -560,7 +600,11 @@ def session(nav, regions):
         text(ops, RIGHT - width(hint), 100, hint, GOLD)
     task, reply = session_copy(s)
     task, reply = task or "No prompt recorded.", reply or "Nothing yet."
-    if nxt:
+    if s.get("pa"):
+        # The tool call waiting (the reason line); Allow and Deny get their own row below.
+        paragraph(ops, 118, reply, 6)
+        bottom = 234
+    elif nxt:
         paragraph(ops, 118, reply, 4)
         rect(ops, M - 7, 192, 3, 36, MINT)
         text(ops, M, 192, "CLAUDE SUGGESTS", MINT)
@@ -740,6 +784,8 @@ def layout(nav, ctx):
         system(nav, regions, ctx["sys"])
     elif nav.screen in ("question", "answer"):
         ask(nav, regions)
+    elif nav.screen == "permit":
+        permit(nav, regions)
     else:
         reader(nav, regions)
     hold_strip(regions, ctx)  # No key legends (ADR-031/032); a hold still shows its progress.

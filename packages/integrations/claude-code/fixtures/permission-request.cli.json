@@ -1,0 +1,18 @@
+{
+  "_note": "Real PermissionRequest captured 2026-12-19 from an interactive Claude Code 2.1.170 CLI session (scratch folder). Sanitized: ids and paths replaced.",
+  "session_id": "3d5e7f90-2b4c-4d6e-8f01-23456789abcd",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-scratch-proj/3d5e7f90-2b4c-4d6e-8f01-23456789abcd.jsonl",
+  "cwd": "/Users/dev/scratch/proj",
+  "permission_mode": "default",
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "Bash",
+  "tool_input": { "command": "touch six.txt", "description": "Create an empty file named six.txt" },
+  "permission_suggestions": [
+    {
+      "type": "addDirectories",
+      "directories": ["/Users/dev/scratch/proj"],
+      "destination": "session"
+    },
+    { "type": "setMode", "mode": "acceptEdits", "destination": "session" }
+  ]
+}

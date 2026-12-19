@@ -106,15 +106,19 @@ $VIBEOS_DEVICE_TOKEN`; the hook endpoint is loopback-only; Host header is checke
   `docs/DECISIONS.md` first, with per-action user confirmation on a trusted surface.
 - Execute-level capabilities (starting/messaging/interrupting agents, handoffs, approval
   decisions) are only _proposed_; they run after confirmation on the local dashboard or the K10
-  button (ADR-017). A spoken "yes" never confirms. Resolve params at proposal time.
+  button (ADR-017). A spoken "yes" never confirms. Resolve params at proposal time. A Claude
+  permission prompt is decided only by a K10 B hold on its confirm screen or a dashboard click
+  (ADR-040).
 - Agents only run inside `VIBEOS_PROJECT_ROOTS`. Agent processes never inherit `VIBEOS_*` or
   `SLACK_*` env vars. Never allow `bypassPermissions`.
 - External integrations are read-only unless an ADR says otherwise (Slack: ADR-019). Never send
   messages or create external items automatically. OAuth tokens stay in `data/secrets/` (0600)
   and are never returned by any API or sent to the K10.
 - Observation hook endpoints (`/hooks/claude-code`, `/hooks/codex`) must always reply `204` with
-  an empty body (a JSON body is a decision). Only `/hooks/claude-code/ask` may return a body: the
-  `AskUserQuestion` answer a person gave on the K10/dashboard (ADR-015). Never a permission.
+  an empty body (a JSON body is a decision). Only two may return a body, and only what a person
+  decided on the K10/dashboard: `/hooks/claude-code/ask` (an `AskUserQuestion` answer, ADR-015)
+  and `/hooks/claude-code/permission` (allow/deny for that one tool call, ADR-040). Never
+  `updatedPermissions`, rules, "always allow" or a mode change; a timeout never decides.
   `/hooks/claude-code/status` is a status line, not a hook: it answers the text it prints (ADR-028).
 - Store minimal, truncated, redacted payloads. Never commit `.env`, `data/`, `apps/k10/config.py`,
   `apps/k10-alt/config.py`, tokens, API keys, personal data, or captured session contents.

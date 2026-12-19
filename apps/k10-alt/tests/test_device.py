@@ -67,6 +67,30 @@ class Device(unittest.TestCase):
                                  {"answers": [{"option": 0}], "source": "k10"})
         self.assertEqual(m.nav.flash, "happy")
 
+    def test_permission_review_is_a_get_and_only_the_hold_intent_posts(self):
+        m = self.client
+        view = {"id": "p_1", "project": "billing", "tool": "Bash", "detail": "pnpm db:migrate",
+                "complete": True, "expiresInS": 90}
+        m.api.return_value = (200, view)
+        m.run(("permit", "p_1", "allow"), 0)
+        m.api.assert_called_once_with("GET", "/api/permissions/p_1")
+        self.assertEqual((m.nav.screen, m.nav.choice), ("permit", "allow"))
+        m.api.reset_mock()
+        m.api.return_value = (200, {"status": "allowed", "duplicate": False})
+        m.send(("allow", "p_1"))
+        m.api.assert_called_with("POST", "/api/permissions/p_1/decide", {"behavior": "allow"})
+        self.assertEqual(m.nav.message, "Allowed.")
+        m.api.return_value = (200, {"status": "denied", "duplicate": False})
+        m.send(("deny", "p_1"))
+        m.api.assert_called_with("POST", "/api/permissions/p_1/decide", {"behavior": "deny"})
+        self.assertEqual(m.nav.message, "Denied.")
+        m.api.return_value = (409, {"error": "permission request already released"})
+        m.send(("allow", "p_1"))
+        self.assertEqual(m.nav.message, "Already answered. Check the terminal.")
+        m.api.return_value = (404, None)
+        m.run(("permit", "p_2", "deny"), 0)
+        self.assertEqual((m.nav.screen, m.nav.message), ("home", "Request closed."))
+
     def test_pending_decisions_release_and_encoded_session(self):
         m = self.client
         for kind, key, path in (("confirm", "a", "actions/a/confirm"), ("cancel", "b", "actions/b/cancel"),

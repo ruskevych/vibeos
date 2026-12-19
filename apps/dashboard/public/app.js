@@ -21,6 +21,7 @@ import { NAME, moodLine, moodOf, robotCard, robotIcon } from './robot.js';
 /** @typedef {import('../../../packages/core/src/permissions.ts').PendingAction} PendingAction */
 /** @typedef {import('../../../packages/core/src/task.ts').Task} Task */
 /** @typedef {import('../../server/src/questions.ts').QuestionView} QuestionView */
+/** @typedef {import('../../server/src/permissions.ts').PermissionView} PermissionView */
 /** @typedef {'activity' | 'tasks' | 'system'} Tab */
 /** @typedef {import('./robot.js').Mood} Mood */
 
@@ -30,6 +31,7 @@ const state = {
   /** @type {Map<string, PendingAction>} */ actions: new Map(),
   /** @type {Map<string, Task>} */ tasks: new Map(),
   /** @type {QuestionView[]} */ questions: [],
+  /** @type {PermissionView[]} */ permissions: [],
   /** @type {any} */ integrations: null,
   /** @type {any} */ system: null,
   /** @type {string | null} */ selected: null,
@@ -130,6 +132,43 @@ function actionLine(a) {
   );
 }
 
+/**
+ * A held Claude permission prompt (ADR-040): the full call as the server shows it, then Allow or
+ * Deny. Each click sends that one decision; the terminal dialog stays usable meanwhile.
+ * @param {PermissionView} p
+ */
+function permissionLine(p) {
+  return h(
+    'div',
+    {},
+    h(
+      'div',
+      { class: 'line needs-line' },
+      h('span', { class: 'c-yellow' }, '!'),
+      h('span', { class: 'kind c-yellow' }, 'approve'),
+      h('span', { class: 'proj c-dim' }, p.project),
+      h('span', { class: 'msg' }, p.tool),
+      h('span', { class: 'age c-dim' }, span(p.expiresInS * 1000)),
+      h(
+        'span',
+        { class: 'actions' },
+        p.complete
+          ? btn('allow', () => decidePermission(p, 'allow'), { kind: 'primary' })
+          : h('span', { class: 'c-dim' }, 'allow in terminal'),
+        btn('deny', () => decidePermission(p, 'deny'), { kind: 'quiet' }),
+      ),
+    ),
+    h('div', { class: 'qtext permission-call' }, p.detail),
+  );
+}
+
+/** @param {PermissionView} p @param {'allow' | 'deny'} behavior */
+async function decidePermission(p, behavior) {
+  const r = await post(`/api/permissions/${p.id}/decide`, { behavior });
+  if (!r.ok) say(`${behavior} failed: ${r.data?.error ?? r.status}`);
+  else say(`${behavior === 'allow' ? 'Allowed' : 'Denied'}: ${p.preview}`);
+}
+
 /** @param {Task} t */
 function taskLine(t) {
   return h(
@@ -178,13 +217,25 @@ function renderLeft() {
   const proposed = openTasks().filter((t) => t.approvalStatus === 'proposed');
   // Sessions whose question box is shown above don't get a second "input" line.
   const asked = new Set(state.questions.map((q) => q.sessionKey));
-  const att = queue.filter((s) => !(asked.has(s.key) && s.attention?.kind === 'input'));
-  const count = state.questions.length + actions.length + att.length + proposed.length;
+  // A held permission prompt replaces its session's "approval" line.
+  const held = new Set(state.permissions.map((p) => p.sessionKey));
+  const att = queue.filter(
+    (s) =>
+      !(asked.has(s.key) && s.attention?.kind === 'input') &&
+      !(held.has(s.key) && s.attention?.kind === 'approval'),
+  );
+  const count =
+    state.questions.length +
+    state.permissions.length +
+    actions.length +
+    att.length +
+    proposed.length;
   needsCount = count;
   document.title = count ? `(${count}) VibeOS` : 'VibeOS';
 
   $('needs-rule').replaceChildren(rule('needs you', count || ''));
   fill($('needs'), [
+    ...state.permissions.map(permissionLine),
     ...actions.map(actionLine),
     ...att.map(attentionLine),
     ...proposed.map(taskLine),
@@ -427,6 +478,8 @@ async function resync() {
   render();
   await loadWork();
   setQuestions(await get('/api/questions').catch(() => []));
+  state.permissions = await get('/api/permissions').catch(() => []);
+  render();
   if (state.selected) select(state.selected);
 }
 
@@ -534,6 +587,10 @@ function connect() {
       render();
     }
     if (m.type === 'questions') setQuestions(m.questions);
+    if (m.type === 'permissions') {
+      state.permissions = m.permissions;
+      render();
+    }
   };
   ws.onclose = () => {
     state.live = false;

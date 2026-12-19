@@ -45,14 +45,18 @@ and it never opens or sends anything (ADR-035).
 **Session Details** (ADR-038) shows project, timing, agent and status above the question,
 attention reason, reply or last tool. This gets first use of six rows shared with the task.
 With a suggestion, four rows show the reply and the task is hidden. A mint rail marks
-“CLAUDE SUGGESTS” and one clipped `Next:` line. Approval stays in the terminal, as does
-input after a question closes.
+“CLAUDE SUGGESTS” and one clipped `Next:` line. With `hooks:install --approvals`, a held
+permission prompt shows its time left and adds **Allow** and **Deny** on their own row
+(ADR-040). Without it, approval stays in the terminal, as does input after a question closes.
 
 A cycles the outlined buttons. Hold A to leave. The first available button starts selected.
 Polls keep the selection or fall back to Back if it disappears. Tapping B on Dismiss or Talk
 highlights the required gesture for three seconds without dismissing or recording.
 
 - **Answer** opens the question with B. Review the picks before holding B to send.
+- **Allow** / **Deny** fetch the server's full text of the call (Bash: the command itself).
+  B reads it page by page. After the last page, hold B to send that decision. A goes back to
+  Details without sending. A call over 1000 characters can only be denied here.
 - **Send suggestion** shows Claude's opt-in `Next:` line (ADR-036). Tap B to review the full
   prompt on “Send prompt?”, then hold B to send. A busy session refuses the proposal.
 - **Dismiss** takes a B hold and clears attention only.

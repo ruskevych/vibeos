@@ -37,7 +37,7 @@ const LOOPBACK_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
  * "simple" POSTs to localhost without CORS preflight. Reject any request whose Origin is not
  * loopback (the K10 sends no Origin). Combined with the Host check in auth.ts.
  */
-const sameOrigin: PreHandler = async (req, reply) => {
+export const sameOrigin: PreHandler = async (req, reply) => {
   const origin = req.headers.origin;
   if (origin && !LOOPBACK_ORIGIN.test(origin))
     return reply.code(403).send({ error: 'cross-origin request' });

@@ -20,6 +20,9 @@ import {
   limitsFromStatusLine,
   normalizeHook,
   parseAskUserQuestion,
+  parsePermissionRequest,
+  permissionHookDecision,
+  settledPermission,
   statusLineText,
   validInboxPath,
 } from '@vibeos/claude-code';
@@ -27,20 +30,27 @@ import { LimitsProbe, LimitsStore } from './limits.ts';
 import { normalizeCodexHook } from '@vibeos/codex';
 import { parseIntent, respond, voiceIntentSchema } from '@vibeos/voice';
 import type { Config } from './config.ts';
-import { DEFAULT_ANSWER_WINDOW_SECONDS, VERSION } from './config.ts';
+import {
+  DEFAULT_ANSWER_WINDOW_SECONDS,
+  DEFAULT_APPROVAL_WINDOW_SECONDS,
+  VERSION,
+} from './config.ts';
 import type { IngestResult, Store } from './db/store.ts';
-import { requireLocal, requireLocalOrToken } from './auth.ts';
+import { isLocalRequest, requireLocal, requireLocalOrToken } from './auth.ts';
 import { registerDashboard } from './dashboard.ts';
 import { Orchestrator } from './orchestrator.ts';
-import { registerOrchestrationRoutes } from './routes/orchestration.ts';
+import { registerOrchestrationRoutes, sameOrigin } from './routes/orchestration.ts';
 import type { SpeechToText, TextToSpeech } from '@vibeos/voice';
 import { VoiceGateway } from './voice-gateway.ts';
 import type { QuestionView } from './questions.ts';
 import { QuestionBroker } from './questions.ts';
+import type { PermissionView } from './permissions.ts';
+import { PermissionBroker } from './permissions.ts';
 
 export interface AppDeps {
   store: Store;
-  config: Pick<Config, 'deviceToken'> & Partial<Pick<Config, 'captureDir' | 'answerWindowSeconds'>>;
+  config: Pick<Config, 'deviceToken'> &
+    Partial<Pick<Config, 'captureDir' | 'answerWindowSeconds' | 'approvalWindowSeconds'>>;
   logger?: boolean;
   now?: () => Date;
   /** Orchestration layer (providers, actions, tasks, Slack). Defaults to one with no drivers. */
@@ -77,7 +87,8 @@ export type ServerMessage =
   | { type: 'session'; session: Session }
   | { type: 'action'; action: PendingAction }
   | { type: 'task'; task: Task }
-  | { type: 'questions'; questions: QuestionView[] };
+  | { type: 'questions'; questions: QuestionView[] }
+  | { type: 'permissions'; permissions: PermissionView[] };
 
 export async function buildApp({
   store,
@@ -114,8 +125,16 @@ export async function buildApp({
     onChange: () => broadcast({ type: 'questions', questions: questions.list() }),
   });
   const answerWindowMs = (config.answerWindowSeconds ?? DEFAULT_ANSWER_WINDOW_SECONDS) * 1000;
+  const permissions = new PermissionBroker({
+    now: () => now().getTime(),
+    onChange: () => broadcast({ type: 'permissions', permissions: permissions.list() }),
+  });
+  const approvalWindowMs = (config.approvalWindowSeconds ?? DEFAULT_APPROVAL_WINDOW_SECONDS) * 1000;
   // Held answer requests must not delay shutdown; releasing them replies "no decision".
-  app.addHook('preClose', async () => questions.releaseAll('shutdown'));
+  app.addHook('preClose', async () => {
+    questions.releaseAll('shutdown');
+    permissions.releaseAll('shutdown');
+  });
 
   function ingest(event: AgentEvent): IngestResult {
     const result = store.ingest(event, now());
@@ -161,7 +180,7 @@ export async function buildApp({
   const hookRoute = (
     agent: string,
     normalize: (raw: unknown, receivedAt: Date) => AgentEvent | null,
-    onEvent?: (event: AgentEvent, headers: Record<string, unknown>) => void,
+    onEvent?: (event: AgentEvent, headers: Record<string, unknown>, raw: unknown) => void,
   ) =>
     app.post(`/hooks/${agent}`, { preHandler: requireLocal() }, async (req, reply) => {
       try {
@@ -169,14 +188,17 @@ export async function buildApp({
         const event = normalize(req.body, now());
         if (event) {
           ingest(event);
-          onEvent?.(event, req.headers);
+          onEvent?.(event, req.headers, req.body);
         } else req.log.warn(`ignored ${agent} hook payload`);
       } catch (err) {
         req.log.error(err, `failed to ingest ${agent} hook`);
       }
       return reply.code(204).send();
     });
-  hookRoute('claude-code', normalizeHook, (event, headers) => {
+  hookRoute('claude-code', normalizeHook, (event, headers, raw) => {
+    // The terminal answered a held permission prompt first, or the turn is over (ADR-040).
+    const settled = settledPermission(raw);
+    if (settled) permissions.settle(sessionKey('claude-code', settled.sessionId), settled.callKey);
     if (!claudeInbox) return;
     const header = headers[INBOX_HEADER];
     if (event.eventType === 'session.ended') {
@@ -242,6 +264,49 @@ export async function buildApp({
     }
   });
 
+  /**
+   * Claude Code permission hook (ADR-040, opt-in via `hooks:install --approvals`). Holds the
+   * request while the call is offered on the K10/dashboard; the terminal dialog stays usable the
+   * whole time. Replies 200 with allow or deny ONLY after a person decided; every other outcome
+   * (window expired, the terminal answered, connection closed, shutdown, a tool VibeOS never
+   * decides, any other payload) replies 204 = no decision.
+   */
+  app.post('/hooks/claude-code/permission', { preHandler: requireLocal() }, async (req, reply) => {
+    let request = null;
+    try {
+      capture('claude-code', req.body);
+      // Same id as the observation hook's event for this payload, so whichever lands first wins.
+      const event = normalizeHook(req.body, now());
+      if (event) ingest(event);
+      request = parsePermissionRequest(req.body);
+    } catch (err) {
+      req.log.error(err, 'failed to read PermissionRequest hook');
+    }
+    if (!request || approvalWindowMs <= 0) return reply.code(204).send();
+
+    const { id, outcome } = permissions.open(
+      {
+        sessionKey: sessionKey('claude-code', request.sessionId),
+        agent: 'claude-code',
+        sessionId: request.sessionId,
+        project: request.project,
+        tool: request.tool,
+        preview: request.preview,
+        detail: request.detail,
+        complete: request.complete,
+        callKey: request.callKey,
+      },
+      approvalWindowMs,
+    );
+    // Claude closes the connection when the terminal answers "No" (verified, 2.1.170).
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableEnded) permissions.release(id, 'cancelled');
+    });
+    const result = await outcome;
+    if (result.kind !== 'decided') return reply.code(204).send();
+    return reply.code(200).send(permissionHookDecision(result.behavior));
+  });
+
   // --- Read APIs -----------------------------------------------------------------------------
 
   app.get('/api/overview', { preHandler: authed }, async () => {
@@ -299,12 +364,15 @@ export async function buildApp({
     const id = String(req.headers['x-device-id'] ?? 'unknown').slice(0, 64);
     devices.set(id, { id, ip: req.ip, lastSeen: now().toISOString() });
     const at = now();
-    // Only relevant sessions (ADR-034); one with an open question always stays listed.
-    const asked = new Set(questions.list().map((q) => q.sessionKey));
+    // Only relevant sessions (ADR-034); one with an open question or permission prompt stays.
+    const asked = new Set(
+      [...questions.list(), ...permissions.list()].map((item) => item.sessionKey),
+    );
     const summary = deviceSummary(store.listSessions(), at, 12, asked);
     // `q`: id of a question the device can answer for that session (ADR-015); `qe`: seconds
     // left to answer it. `actions`: pending execute actions the K10 can confirm with a hold
-    // (ADR-017, ADR-024).
+    // (ADR-017, ADR-024). `pa`: id of a held permission prompt the device can allow or deny
+    // (ADR-040); `pe`: seconds left.
     return {
       ...summary,
       questions: questions.list().length,
@@ -313,7 +381,13 @@ export async function buildApp({
       lim: limits.forDevice(at),
       sessions: summary.sessions.map((s) => {
         const q = questions.forSession(s.k);
-        return { ...s, q, qe: q ? (questions.get(q)?.expiresInS ?? 0) : null };
+        const pa = permissions.forSession(s.k);
+        return {
+          ...s,
+          q,
+          qe: q ? (questions.get(q)?.expiresInS ?? 0) : null,
+          ...(pa ? { pa, pe: permissions.get(pa)?.expiresInS ?? 0 } : {}),
+        };
       }),
     };
   });
@@ -367,6 +441,57 @@ export async function buildApp({
       const state = questions.state(req.params.id);
       if (state === 'unknown') return reply.code(404).send({ error: 'unknown question' });
       return reply.code(409).send({ error: `question already ${state}` });
+    },
+  );
+
+  // --- Claude permission prompts (ADR-040) ----------------------------------------------------
+
+  app.get('/api/permissions', { preHandler: authed }, async () => permissions.list());
+
+  app.get<{ Params: { id: string } }>(
+    '/api/permissions/:id',
+    { preHandler: authed },
+    async (req, reply) => {
+      const view = permissions.get(req.params.id);
+      return view ?? reply.code(404).send({ error: 'unknown or closed permission request' });
+    },
+  );
+
+  /**
+   * A person's allow or deny. The surface comes from the connection (loopback = dashboard,
+   * token = K10), never from the body. No other code path calls `permissions.decide`.
+   */
+  app.post<{ Params: { id: string } }>(
+    '/api/permissions/:id/decide',
+    { preHandler: [authed, sameOrigin] },
+    async (req, reply) => {
+      const behavior = (req.body as { behavior?: unknown } | null)?.behavior;
+      if (behavior !== 'allow' && behavior !== 'deny')
+        return reply.code(400).send({ error: 'behavior must be allow or deny' });
+      const source = isLocalRequest(req) ? 'dashboard' : 'k10';
+      const res = permissions.decide(req.params.id, behavior, source);
+      if (!res.ok) return reply.code(res.code).send({ error: res.error });
+      if (res.duplicate)
+        return { status: behavior === 'allow' ? 'allowed' : 'denied', duplicate: true };
+      const ctx = res.context;
+      const verb = behavior === 'allow' ? 'Allowed' : 'Denied';
+      // Audit trail: the decision, where it came from and a redacted one-line preview.
+      ingest({
+        id: `vibeos:permission:${req.params.id}:decided`,
+        agent: ctx.agent,
+        sessionId: ctx.sessionId,
+        project: ctx.project,
+        eventType: 'notification',
+        timestamp: now().toISOString(),
+        payload: {
+          kind: 'permission.decided',
+          summary: truncate(`${verb} from ${source}: ${ctx.preview}`, 200),
+          decision: behavior,
+          source,
+          tool: ctx.tool,
+        },
+      });
+      return { status: behavior === 'allow' ? 'allowed' : 'denied', duplicate: false };
     },
   );
 

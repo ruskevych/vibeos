@@ -15,6 +15,10 @@ import {
   uninstallHooks,
   HOOK_EVENTS,
   NEXT_PROMPT_TEXT,
+  parsePermissionRequest,
+  permissionDetail,
+  permissionHookDecision,
+  settledPermission,
 } from './index.ts';
 
 /** Real payloads captured from `claude -p` (Claude Code 2.1.170), paths/ids sanitized. */
@@ -297,5 +301,90 @@ describe('settings merge', () => {
     expect(installHooks(withNext, url, { nextPrompt: true })).toEqual(withNext);
     expect(installHooks(withNext, url)).toEqual(installHooks(existing, url));
     expect(uninstallHooks(withNext)).toEqual(existing);
+  });
+});
+
+describe('permission prompts (ADR-040, real payloads)', () => {
+  const load = (name: string) => {
+    const raw = JSON.parse(
+      readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'),
+    ) as Record<string, unknown>;
+    delete raw._note;
+    return raw;
+  };
+  const cli = load('permission-request.cli.json');
+  const desktop = load('permission-request.desktop.json');
+  const url = 'http://127.0.0.1:7420/hooks/claude-code';
+
+  it('parses the captured CLI and desktop payloads', () => {
+    expect(parsePermissionRequest(cli)).toMatchObject({
+      sessionId: cli.session_id,
+      project: 'proj',
+      tool: 'Bash',
+      detail: 'touch six.txt',
+      complete: true,
+    });
+    const d = parsePermissionRequest(desktop)!;
+    expect(d.project).toBe('fix-migration');
+    expect(d.detail).toBe((desktop.tool_input as { command: string }).command);
+    expect(d.preview.startsWith('Bash: sed -n 96,130p')).toBe(true);
+    // The observation hook still maps it to an approval request.
+    expect(normalizeHook(desktop, at)?.eventType).toBe('approval.requested');
+  });
+
+  it('never decides AskUserQuestion or ExitPlanMode, nor anything malformed', () => {
+    expect(parsePermissionRequest({ ...cli, tool_name: 'AskUserQuestion' })).toBeNull();
+    expect(parsePermissionRequest({ ...cli, tool_name: 'ExitPlanMode' })).toBeNull();
+    expect(parsePermissionRequest({ ...cli, hook_event_name: 'PreToolUse' })).toBeNull();
+    expect(parsePermissionRequest({ ...cli, tool_input: 'rm -rf /' })).toBeNull();
+  });
+
+  it('shows file tools as path and new text, others as JSON', () => {
+    expect(permissionDetail('Write', { file_path: '/a.txt', content: 'hi' })).toBe('/a.txt\nhi');
+    expect(permissionDetail('Edit', { file_path: '/a.ts', old_string: 'x', new_string: 'y' })).toBe(
+      '/a.ts\n- x\n+ y',
+    );
+    expect(permissionDetail('WebFetch', { url: 'https://x.dev' })).toBe(
+      '{\n "url": "https://x.dev"\n}',
+    );
+  });
+
+  it('builds only allow or deny bodies', () => {
+    expect(permissionHookDecision('allow')).toEqual({
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
+    });
+    expect(permissionHookDecision('deny').hookSpecificOutput.decision).toEqual({
+      behavior: 'deny',
+      message: 'Denied by the user in VibeOS',
+    });
+  });
+
+  it('recognizes the same call settling regardless of key order, and turn ends', () => {
+    const key = parsePermissionRequest(cli)!.callKey;
+    const post = {
+      session_id: cli.session_id,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      tool_input: { description: 'Create an empty file named six.txt', command: 'touch six.txt' },
+    };
+    expect(settledPermission(post)).toEqual({ sessionId: cli.session_id, callKey: key });
+    expect(settledPermission({ session_id: 's', hook_event_name: 'Stop' })).toEqual({
+      sessionId: 's',
+      callKey: null,
+    });
+    expect(settledPermission({ ...post, hook_event_name: 'PreToolUse' })).toBeNull();
+    expect(settledPermission({ ...post, hook_event_name: 'Notification' })).toBeNull();
+  });
+
+  it('adds the permission hook only with --approvals, and removes it otherwise', () => {
+    const withApprovals = installHooks({}, url, { approvals: true });
+    const groups = (withApprovals.hooks as Record<string, unknown[]>).PermissionRequest!;
+    expect(groups).toHaveLength(2);
+    expect(groups[1]).toEqual({
+      hooks: [{ type: 'http', url: `${url}/permission`, timeout: 600 }],
+    });
+    expect(installHooks(withApprovals, url, { approvals: true })).toEqual(withApprovals);
+    expect(installHooks(withApprovals, url)).toEqual(installHooks({}, url));
+    expect(uninstallHooks(withApprovals)).toEqual({});
   });
 });

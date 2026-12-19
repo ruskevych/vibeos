@@ -323,7 +323,8 @@ class Display(unittest.TestCase):
 
         expected = {"Confirm": "Hold B to run this action", "Cancel": "Hold B to cancel the request",
                     "Send": "Hold B to send these answers", "Release": "Hold B to hand it back",
-                    "Dismiss": "Hold B to dismiss", "Upload": "Hold B to upload the clip"}
+                    "Dismiss": "Hold B to dismiss", "Upload": "Hold B to upload the clip",
+                    "Allow": "Hold B to allow this call", "Deny": "Hold B to deny this call"}
         seen = set()
         for name, nav, _ in preview.scenarios() + list(preview.extras()):
             hold, shown = nav.hold_label(), texts(nav)
@@ -336,7 +337,7 @@ class Display(unittest.TestCase):
                 want = {"Confirm": "Hold B to send the prompt", "Cancel": "Hold B to discard the prompt"}[hold]
             self.assertEqual(holds, [want], name)
             seen.add(want)
-        self.assertEqual(len(seen), 7)  # Every kind of send has a preview scenario.
+        self.assertEqual(len(seen), 9)  # Every kind of send has a preview scenario.
         # A long request is read first: B pages, so the line says so instead of a hold.
         nav = preview.nav_for(preview.ACTION)
         nav.review({"id": "a", "preview": "word " * 200})

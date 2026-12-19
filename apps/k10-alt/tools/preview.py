@@ -187,6 +187,35 @@ def extras():
                    'Send to Claude Code (vibeos): "' + nxt["nx"] + '"'}})
     n.remaining = 118000
     yield "session-next-send", n, {}
+    # Claude permission prompts held for vibo (ADR-040): Allow/Deny, review, hold B.
+    command = ("sed -n 96,130p src/migrations/app.service.ts; grep -rn \"maskSecrets\" src/logger "
+               "--include=*.ts -l | head; ls docs/runbooks; sed -n 1,40p docs/runbooks/README.md "
+               "2>/dev/null; pnpm --filter @demo/migrations test -- --run app.service; git status --short")
+    approval = dict(stock.sess("claude-code:9", "vibeos", "waiting_for_approval", "approval",
+                               "Bash: " + command, "Find where secrets are masked.", ago=6),
+                    la="Read: src/logger/index.ts", run=2400, n=310, pa="p_7a1c", pe=274)
+    summary = dict(EMPTY, active=1, attention=1, sessions=[approval])
+    n = nav_for(summary)
+    n.tap("b")
+    yield "session-approval", copy.deepcopy(n), {}
+    n.tap("a")
+    yield "session-approval-deny", copy.deepcopy(n), {}
+    view_ = {"id": "p_7a1c", "project": "vibeos", "tool": "Bash", "detail": command,
+             "complete": True, "expiresInS": 268}
+    n = nav_for(summary)
+    n.permit(view_, "allow")
+    yield "permit-allow", copy.deepcopy(n), {}
+    n.tap("b")
+    yield "permit-allow-hold", copy.deepcopy(n), {"down": "b", "progress": 6}
+    n.tap("b")
+    yield "permit-allow-tap", n, {}
+    n = nav_for(summary)
+    n.permit(dict(view_, tool="Write", detail="/Users/dev/demo/.env.example\nAPI_TOKEN=***\nPORT=7420"),
+             "deny")
+    yield "permit-deny", n, {"down": "b", "progress": 3}
+    n = nav_for(summary)
+    n.permit(dict(view_, detail="echo " + "a" * 60 + "...", complete=False), "allow")
+    yield "permit-too-long", n, {}
     n = nav_for(ACTION)
     n.tap("b")
     n.tap("a")

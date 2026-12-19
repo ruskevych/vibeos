@@ -1,36 +1,46 @@
-# Session handoff — 2026-12-19 · VOS-088
+# Session handoff — 2026-12-19 · VOS-091
 
-Beacon voice feedback on `codex/vos-020-beacon-text`, based on `42f0892`. No server changes.
-The owner also reported the generic command fallback after recording on Details.
+Claude Code permission prompts answered from the K10 and dashboard, on branch
+`claude/k10-approve-permissions-42859f` (based on `c99ede3`). Nothing pushed, merged,
+installed on the K10 or written to the real `~/.claude/settings.json`.
 
-## Changes and checks
+## Changes
 
-- Home upload review shows the clip duration. For an unmatched command, Beacon shows the
-  transcript or “No words”, an example status query and a pointer to Details for dictation.
-  Leaving the screen clears the transcript.
-- Reproduced a mode switch on the K10. Holding A for 800 ms left Details, then pressing B
-  without releasing A started a Home recording. `Keys.edge` now ignores consumed holds.
-  The new regression checks B at 799 and 800 ms with both Dismiss and Talk selected.
-- The installed firmware reports 16 kHz, 16-bit mono, `mic.reinit` and `mic.write_wav_header`.
-  Free storage at probe time was 946,176 bytes, less than a full 30 s at 32,000 bytes/s.
-- The live local English Whisper endpoint correctly transcribed two synthesized phrases.
-  The status query matched. “Can you hear me?” and a silent sample both returned the same
-  generic fallback. The original voice clip was not retained.
-- `pnpm test:k10` passed 70 Beacon and 75 classic tests with loopback access. `pnpm k10:preview` generated 58
-  screens and 15 comparisons. Inspected upload, unknown, empty and normal reply renders.
-  ESLint and Prettier passed.
-- A firmware timer interrupted the normal installer and USB raw paste lost sync. Used
-  mpremote's standard serial mode without soft reset, staged and verified both files,
-  replaced only `ui.py` and `view.py`, verified their digests, then restarted the board.
-  The follow-up gesture fix replaced only `ui.py`, verified by SHA-256.
-- On the updated board, replayed simulated key presses and responses from an isolated
-  server using local Whisper and synthesized “Can you hear me?”. Both Details variants
-  requested the session prompt route and opened review. The late B was ignored. A fresh
-  Home recording opened upload review and then “I heard”. No live mic or agent send.
+- [ADR-040](DECISIONS.md) supersedes the "questions, not permissions" scope of ADR-015.
+  AGENTS.md security rules and ARCHITECTURE.md were updated in the same change.
+- Research, live-checked with Claude Code 2.1.170 in an interactive terminal: while a
+  `PermissionRequest` hook is held, the terminal dialog still works, and the first answer
+  wins. Terminal "No" closes the hook connection. Terminal "Yes" leaves it open, followed by
+  `PostToolUse`. Late hook answers are ignored. Details are in
+  `docs/integrations/claude-code.md`.
+- Server: `/hooks/claude-code/permission` with `PermissionBroker` (`apps/server/src/permissions.ts`),
+  `GET /api/permissions[/:id]`, `POST /api/permissions/:id/decide`, summary `pa`/`pe`, and an
+  audit event `permission.decided`. Settled calls and turn ends release held prompts.
+- `packages/integrations/claude-code/src/permission.ts`: parse, call text (Bash: the command
+  itself), and the allow/deny body. `AskUserQuestion` and `ExitPlanMode` are never decided.
+- Installer `--approvals`; `VIBEOS_APPROVAL_WINDOW_SECONDS` (default 300, max 580).
+- Beacon: Allow/Deny row on Details → `permit` review screen (pages of 7 rows) → hold B.
+  Dashboard: "approve" lines with the full call and allow/deny buttons.
+- Fixtures: `permission-request.cli.json`, `permission-request.desktop.json` (real, sanitized).
+
+## Checks
+
+- `pnpm check`: typecheck, lint and prettier passed; vitest ran 221 tests and all passed.
+  That includes `permissions.test.ts` and the new `claude-code.test.ts` cases.
+- `pnpm test:k10`: 83 Beacon and 75 classic tests passed, including `PermissionSafety`.
+- Live, on a scratch server (port 7541, scratch DB): real interactive `claude` with installer
+  output in a temp settings file. Allowing via the API ran the tool. Terminal Yes/No released
+  the held prompt. The dashboard's allow and deny clicks returned the documented bodies.
+- Previews `session-approval*` and `permit-*` were checked in the browser.
+
+## Not verified
+
+- K10 hardware: no install, no physical B hold.
+- Claude desktop app: whether its dialog stays usable while the hook is held.
 
 ## Next step
 
-On Details hold A+B together, wait for “Recording” and “Prompt for <project>”, then say
-“Can you hear me?” and release. Expect “Transcribing” and “Send prompt?”. Leave it unconfirmed.
-The late B explains a Home upload review but cannot explain a direct fallback after
-“Transcribing”. That sequence has not been reproduced. Home status still needs a live mic check.
+With the user's OK: `pnpm hooks:install --approvals` (edits `~/.claude/settings.json`), restart
+the server, `pnpm k10:install`. Then allow and deny one prompt each from the K10, and check
+whether the desktop app also shows its dialog while the hook is held. If the desktop app
+blocks, lower the window or document it in ADR-040.

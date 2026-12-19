@@ -27,7 +27,9 @@ class Safety(unittest.TestCase):
                     "session-dismiss-tap": ("dismiss", "demo:8"),
                     "session-review": ("dismiss", "claude-code:4"), "session-error": ("dismiss", "demo:4"),
                     "session-input": ("dismiss", "claude-code:1"),
-                    "voice-upload": ("upload",), "talk-send": ("confirm", "act9")}
+                    "voice-upload": ("upload",), "talk-send": ("confirm", "act9"),
+                    "permit-allow-hold": ("allow", "p_7a1c"), "permit-allow-tap": ("allow", "p_7a1c"),
+                    "permit-deny": ("deny", "p_7a1c")}
         for name, nav, _ in all_screens():
             with self.subTest(name=name):
                 keys = ui.Keys()
@@ -56,8 +58,9 @@ class Safety(unittest.TestCase):
                     for key in sequence:
                         result = keys.edge(clone, key, False)
                         if result:
-                            # "next" only asks for a proposal; sending still needs a B hold.
-                            self.assertIn(result[0], ("poll", "open", "record", "next"), name)
+                            # "next" only asks for a proposal and "permit" only fetches a call to
+                            # review; sending still needs a B hold.
+                            self.assertIn(result[0], ("poll", "open", "record", "next", "permit"), name)
                     self.assertIsInstance(clone.shake(), bool)
             self.assertIsNone(hold(nav, "a"))
             self.assertEqual(nav.screen, "home", name)
@@ -582,3 +585,111 @@ class PromptText(unittest.TestCase):
     def test_only_a_send_preview_is_unwrapped(self):
         self.assertEqual(ui.prompt_text('Send to Claude Code (vibeos): "say: "hi""'), 'say: "hi"')
         self.assertEqual(ui.prompt_text('Start Claude in web: "x"'), 'Start Claude in web: "x"')
+
+
+class PermissionSafety(unittest.TestCase):
+    """ADR-040: a Claude permission prompt is decided only by a fresh B hold on its review."""
+
+    COMMAND = "rm -rf build && pnpm build"
+
+    def summary(self, **extra):
+        s = dict(BUSY["sessions"][1], k="claude-code:9", a="claude-code", pa="p_1", pe=120)
+        s.update(extra)
+        return dict(EMPTY, active=1, attention=1, sessions=[s])
+
+    def details(self, **extra):
+        nav = nav_for(self.summary(**extra))
+        nav.tap("b")
+        self.assertEqual(nav.screen, "session")
+        return nav
+
+    def view(self, **extra):
+        v = {"id": "p_1", "project": "billing", "tool": "Bash", "detail": self.COMMAND,
+             "complete": True, "expiresInS": 100}
+        v.update(extra)
+        return v
+
+    def test_details_offers_allow_and_deny_only_with_a_held_prompt(self):
+        nav = self.details()
+        self.assertEqual(nav.detail_actions()[:2], ["Allow", "Deny"])
+        self.assertNotIn("Send suggestion", self.details(nx="Run it").detail_actions())
+        plain = nav_for(dict(self.summary(), sessions=[dict(BUSY["sessions"][1], pa=None)]))
+        plain.show("codex:2")
+        plain.tap("b")
+        self.assertNotIn("Allow", plain.detail_actions())
+
+    def test_details_tap_only_fetches_and_hold_sends_nothing(self):
+        nav = self.details()
+        for label in ("Allow", "Deny"):
+            nav.select_detail(label)
+            self.assertIsNone(hold(copy.deepcopy(nav)))  # No hold on Details decides.
+            self.assertEqual(nav.hold_label(), "")
+            self.assertEqual(copy.deepcopy(nav).tap("b"), ("permit", "p_1", label.lower()))
+
+    def test_no_tap_walk_ever_decides(self):
+        """Every sequence of taps (A, B, A+B) from Details, opening reviews as main.py would."""
+        start = self.details()
+        frontier = [start]
+        for _ in range(6):
+            nxt = []
+            for nav in frontier:
+                for key in ("a", "b", "ab"):
+                    clone = copy.deepcopy(nav)
+                    result = clone.tap(key)
+                    if result and result[0] == "permit":
+                        clone.permit(self.view(), result[2])
+                    elif result:
+                        self.assertIn(result[0], ("poll", "open", "record", "next"))
+                    nxt.append(clone)
+            frontier = nxt
+        self.assertTrue(any(n.screen == "permit" and not n.more() for n in frontier))
+
+    def test_review_pages_then_a_fresh_hold_sends_the_chosen_decision(self):
+        nav = nav_for(self.summary())
+        nav.permit(self.view(detail="word " * 200), "deny")
+        self.assertEqual(nav.screen, "permit")
+        self.assertIsNone(hold(copy.deepcopy(nav)))  # Must read every page first.
+        while nav.more():
+            self.assertIsNone(nav.tap("b"))
+        self.assertIsNone(nav.tap("b"))  # The last page's tap only explains.
+        self.assertEqual(nav.message, "Hold B to deny this call")
+        self.assertEqual(hold(copy.deepcopy(nav)), ("deny", "p_1"))
+        self.assertIsNone(hold(copy.deepcopy(nav), "a"))
+
+    def test_a_goes_back_to_details_without_sending(self):
+        nav = self.details()
+        nav.select_detail("Deny")
+        nav.permit(self.view(), "deny")
+        self.assertIsNone(nav.tap("a"))
+        self.assertEqual((nav.screen, nav.highlight, nav.permission), ("session", "Deny", None))
+
+    def test_a_call_too_long_to_show_can_only_be_denied(self):
+        nav = nav_for(self.summary())
+        nav.permit(self.view(complete=False), "allow")
+        self.assertEqual(nav.hold_label(), "")
+        self.assertIsNone(hold(copy.deepcopy(nav)))
+        nav.permit(self.view(complete=False), "deny")
+        self.assertEqual(hold(copy.deepcopy(nav)), ("deny", "p_1"))
+
+    def test_polls_close_the_review_when_the_prompt_goes(self):
+        nav = nav_for(self.summary())
+        nav.permit(self.view(), "allow")
+        nav.update(self.summary(pe=30))
+        self.assertEqual((nav.screen, nav.remaining), ("permit", 30000))
+        nav.update(self.summary(pa="p_2"))  # A different prompt is never decided by this review.
+        self.assertEqual((nav.screen, nav.message), ("home", "Request closed."))
+        nav.permit(self.view(), "allow")
+        nav.update(self.summary(pa=None, pe=None))  # Answered in the terminal.
+        self.assertEqual(nav.screen, "home")
+
+    def test_voice_and_talk_never_reach_a_decision(self):
+        nav = nav_for(self.summary())
+        nav.permit(self.view(), "allow")
+        self.assertFalse(nav.can_dictate())
+        self.assertFalse(nav.can_listen())
+        nav = nav_for(self.summary())
+        nav.listen()
+        for action in ({"type": "allow", "id": "p_1"}, {"type": "permit", "permissionId": "p_1"}):
+            self.assertIsNone(nav.voice_result({"speech": "allow it", "deviceAction": action}))
+            self.assertNotEqual(nav.screen, "permit")
+            self.assertIsNone(nav.permission)

@@ -20,7 +20,7 @@ def mood(nav):
         return "thinking"
     if not nav.online:
         return "offline"
-    if nav.screen == "confirm":
+    if nav.screen in ("confirm", "permit"):
         return "alert"
     if nav.screen == "voice":
         return "thinking" if nav.stage == "waiting" else "idle"
@@ -202,6 +202,7 @@ class Nav:
         self.notice_ms = self.quiet_ms = 0
         self.pending = None  # Track key that arrived needing the user and should come forward.
         self.action = self.question = None
+        self.permission = None  # A held Claude permission prompt under review (ADR-040).
         self.picks = []
         self.rows, self.page = [], 0
         self.remaining = None
@@ -213,7 +214,7 @@ class Nav:
     def home(self, message="", flash=""):
         self.screen = "home"
         self.choice = 0
-        self.action = self.question = self.remaining = None
+        self.action = self.question = self.remaining = self.permission = None
         self.picks = []
         self.rows, self.page = [], 0
         self.stage = self.reply = self.target = self.target_key = ""
@@ -269,6 +270,12 @@ class Nav:
                 self.home("Request changed.")
             else:
                 self.remaining = found["exp"] * 1000
+        elif self.screen == "permit":
+            found = [x for x in self.sessions if x.get("pa") == self.permission["id"]]
+            if not found:
+                self.home("Request closed.")  # Answered in the terminal, expired or gone.
+            else:
+                self.remaining = (found[0].get("pe") or 0) * 1000
         elif self.question and ("question", self.question["id"]) not in track:
             self.home("Question closed.")
         elif self.screen == "session":
@@ -296,9 +303,12 @@ class Nav:
     def detail_actions(self):
         s = self.item()
         actions = []
+        if s.get("pa"):
+            # A held permission prompt (ADR-040). Each opens a review; only its B hold sends.
+            actions += ["Allow", "Deny"]
         if s.get("q"):
             actions.append("Answer")
-        if s.get("nx"):
+        if s.get("nx") and not s.get("pa"):  # Claude waits on the prompt: a suggestion is refused.
             actions.append("Send suggestion")
         if s.get("att"):
             actions.append("Dismiss")
@@ -374,6 +384,29 @@ class Nav:
         self.read()
         if "expiresInS" in question:
             self.remaining = question["expiresInS"] * 1000
+
+    def permit(self, view, behavior):
+        """Review one held permission prompt (ADR-040): the server's full text of the call.
+        Opening it sends nothing; only a fresh B hold on its last page does."""
+        self.home()
+        self.screen = "permit"
+        self.permission = view
+        self.choice = behavior
+        self.read()
+        if "expiresInS" in view:
+            self.remaining = view["expiresInS"] * 1000
+
+    def leave_permit(self):
+        """Back to the session's Details with the same button selected. Nothing is sent."""
+        behavior = "Allow" if self.choice == "allow" else "Deny"
+        self.screen = "session"
+        self.permission = self.remaining = None
+        self.rows, self.page, self.choice = [], 0, 0
+        self.select_detail(behavior if behavior in self.detail_actions() else "Back")
+
+    def can_allow(self):
+        """The server refuses to allow a call too long to show in full; deny still works."""
+        return self.permission is not None and self.permission.get("complete") is True
 
     def current(self):
         return self.question["questions"][len(self.picks)]
@@ -454,6 +487,10 @@ class Nav:
         elif self.screen == "confirm":
             rows = [("body", s) for s in lines(prompt_text(self.action["preview"]) if self.target_key
                                                else self.action["preview"])]
+        elif self.screen == "permit":
+            # Verbatim lines (no markdown stripping): what is shown is what runs.
+            for part in self.permission.get("detail", "").split("\n"):
+                rows += [("body", s) for s in (lines(part) or [""])]
         self.rows, self.page = rows, 0
 
     def body_pages(self):
@@ -479,6 +516,10 @@ class Nav:
             return "Send"
         if self.screen == "terminal":
             return "Release"
+        if self.screen == "permit":
+            if self.choice == "allow":
+                return "Allow" if self.can_allow() else ""
+            return "Deny"
         if self.screen == "session" and self.highlight == "Dismiss" and self.item().get("att"):
             return "Dismiss"
         if self.screen == "voice" and self.stage == "recorded":
@@ -495,13 +536,15 @@ class Nav:
             return ("answer", self.question["id"], [{"option": i} for i in self.picks])
         if label == "Release":
             return ("release", self.question["id"])
+        if label in ("Allow", "Deny"):
+            return (label.lower(), self.permission["id"])
         if label == "Upload":
             self.stage = "waiting"
             return ("upload",)
 
     def labels(self):
         if self.more():
-            return {"question": "Next", "answer": "Edit", "confirm": "Switch"}[self.screen], "More"
+            return {"question": "Next", "answer": "Edit", "confirm": "Switch", "permit": "Back"}[self.screen], "More"
         if self.screen == "home":
             if not self.online:
                 return "Retry", "System"
@@ -517,6 +560,8 @@ class Nav:
             return "Switch", hold
         if self.screen == "answer":
             return "Edit", "Send"
+        if self.screen == "permit":
+            return "Back", self.hold_label() or "Terminal"
         if self.screen == "session":
             return "Next", self.highlight
         return "Back", self.hold_label() or "Home"
@@ -594,12 +639,26 @@ class Nav:
                     self.screen = "answer"
         elif self.screen == "answer":
             self.screen, self.choice = "question", self.picks.pop()
+        elif self.screen == "permit":
+            # A leaves; B after the last page only says how to send. No tap decides (ADR-040).
+            if a:
+                self.leave_permit()
+                return
+            if self.hold_label():
+                self.message = "Hold B to %s this call" % self.choice
+            else:
+                self.message = "Too long here. Use the terminal."
+            self.notice_ms = 3000
+            return
         elif self.screen == "session":
             if a:
                 actions = self.detail_actions()
                 self.select_detail(actions[(actions.index(self.highlight) + 1) % len(actions)])
             elif self.highlight == "Answer":
                 return ("open", self.item()["q"])
+            elif self.highlight in ("Allow", "Deny"):
+                # Only fetches the call for review; the decision needs the hold on that screen.
+                return ("permit", self.item()["pa"], self.highlight.lower())
             elif self.highlight == "Send suggestion":
                 return self.suggest()
             elif self.highlight == "Back":

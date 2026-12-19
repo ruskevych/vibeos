@@ -16,12 +16,25 @@ Progress 2026-12-18: hooks installed in `~/.claude/settings.json` (user-approved
 → `data/captures/claude-code.jsonl`. Desktop-app sessions already deliver PreToolUse with
 `prompt_id`, `effort`, `scratchpad_dir`. Waiting for permission/notification/failure samples.
 Remove `VIBEOS_CAPTURE_DIR` from `.env` when done (payloads are unredacted).
+2026-12-19: PermissionRequest captured (desktop app + interactive CLI), fixtures
+`permission-request.{desktop,cli}.json` (VOS-091). Notification/failure samples still missing.
 
 - AC: sanitized fixtures for PermissionRequest, Notification, PostToolUseFailure (+ StopFailure if
   reproducible) in `packages/integrations/claude-code/fixtures/`; tests use them; mapping table in
   `docs/integrations/claude-code.md` updated with observed/not observed.
 - AC: if `SessionStart` does not fire over http, document it and decide (ADR) whether to add a
   tiny `command` hook fallback.
+
+### VOS-091 · P1 · in-progress — Allow/Deny Claude permission prompts from the K10 · deps: VOS-086
+
+ADR-040. Opt-in `pnpm hooks:install --approvals` → `POST /hooks/claude-code/permission`, held
+≤ `VIBEOS_APPROVAL_WINDOW_SECONDS` (300) by `PermissionBroker`. The terminal dialog stays usable
+(verified live, 2.1.170 CLI). Summary `pa`/`pe`; `GET /api/permissions/:id`; `POST …/decide`
+from a K10 hold or a dashboard click; audit `permission.decided`. Beacon: Allow/Deny on Details →
+review pages → hold B. Tests: `permissions.test.ts`, `claude-code.test.ts`,
+`test_ui.PermissionSafety`, `test_device`; previews `session-approval*`, `permit-*`. Done once
+allowed and denied from a physical K10, and checked in the desktop app (does its dialog stay
+usable while held?).
 
 ### VOS-034 · P1 · todo — Answer hook in an interactive terminal (needs user)
 

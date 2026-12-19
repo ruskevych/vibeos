@@ -93,7 +93,7 @@ an async command hook that forwards stdin to `POST /hooks/codex` on loopback (VO
 app-server client is secondary, for threads VibeOS starts and for `thread/list` discovery
 (VOS-014). Neither channel ever answers approval requests.
 
-### ADR-015 Answer agent questions from the K10 and dashboard (2026-12-18)
+### ADR-015 Answer agent questions from the K10 and dashboard (2026-12-18) — permission scope superseded by ADR-040
 
 Supersedes the "always answer `204` with no body" rule of ADR-006 **for one new endpoint only**
 (`POST /hooks/claude-code/ask`). Research: `docs/integrations/claude-code.md` and `codex.md`.
@@ -648,3 +648,54 @@ cannot fall back to a different session. Other Details dictation stays verbatim.
 Use the existing pending `agent.send_message` and show its destination and instruction.
 The K10 requires a fresh hold of B after review (ADR-017/024). No Git or shell command is
 executed by the voice handler.
+
+### ADR-040 Answer Claude Code permission prompts from the K10 and dashboard (2026-12-19)
+
+Supersedes the "questions, not permissions" scope of ADR-015, the ADR-016 note that Claude
+cannot answer approvals, and the AGENTS.md rule that only `/ask` may return a body. Extends the
+ADR-038 action bar. Research and live checks: `docs/integrations/claude-code.md` "Answering
+permission prompts".
+
+- **Scope.** Claude Code `PermissionRequest` only (the tool dialog in the user's own session).
+  `AskUserQuestion` stays on ADR-015 and `ExitPlanMode` (plan approval changes the mode) stays
+  terminal-only. Both get `204` at once. Codex approvals are unchanged (ADR-014/017). Opt-in:
+  only `pnpm hooks:install --approvals` adds the hook, a `PermissionRequest` group with no
+  matcher → `POST /hooks/claude-code/permission`, `timeout: 600`.
+- **Why it is safe to hold.** Checked live with Claude Code 2.1.170 in an interactive terminal:
+  while the hook is held, the terminal shows its normal dialog and the user can answer there.
+  Whichever answer comes first applies. A hook decision after a terminal answer is ignored. A
+  terminal "No" closes the hook connection, and a terminal "Yes" leaves it open until the hook
+  ends. The server therefore also releases the request when the observation hook reports that
+  call's `PostToolUse`/`PostToolUseFailure`, or `Stop`/`StopFailure`/`UserPromptSubmit`/
+  `SessionEnd` for that session.
+- **Flow.** The server holds the request for at most `VIBEOS_APPROVAL_WINDOW_SECONDS` (default
+  300, max 580, 0 = never hold). It offers the request in memory only, on the dashboard and in
+  the K10 summary (`pa` id, `pe` seconds left). K10: Details shows **Allow** and **Deny** for
+  `att == "approval"` when `pa` is set, otherwise still "Approve only in terminal". Tap B opens
+  a confirm screen with the tool and its full call. Tap B reads on page by page. Only a fresh
+  B hold (≥ 0.8 s) on the last page sends. A or hold A leaves without sending. Dashboard: an
+  explicit Allow or Deny click per request.
+- **What is sent.** Allow: `{decision: {behavior: "allow"}}`. Deny: `{decision: {behavior:
+"deny", message: "Denied by the user in VibeOS"}}`. Never `updatedInput`,
+  `updatedPermissions` (no "always allow", no rules, no `setMode`), or `interrupt`.
+  `permission_suggestions` are ignored. Never `bypassPermissions`.
+- **The call shown is the call allowed.** The device and dashboard show the server's own text of
+  the call (Bash: the command, not Claude's description; Write/Edit: path and content; other
+  tools: their input as JSON), with `NAME=value` secrets masked. A call longer than 1000
+  characters can only be denied from VibeOS. The server refuses to allow it, and the terminal
+  remains the place to allow it.
+- **Timeout and fallback.** Window expiry, the hook connection closing, server shutdown, a
+  server error, or an unparseable payload → `204` = no decision. The terminal dialog was already
+  up and stays the place to answer. Nothing is ever allowed or denied automatically.
+- **Who decides.** Only a person on a trusted surface: a K10 hold (bearer token) or a dashboard
+  click (loopback). The surface is derived from the connection, never the body. Voice, polls,
+  `GET`s, auto-focus and Home never decide. There is no voice intent for it, and the
+  decide route is not reachable from the voice gateway. The first decision wins. An identical
+  resend is a no-op, and a different or late one gets `409`.
+- **Audit.** Each decision ingests a `notification` event `permission.decided` ("Allowed from
+  k10: Bash: sed -n …") with the decision, the surface and a redacted one-line preview ≤ 160
+  characters. The full call is not stored.
+- **Residual risk.** The trust boundary stays the Mac user account (ARCHITECTURE "Security
+  model"). A process that can make loopback requests without a prompt, including an agent,
+  could call the decide route the way it could already confirm ADR-017 actions. Claude's own
+  permission rules still apply to such a request.

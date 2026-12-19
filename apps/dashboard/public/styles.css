@@ -273,6 +273,13 @@ code {
 .opts {
   margin: 4px 0;
 }
+.permission-call {
+  font-weight: 400;
+  max-height: 14em;
+  overflow: auto;
+  margin-left: 4ch;
+  word-break: break-all;
+}
 .opt {
   display: flex;
   flex-wrap: wrap;

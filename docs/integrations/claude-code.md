@@ -26,7 +26,7 @@ Settings `allowedHttpHookUrls` (if the user has it) must include the URL.
 | PreToolUse         | tool_name, tool_input, tool_use_id              | tool.started                                                                                               | summary e.g. `Bash: pnpm test`                                                                |
 | PostToolUse        | tool_name, tool_input, tool_use_id, duration_ms | tool.completed                                                                                             | `tool_response` is never stored                                                               |
 | PostToolUseFailure | tool_name, error, is_interrupt                  | tool.failed / turn.interrupted                                                                             | not yet observed live                                                                         |
-| PermissionRequest  | tool_name, tool_input (no tool_use_id)          | approval.requested                                                                                         | not yet observed live (−p denies silently)                                                    |
+| PermissionRequest  | tool_name, tool_input (no tool_use_id)          | approval.requested                                                                                         | observed live 2026-12-19 (CLI + desktop app); fixtures `permission-request.*.json`            |
 | Notification       | notification_type, message                      | input.requested for `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`; else notification | `permission_prompt` stays a notification (PermissionRequest covers it)                        |
 | Stop               | last_assistant_message                          | turn.completed (attention: review); a last `Next:` line → `payload.next` (ADR-036)                         | observed                                                                                      |
 | StopFailure        | error (rate_limit, server_error, …)             | turn.failed (attention: error)                                                                             | not yet observed live                                                                         |
@@ -90,6 +90,51 @@ answer, "answer in terminal", the hook connection closing, or server shutdown �
 decision), so Claude shows its own dialog as usual. The observation hook maps
 `PreToolUse(AskUserQuestion)` to `input.requested`, so the question shows as attention either way.
 
+## Answering permission prompts (ADR-040, VOS-091)
+
+Researched 2026-12-19 from https://code.claude.com/docs/en/hooks (no version stamp; mentions
+features up to 2.1.345).
+
+**Documented:** `PermissionRequest` runs "when Claude Code is about to ask you for permission, or
+when it would otherwise auto-deny a call that can't prompt". Input: `tool_name`, `tool_input`, no
+`tool_use_id`, optional `permission_suggestions`, `mcp_server` for MCP tools. Output:
+`hookSpecificOutput {hookEventName: "PermissionRequest", decision {behavior: allow|deny,
+updatedInput? (allow), updatedPermissions? (allow), message? (deny), interrupt? (deny)}}`. Exit
+code 2 is not a decision here. No output = "no decision", the call continues through the normal
+permission flow. `AskUserQuestion` and `ExitPlanMode` need `updatedInput`. HTTP: default timeout
+600 s, no maximum stated; a timeout renders no decision. `onFailure: "block"` (2.1.295+) would
+deny on failure; VibeOS never sets it. **Not documented:** what the terminal does while the hook
+is held.
+
+**Live-verified 2026-12-19** (Claude Code 2.1.170, interactive `claude --setting-sources local
+--settings <temp>` in tmux, scratch server on another port, scratch folder; no user settings
+touched):
+
+- While the hook is held, the terminal shows its normal "Do you want to proceed?" dialog and
+  accepts an answer. The first answer applies.
+- Terminal "Yes" first: the tool runs, `PostToolUse` arrives with the same `tool_input`, and the
+  hook connection **stays open**. A later hook `deny` is ignored.
+- Terminal "No" first: Claude **closes** the hook connection ("Interrupted · What should Claude
+  do instead?"). A later `allow` is ignored, and the tool did not run.
+- Hook `allow` first: the dialog closes, the tool runs ("Allowed by PermissionRequest hook").
+- Hook `deny` first: the tool fails with the `message` ("Denied by PermissionRequest hook"). No
+  `PostToolUseFailure` follows, only `Stop`.
+- `204`: the dialog simply stays up.
+- Order of events: `PreToolUse` → `PermissionRequest` (both hooks) → `Notification`
+  (`permission_prompt`, ~6 s later) → `PostToolUse` or `Stop`.
+- Payloads: the CLI sends `permission_suggestions` (`addDirectories`, `setMode acceptEdits`); a
+  desktop-app session (captured 2026-12-18) sends none but adds `prompt_id`, `scratchpad_dir`,
+  `effort`. The desktop app also fires `PermissionRequest` for `AskUserQuestion`. Whether the
+  desktop app shows its dialog while a hook is held: **not checked**.
+
+**What VibeOS does:** `pnpm hooks:install --approvals` adds a `PermissionRequest` group with no
+matcher → `http://127.0.0.1:7420/hooks/claude-code/permission`, `timeout: 600`. The server holds
+it up to `VIBEOS_APPROVAL_WINDOW_SECONDS` (default 300, max 580) and replies `200` with `allow` or
+`deny` (+ message) only after a person decided. Otherwise it replies `204`. It never sends
+`updatedInput`, `updatedPermissions` or `interrupt`. `AskUserQuestion` and `ExitPlanMode` get
+`204` at once. The request is released when the observation hook reports that call's
+`PostToolUse`/`PostToolUseFailure`, or `Stop`/`StopFailure`/`UserPromptSubmit`/`SessionEnd`.
+
 ## Suggested next prompt (ADR-036)
 
 Claude Code's own Tab suggestion is not in any hook payload, the status line input or the
@@ -108,8 +153,8 @@ Set `VIBEOS_CAPTURE_DIR=data/captures` in `.env` and restart: raw hook bodies ar
 
 - Answer hook in an **interactive** terminal session: does the dialog wait for the held hook, and
   what does the user see meanwhile (VOS-034)?
-- PermissionRequest / Notification / StopFailure / PostToolUseFailure mappings are tested against
-  documented shapes, not captured payloads — capture them from an interactive session (VOS-011).
+- Notification / StopFailure / PostToolUseFailure mappings are tested against documented
+  shapes, not captured payloads — capture them from an interactive session (VOS-011).
 - After `Stop`, `SessionEnd` clears the review attention (user exited). In interactive use the
   session stays open, so review attention persists until the next prompt or a dismissal.
 - Hooks fire only for sessions started after installation.

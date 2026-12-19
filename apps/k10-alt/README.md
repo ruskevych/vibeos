@@ -61,8 +61,10 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   with requests, then sessions, then System. A shake returns to the first item on Home.
   Offline, A retries and B opens System. Mute silences the cue and Focus hides review-only
   LED alerts. The M and F indicators last until toggled or rebooted.
-- **Details** opens with the first available action selected. A cycles through Answer,
-  Send suggestion, Dismiss, Talk and Back. B opens a question or returns Home on Back.
+- **Details** opens with the first available action selected. A cycles through Allow, Deny,
+  Answer, Send suggestion, Dismiss, Talk and Back. B opens a question or returns Home on Back.
+  Allow and Deny (a Claude permission prompt held by `hooks:install --approvals`, ADR-040)
+  open the full call. Read every page with B, then hold B to send. The terminal keeps working.
   On Send suggestion, tap B to review Claude's full prompt, then hold B to send it.
   Dismiss needs a B hold. Talk needs the A+B hold from any button (ADR-038).
 - There are no key legends (ADR-032): the Details hint follows the selected button.

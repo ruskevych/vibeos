@@ -58,8 +58,15 @@ Optional: `pnpm hooks:install --answers` also lets you answer Claude's multiple-
 (`AskUserQuestion`) from the K10 or the dashboard. If nobody answers within 60 s
 (`VIBEOS_ANSWER_WINDOW_SECONDS`), Claude asks in the terminal as usual.
 
-The hooks only observe. They always answer with an empty response, so they cannot approve or
-block anything, and Claude Code works normally when the server is not running.
+Optional: `pnpm hooks:install --approvals` lets you allow or deny Claude's tool permission
+prompts from the K10 (review the call, then hold B) or the dashboard (ADR-040). The terminal
+dialog stays usable the whole time, and the first answer wins. With no decision within 300 s
+(`VIBEOS_APPROVAL_WINDOW_SECONDS`), only the terminal can answer. VibeOS never adds "always
+allow" rules or changes the permission mode.
+
+Without these options, the hooks only observe. They always answer with an empty response, so
+they cannot approve or block anything, and Claude Code works normally when the server is not
+running.
 
 **Check:** start a new `claude` session in any project and send a prompt. The session appears on
 the dashboard within a second or two.

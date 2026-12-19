@@ -160,19 +160,27 @@ def send(intent):
         path = "/api/questions/%s/%s" % (ident, kind)
         if kind == "answer":
             body = {"answers": intent[2], "source": "k10"}
+    elif kind in ("allow", "deny"):
+        # A held Claude permission prompt (ADR-040); only the confirm hold produces this intent.
+        path = "/api/permissions/%s/decide" % ident
+        body = {"behavior": kind}
     else:
         return
     sent_to = nav.target if kind == "confirm" else ""
     key = nav.target_key
     status, data = api("POST", path, body)
-    expected = {"confirm": "succeeded", "cancel": "cancelled", "answer": "answered", "release": "released"}
-    if status != 200 or not data:
+    expected = {"confirm": "succeeded", "cancel": "cancelled", "answer": "answered", "release": "released",
+                "allow": "allowed", "deny": "denied"}
+    if kind in ("allow", "deny") and status == 409:
+        nav.home("Already answered. Check the terminal.", "sad")
+    elif status != 200 or not data:
         nav.home("Request failed (%d)." % status, "sad")
     elif kind in expected and data.get("status") != expected[kind]:
         nav.home("Check the dashboard.", "sad")
     else:
         message = {"confirm": "Done.", "cancel": "Cancelled.", "answer": "Answer sent.",
-                   "release": "Use the terminal.", "dismiss": "Dismissed."}
+                   "release": "Use the terminal.", "dismiss": "Dismissed.", "allow": "Allowed.",
+                   "deny": "Denied."}
         nav.home("Sent to %s." % sent_to if sent_to else message[kind], "happy")
         if sent_to:
             nav.show(key)
@@ -200,6 +208,13 @@ def run(intent, tick):
                 nav.ask(data)
             else:
                 nav.home("Question closed.")
+        elif kind == "permit":
+            # Fetch the server's full text of the call to review; this sends no decision.
+            status, data = api("GET", "/api/permissions/" + segment(intent[1]))
+            if status == 200 and data and data.get("id") == intent[1] and data.get("tool"):
+                nav.permit(data, intent[2])
+            else:
+                nav.home("Request closed.")
         elif kind in ("record", "rerecord"):
             if kind == "rerecord":
                 # The A+B hold discards the older prompt; a failed cancel just lets it expire.
