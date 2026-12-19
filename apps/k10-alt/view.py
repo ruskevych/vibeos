@@ -493,7 +493,7 @@ def permit(nav, regions):
     top(nav, regions, "PERMISSION  /  " + (view.get("project") or "claude"))
     ops = []
     tool = view.get("tool") or "tool"
-    text(ops, M, 39, ("Allow %s?" if allow else "Deny %s?") % tool, PAPER, 24)
+    text(ops, M, 39, ("Allow this %s command?" if allow else "Deny %s?") % tool, PAPER, 24)
     note = "Check the call" if nav.remaining is None else "%ds left" % ((nav.remaining + 999) // 1000)
     pages = (len(nav.rows) + 6) // 7
     if pages > 1:
