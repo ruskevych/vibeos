@@ -34,13 +34,6 @@ dialog answer or the turn end releases the device copy (`settledQuestion`). Test
 - AC: after `pnpm hooks:install --answers`, the desktop card is answerable while the K10 shows the
   question, and a K10 answer still reaches Claude. Checked live in the desktop app 2026-12-19.
 
-### VOS-092 · P1 · in-progress — Hold B on Talk records a prompt · deps: VOS-086
-
-ADR-041. On Details with Talk selected, a 1.5 s B hold starts dictation and records while B is
-down (`ui.Keys.solo_talk`, `main.record(prompt, held)`). Tests: `test_hold_b_on_talk_dictates_like_a_and_b`,
-`test_talk_button_records_while_b_alone_is_held`, the B-hold safety sweep. Close after a
-prompt is recorded with B alone on the K10.
-
 ### VOS-034 · P1 · todo — Answer hook in an interactive terminal (needs user)
 
 The user runs `claude --settings <temp file from hooks:install --settings … --answers>`
@@ -129,7 +122,8 @@ by `mic.recode_sys`/`recode_tf` can be read with `open()` and its WAV header (ra
 - AC: probe output summarized in `docs/integrations/voice.md`; capability table updated with
   verified/absent per API. No speculative bindings.
 - VOS-055 wired push-to-talk (`config.VOICE`, `mic.recode_sys` → `/api/voice/audio`): check the
-  `/vibeos.wav` path and that the server's STT accepts the K10's WAV.
+  `/vibeos.wav` path and that the server's STT accepts the K10's WAV. 2026-12-19 (VOS-094):
+  Beacon's RAM-recorded WAV (16 kHz, 16-bit mono) is accepted and transcribed on the device.
 
 ### VOS-056 · P3 · todo — K10 robot head as a BMP · deps: VOS-020
 
@@ -331,6 +325,14 @@ Pin the selected session at recording time. Propose “Commit the changes” for
 Keep the full project name, scroll clipped lines within their bounds and preserve question timers.
 
 ## Done
+
+- VOS-094 Talk rewritten (ADR-043): records into a RAM buffer allocated at boot instead of
+  flash (the flash loop dropped ~12% of the audio and blocked ~1 s per second spoken after
+  release), uploads header + PCM from RAM (`vibeos_client.post_pcm`), 0.8 s B hold on Talk,
+  running clock, failures stay on screen, Discard returns to Talk. A+B on Details no longer
+  records. On 2026-12-19 a dictated prompt to an idle session showed the right words on the K10
+  and a B hold sent it; the uploaded clip was checked on the Mac (header = data, levels).
+- VOS-092 Hold B on Talk records a prompt (ADR-041): superseded by VOS-094 / ADR-043.
 
 - VOS-091 Allow/Deny Claude permission prompts from the K10 (ADR-040): opt-in
   `pnpm hooks:install --approvals` → `POST /hooks/claude-code/permission`, held up to

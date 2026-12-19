@@ -23,9 +23,10 @@ ADR-015/017/022 if you touch questions, actions or the robot) and `apps/k10/READ
 - **`draw_text` clears a strip from x to the right screen edge, `font_size+2` tall, then draws;
   long text wraps.** `show_bg` only colours behind the canvas. `show_draw()` is the flush.
 - Fonts: 16 (12 px proportional chip glyphs, line 18) and 24. No ✓ ✗ ❯ glyphs → pixel icons.
-- No English on-device speech: voice = record WAV (`mic.recode_sys`) → `POST /api/voice/audio`.
-  `recode_sys` is a Python loop over `mic.reinit()`/`mic.i2s.readinto()`/`mic.write_wav_header()`;
-  Beacon runs that loop itself to record only while A+B are held (ADR-033).
+- No English on-device speech: voice = record PCM → WAV upload → server STT. Beacon records
+  with `mic.reinit()` + `mic.i2s.readinto()` into a RAM buffer while the key is held and never
+  writes the clip to flash: littlefs writes drop audio and a header rewrite copies the file
+  (ADR-043, measured).
 - Never draw from button callbacks (DFRobot FAQ): callbacks only append edges to a list.
 - Do not guess firmware APIs. Check the DFRobot `K10_Micropython` source; record new facts and
   their source in the README; anything unchecked goes under "Still to confirm on a device".

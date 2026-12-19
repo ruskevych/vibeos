@@ -34,6 +34,8 @@ verified) · M8 server side built. See `docs/ROADMAP.md`.
 - Session detail: copyable resume command (VOS-053) and "open in terminal" (VOS-054, ADR-023,
   confirmed action; needs `VIBEOS_PROJECT_ROOTS`, macOS).
 - Tasks: create (dedup), approve/reject; Slack triage → proposed tasks with permalinks.
+- Talk (ADR-043, VOS-094): on Details select Talk, hold B, speak, let go → "Send prompt?" →
+  hold B sends. Records into RAM; seen working on the K10 2026-12-19.
 - Voice: `/api/voice/converse` (context, follow-ups, corrections), `/audio` (needs
   `VIBEOS_STT_COMMAND`), `/tts` (macOS `say`); `/api/voice/intent` stays read-only.
 - `hooks:install --next-prompt` (ADR-036): Claude's `Next:` on K10 Details.

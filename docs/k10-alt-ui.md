@@ -11,15 +11,15 @@ other attention, remaining sessions and System. Large type names the project or
 decision. Opening it gives the whole screen to the details. This trades an overview
 for a larger face, less reading and a fixed place to look for the next step.
 
-| Input          | Meaning and reason                                                                                                                                                                                                                                   |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A              | Advance the track, choice or setting. On an action, switch between confirm and cancel. Hold A to leave any flow without sending.                                                                                                                     |
-| B              | Open or pick locally. Only a fresh 0.8 s B hold sends, on a screen whose key line says "Hold B to ...". Ten segments show progress. Release early to stop.                                                                                           |
-| A+B on Home    | With voice enabled, record while both keys are held; letting go of either stops it (ADR-033). Review before upload so a pocket chord cannot send audio. Ignore chords during decisions.                                                              |
-| A+B hold 1.5 s | On Details, with voice enabled: a full "Keep holding" screen and blue LEDs, then dictate a prompt for that session while both stay held (red LEDs). On its confirm screen the same hold records again. Sending needs the confirm hold (ADR-030/033). |
-| Shake          | Optional shortcut to the first Home item when deep in the track. Ignored during holds and inside other screens.                                                                                                                                      |
-| Tilt, light    | Unused. Carrying the board or shading it should leave the selection and display stable.                                                                                                                                                              |
-| Microphones    | Active only for a requested recording. A voice proposal opens review and cannot approve anything. No touch required.                                                                                                                                 |
+| Input          | Meaning and reason                                                                                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A              | Advance the track, choice or setting. On an action, switch between confirm and cancel. Hold A to leave any flow without sending.                                                                                                     |
+| B              | Open or pick locally. Only a fresh 0.8 s B hold sends, on a screen whose key line says "Hold B to ...". Ten segments show progress. Release early to stop.                                                                           |
+| A+B on Home    | With voice enabled, record while both keys are held; letting go of either stops it (ADR-033/043). Review before upload so a pocket chord cannot send audio. Ignore chords during decisions.                                          |
+| Hold B on Talk | On Details, with voice enabled and the session not busy: the usual 0.8 s hold opens the microphone (red LEDs, running clock) and it records while B stays down. Letting go transcribes it; sending needs the confirm hold (ADR-043). |
+| Shake          | Optional shortcut to the first Home item when deep in the track. Ignored during holds and inside other screens.                                                                                                                      |
+| Tilt, light    | Unused. Carrying the board or shading it should leave the selection and display stable.                                                                                                                                              |
+| Microphones    | Active only for a requested recording. A voice proposal opens review and cannot approve anything. No touch required.                                                                                                                 |
 
 | Output        | Meaning and reason                                                                                                                                                                                        |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,8 +60,8 @@ highlights the required gesture for three seconds without dismissing or recordin
 - **Send suggestion** shows Claude's opt-in `Next:` line (ADR-036). Tap B to review the full
   prompt on “Send prompt?”, then hold B to send. A busy session refuses the proposal.
 - **Dismiss** takes a B hold and clears attention only.
-- **Talk** appears with voice enabled. Hold B on Talk, or A+B from any button, for 1.5 s to
-  dictate; it records while you keep holding (ADR-041).
+- **Talk** appears with voice enabled. Hold B on Talk (0.8 s) to dictate; it records while B
+  stays down, then shows the transcript on “Send prompt?” (ADR-043).
 - **Back** returns Home with B.
 
 **Question** fetches options on open, then Review shows the picks before sending.
@@ -70,10 +70,11 @@ highlights the required gesture for three seconds without dismissing or recordin
 When the server knows Claude's usage limits, Home shows two bars beside vibo
 (5-hour left, weekly right; mint, gold from 70%, rose from 90%) and their percentages on the
 speech line, and System lists both with time to reset (ADR-028).
-System shows connectivity, device, mute and focus. While recording and transcribing, a panel
-covers the lower part of Home or Details and the rest stays in place ("Recording", who it is
-for, the length cap, "Let go of A or B to stop"; then "Transcribing" or "Thinking"; ADR-037).
-A Home command then goes through upload review to the reply; a dictated prompt to its confirm.
+System shows connectivity, device, mute and focus. Recording is one voice screen under vibo
+("Listening", who it is for, a running clock against the cap, "Let go of B to stop"), then
+"Writing it down" (Talk) or "Thinking" (Home); a failure stays as "Not sent" with the reason
+until A or B (ADR-043). A Home command goes through upload review to the reply; a dictated
+prompt to its confirm, where Discard returns to Talk.
 Blocking firmware calls finish before navigation resumes.
 No screen has key legends (ADR-032). Content runs to the hold strip. A B hold that sends
 is always written out with what it sends.

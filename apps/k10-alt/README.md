@@ -66,7 +66,7 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   Allow and Deny (a Claude permission prompt held by `hooks:install --approvals`, ADR-040)
   open the full call. Read every page with B, then hold B to send. The terminal keeps working.
   On Send suggestion, tap B to review Claude's full prompt, then hold B to send it.
-  Dismiss needs a B hold. Hold B on Talk, or A+B from any button, to talk (ADR-038/041).
+  Dismiss needs a B hold. Hold B on Talk to dictate a prompt (ADR-043).
 - There are no key legends (ADR-032): the Details hint follows the selected button.
   A screen where a B hold sends says "Hold B to ..." and what it sends.
 - **Hold B for at least 0.8 seconds** on such a screen to send. Release early to stop.
@@ -80,19 +80,19 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
 - **Hold A+B on Home and speak** for a local recording. It records while both keys are down
   and stops when you let go of either (ADR-033). A discards it or hold B to upload it. An action
   proposed by voice needs a fresh review and hold. Recording and network operations block
-  the firmware loop. Button edges during them are discarded. The clip is removed after
-  upload, discard or reboot. Network failures never retry a POST.
+  the firmware loop. Button edges during them are discarded. The clip lives only in RAM
+  (ADR-043) and is overwritten by the next one. Network failures never retry a POST.
   To test Home, wait for the red LEDs and say “What are my agents doing?” Check the
   duration on “Send audio?” before uploading. “I heard” shows the transcript of a phrase
   that did not match a command. “No words” means the recognizer returned empty text.
   For free-form prompts, start from the session's Details screen.
-- **Hold A+B on a session's Details** (title shows `HOLD A+B TO TALK`) to dictate a prompt for
-  that session: after 1.5 s "Keep holding" a "Recording" panel covers the lower half (ADR-037)
-  and it records until you let go,
-  then uploads and shows `Send to Claude (<project>): "<your words>"`. Hold B sends it, A
-  switches to discard. Busy sessions are refused. Needs `VOICE = True` and speech-to-text on
-  the server (ADR-026/030/033). Clips under 0.6 s are dropped; `RECORD_MAX_SECONDS` (30) caps
-  a stuck key.
+- **Talk on a session's Details**: select Talk with A, then hold B. After the usual 0.8 s hold
+  "Listening" shows a running clock and red LEDs; speak while B stays down and let go. It
+  uploads, shows "Writing it down", then `Send to Claude (<project>): "<your words>"` on
+  "Send prompt?". Hold B sends it; A switches to Discard, which returns to Talk. Busy sessions
+  are refused. A failure (too short, no speech, server error) stays as "Not sent" with the
+  reason until A or B. Needs `VOICE = True` and speech-to-text on the server (ADR-026/043).
+  Clips under 0.6 s are dropped; `RECORD_MAX_SECONDS` (30) caps a stuck key.
 
 ## Firmware and verification
 
@@ -114,24 +114,21 @@ uses zero-based RGB indices and exposes `acce.shake()`. Its
 documents the pressed state in code and handles absolute paths for recording and playback.
 Confirm those details on the installed firmware.
 
-Push-to-talk (ADR-033) relies on the same base module. At that commit `Mic.recode_sys(name,
-time)` only resolves the path and calls `Mic.recode_to_wav`, a Python loop: `reinit()` opens
-`machine.I2S` 0 as RX (16 kHz, 16-bit, mono, `ibuf=20000`), `write_wav_header(f, 0)`, then
-`i2s.readinto()` into a 1024-byte buffer and a file write until `time.time()` (whole seconds)
-passes the length, then `seek(0)` and `write_wav_header(f, samples)`, then `i2s.deinit()`.
-`button.status()` returns 1 while pressed by reading the pin directly (`Button.status`), so it
-works while that loop blocks; callbacks go through `micropython.schedule`. `main.record()` runs
-that loop itself and checks both keys before each read. `machine.I2S.readinto` returning the
-byte count is from the MicroPython docs. A USB probe on 2026-12-19 confirmed `mic.reinit`,
-`mic.write_wav_header` and 16 kHz, 16-bit mono settings on 0.9.8. `main.record()` falls back
-to fixed-length `recode_sys` if those methods are missing.
+Talk and push-to-talk (ADR-043) rely on the same base module. `Mic.reinit()` opens
+`machine.I2S` 0 as RX (16 kHz, 16-bit, mono, `ibuf=20000`, about 0.6 s). `main.record()` reads
+1 KB slices of a RAM buffer with `i2s.readinto()` while the key is down and never writes to
+flash. DFRobot's own `recode_to_wav` writes every chunk to a file and rewrites the header at
+the end. On littlefs that dropped ~12% of the audio and took about as long as the clip after
+release (measured 2026-12-19). A and B sit on the I2C expander: `button.status()` reads a cache
+that a 50 ms firmware timer refreshes, so it changes while the loop runs. Measured on 0.9.8:
+heap ~7.7 MB free, RAM capture 32 000 B/s, tones recorded at their pitch, ~65 ms per clock
+redraw, flash write ~45 KB/s, ~900 KB of the 1 MB filesystem free.
 
 `ui.py` owns gestures and navigation. `view.py` builds fixed display bands and compares them
 with the prior frame. `main.py` owns hardware, polling every three seconds, the existing
-question-detail GET on open and hold-gated POSTs. `faces.py` and `vibeos_client.py` are copies.
+question-detail GET on open and hold-gated POSTs. `faces.py` is a copy; `vibeos_client.py` is the classic one plus `post_pcm` (WAV upload from RAM).
 
 Still to check on a board: long titles on Home and Details, RAM, strip clearing, flush speed and
 animation, edge ordering and hold progress, LED order and brightness, shake sensitivity,
 speaker playback and mute, Wi-Fi recovery, System, question expiry and action results,
-WAV recording, upload, cleanup and transcription, push-to-talk stop latency and audio gaps from
-the per-chunk flash write, free flash for a 30 s clip (about 960 KB). Use disposable requests for the live checks.
+push-to-talk stop latency. Use disposable requests for the live checks.

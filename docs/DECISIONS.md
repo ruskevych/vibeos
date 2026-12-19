@@ -419,7 +419,7 @@ for a periodic probe.
   last 5 minutes, no reading arrived within `VIBEOS_LIMITS_PROBE_MINUTES` (default 15; 0 = off),
   none ran within that interval (even a failed one), and none is running.
 
-### ADR-030 Hold-to-talk feedback for dictated prompts (2026-12-19) — recording length superseded by ADR-033, recording screen by ADR-037
+### ADR-030 Hold-to-talk feedback for dictated prompts (2026-12-19) — superseded by ADR-033, ADR-037 and ADR-043
 
 Supersedes ADR-026's 3 s gesture. On hardware the owner held A+B and saw nothing: the only
 feedback was a 5 px bar on the bottom edge while the key labels kept saying Back/Dismiss.
@@ -477,7 +477,7 @@ is gone everywhere; ADR-024 stays as it is for the classic client.
 - **Unchanged:** which keys and holds do what, the 0.8 s B hold for every POST, hold A leaves,
   A+B gestures (ADR-030), no motion (ADR-031). Only the drawing changed.
 
-### ADR-033 Push-to-talk: record only while A and B are held (2026-12-19)
+### ADR-033 Push-to-talk: record only while A and B are held (2026-12-19) — recorder and Details superseded by ADR-043
 
 Supersedes the fixed recording length of ADR-026/ADR-030 (`PROMPT_SECONDS`) and the Home
 "A+B tap" of ADR-025 (`VOICE_SECONDS`). On hardware the owner found 8 s of fixed recording wrong:
@@ -593,7 +593,7 @@ starts. Sources: code.claude.com/docs/en/hooks, /statusline, /interactive-mode
 - **Not verified live:** whether Claude follows the instruction reliably in interactive sessions,
   and the screen on K10 hardware.
 
-### ADR-037 Recording is a panel over the screen you were on (2026-12-19)
+### ADR-037 Recording is a panel over the screen you were on (2026-12-19) — superseded by ADR-043
 
 Supersedes the full "Speak now" / "Writing it down" / "Thinking" screens of ADR-030/033 and
 their bar animation. The owner found the bars noisy and wanted a plain "recording" overlay.
@@ -612,7 +612,7 @@ their bar animation. The owner found the bars noisy and wanted a plain "recordin
 - **Unchanged.** The 1.5 s "Keep holding" screen, the LEDs (blue, then red), what is uploaded,
   the "Send prompt?" confirm and its fresh 0.8 s B hold, and the Home command's upload review.
 
-### ADR-038 Beacon Details has a visible action bar (2026-12-19)
+### ADR-038 Beacon Details has a visible action bar (2026-12-19) — Talk gesture superseded by ADR-043
 
 Supersedes the Details keys in ADR-024 and ADR-036 for Beacon. Previously, a B tap could
 open a question, propose a prompt or leave, while a B hold could dismiss attention on the
@@ -701,7 +701,7 @@ permission prompts".
   could call the decide route the way it could already confirm ADR-017 actions. Claude's own
   permission rules still apply to such a request.
 
-### ADR-041 Holding B on Talk records a prompt (2026-12-19)
+### ADR-041 Holding B on Talk records a prompt (2026-12-19) — superseded by ADR-043
 
 Amends ADR-033 and ADR-038 for Beacon's session Details. The owner pressed B on the selected
 **Talk** button and nothing recorded: B there only showed the A+B hint, so the button looked
@@ -750,3 +750,46 @@ question (the tool) only after every `PreToolUse` hook has returned.
 - **Verified live 2026-12-19** (desktop app, after `hooks:install --answers`): while the server
   held the question, the desktop card was answerable; a click there released the device copy,
   and a K10 answer (B hold) reached Claude as the user's answer.
+
+### ADR-043 Talk records into RAM and uploads on release (2026-12-19)
+
+Supersedes ADR-030 (the 1.5 s "Keep holding" screen, A+B dictation on Details and re-recording
+from the confirm), ADR-037 (the recording panel), ADR-041 (the 1.5 s B hold on Talk) and the
+recorder of ADR-033 (the per-chunk flash write and "no redraw while recording"). ADR-033's Home
+push-to-talk gesture stays. The owner held B on Talk, saw the recording panel, let go and nothing
+happened: no prompt, no error.
+
+- **Cause (measured on the K10, 0.9.8).** `main.record()` wrote each 32 ms I2S chunk to the
+  littlefs flash. Holding for 12 s kept only 10.56 s of audio (write stalls overflow the
+  20 000-byte I2S ring), which whisper heard as "(speaking in foreign language)". After release,
+  `seek(0)` plus the header rewrite made littlefs copy the whole file: 10 s of blocking for that
+  clip while the panel still said "Let go to stop". A 30 s clip (960 KB) does not fit in the ~900 KB
+  free. Upload, server and STT were fine: the same device's upload returned 200 in 1.4 s.
+- **Recorder.** One buffer of `RECORD_MAX_SECONDS` × 32 000 bytes is allocated at boot when voice
+  is on (heap ~7.7 MB free; zero-filling 960 KB takes ~0.2 s). `mic.reinit(bits=16,
+sample_rate=16000, channels=1)`; the first 32 ms read (the start-up click) is dropped; then 1 KB
+  `readinto` slices of that buffer until the key is let go or the buffer is full. Nothing touches
+  flash. The upload (`vibeos_client.post_pcm`) builds the 44-byte WAV header from the same
+  constants, so header and samples cannot disagree. Measured: 6 s held → 6.02 s of audio without
+  redraws; with the once-a-second clock redraw ~1% shorter (65 ms per redraw, far under the ring).
+  Tones at 500/1000/2000 Hz recorded at those pitches. `mic.recode_sys` is no longer a fallback
+  (`VOICE_SECONDS`/`PROMPT_SECONDS` removed from the config).
+- **Gesture.** On Details with **Talk** selected (voice on, online, session not busy), the usual
+  0.8 s B hold with the hold strip starts recording; the key line says "Hold B to talk". It
+  records while B stays down. A+B on Details and on the confirm no longer record. A busy session
+  shows "Session busy / A next" and the hold does nothing.
+- **Screens.** One `voice` screen for every stage under the `TALK / <project>` top bar and vibo:
+  "Listening" with a red dot, "Prompt for <project>", a running clock "0:04 of 0:30" in its own
+  band (the only part redrawn while recording), "Let go of B to stop", "Nothing is sent yet."
+  LEDs red. After release: "Writing it down" with the clip length, then "Send prompt?". Any
+  failure (too short, 409 busy, 422 no speech, HTTP or network error, microphone error) shows
+  "Not sent" and the reason until A or B, which returns to that session's Details with Talk
+  selected. Discarding the prompt on "Send prompt?" also returns there ("Discarded.").
+- **Unchanged safety.** Letting go uploads the clip for transcription only; the transcript goes to
+  "Send prompt?" and only a fresh 0.8 s B hold there sends it (ADR-017/024/026). A spoken "yes"
+  never confirms. Home commands keep A+B push-to-talk with the upload review (hold B), now on the
+  same RAM recorder and screens.
+- **Verified 2026-12-19** on the owner's K10: a dictated prompt to an idle session showed the
+  spoken words on "Send prompt?" and a B hold sent it. The uploaded clip, copied from the K10's
+  RAM: 8.256 s, header 1 ch / 16 kHz / 16-bit with `data` equal to the 264 192 PCM bytes, speech
+  rms 700–1700 over a noise floor of ~50.
