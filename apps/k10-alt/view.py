@@ -190,6 +190,14 @@ def home(nav, regions, tick):
 CARD_TITLE, CARD_TAG, CARD_ROWS, CARD_META = 179, 208, (230, 248, 266), 289
 
 
+def status_label(status, attention=None):
+    if status == "waiting_for_approval":
+        return "NEEDS APPROVAL"
+    if status == "waiting_for_input":
+        return "NEEDS INPUT"
+    return (attention or status).upper()
+
+
 def status_color(s):
     if s.get("att") == "error" or s["s"] == "failed":
         return ROSE
@@ -259,9 +267,9 @@ def card(nav, regions):
         tag, title, task = "ACTION", "Your decision", item["preview"]
     else:
         color = status_color(item)
-        tag = "QUESTION" if kind == "question" else (item.get("att") or item["s"]).upper()
+        tag = "QUESTION" if kind == "question" else status_label(item["s"], item.get("att"))
         if kind == "question" and item.get("qe") is not None:
-            tag += " " + ui.span(item["qe"]) + " left"
+            tag += " " + ui.question_left(item["qe"])
         title = item["p"]
         task, detail = session_copy(item)
         if not task and not detail:
@@ -503,7 +511,9 @@ def action_bar(nav, regions, s, y):
         button_row(ops, y, actions[:split], selected, busy)
         actions = actions[split:]
     button_row(ops, 262, actions, selected, busy)
-    if selected == "Dismiss":
+    if nav.message:
+        text(ops, M, KEYS_Y, nav.message, PAPER, center=True)
+    elif selected == "Dismiss":
         keyline(ops, "Hold B to dismiss", GOLD)
     elif selected == "Talk":
         keyline(ops, "Hold A+B 1.5 s, then speak" if not busy else "Session busy / A next")
@@ -524,13 +534,13 @@ def session(nav, regions):
     ops = []
     text(ops, M, 32, s["p"], PAPER, 24)
     text(ops, M, 60, meta_line(s), MUTED)
-    badge(ops, 80, s["s"].upper(), color)
+    badge(ops, 80, status_label(s["s"]), color)
     label = "QUESTION" if s.get("q") else LATEST.get(att, "LATEST")
     text(ops, M, 100, label, color)
     hint = ""
     if s.get("q"):
         if s.get("qe") is not None:
-            hint = ui.span(s["qe"]) + " left"
+            hint = ui.question_left(s["qe"])
     elif att == "approval":
         hint = "Approve only in terminal"
     elif att == "input":
@@ -540,11 +550,10 @@ def session(nav, regions):
     task, reply = session_copy(s)
     task, reply = task or "No prompt recorded.", reply or "Nothing yet."
     if nxt:
-        paragraph(ops, 118, reply, 2)
-        text(ops, M, 155, "Task / " + task, MUTED)
-        rect(ops, M - 7, 174, 3, 54, MINT)
-        text(ops, M, 174, "CLAUDE SUGGESTS", MINT)
-        paragraph(ops, 192, "Next: " + nxt, 2)
+        paragraph(ops, 118, reply, 4)
+        rect(ops, M - 7, 192, 3, 36, MINT)
+        text(ops, M, 192, "CLAUDE SUGGESTS", MINT)
+        text(ops, M, 210, "Next: " + nxt)
         bottom = 234
     else:
         # Keep six rows between reply and task, reserving at least one for the task.

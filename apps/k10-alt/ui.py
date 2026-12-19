@@ -155,6 +155,10 @@ def span(seconds):
     return "%ds" % seconds
 
 
+def question_left(seconds):
+    return "%d:%02d left" % (seconds // 60, seconds % 60)
+
+
 def lines(value):
     """Wrap at word boundaries, splitting long tokens without losing review text."""
     out, row, used = [], "", 0
@@ -266,7 +270,7 @@ class Nav:
                 self.home("Session ended.")
             elif self.highlight not in self.detail_actions():
                 # Never turn a disappearing button into Send suggestion or Dismiss.
-                self.highlight = "Back"
+                self.select_detail("Back")
         return before is not None and not self.muted and any(k not in before for k in urgent(summary))
 
     def find(self, kind, key):
@@ -277,6 +281,11 @@ class Nav:
 
     def item(self):
         return self.find(*self.track[self.index])
+
+    def select_detail(self, action):
+        self.highlight = action
+        self.message = self.flash = ""
+        self.notice_ms = 0
 
     def detail_actions(self):
         s = self.item()
@@ -543,7 +552,7 @@ class Nav:
                 self.screen = kind
                 self.choice = 0
                 if kind == "session":
-                    self.highlight = self.detail_actions()[0]
+                    self.select_detail(self.detail_actions()[0])
         elif self.screen == "system":
             if a:
                 self.choice = (self.choice + 1) % 3
@@ -574,14 +583,17 @@ class Nav:
         elif self.screen == "session":
             if a:
                 actions = self.detail_actions()
-                self.highlight = actions[(actions.index(self.highlight) + 1) % len(actions)]
+                self.select_detail(actions[(actions.index(self.highlight) + 1) % len(actions)])
             elif self.highlight == "Answer":
                 return ("open", self.item()["q"])
             elif self.highlight == "Send suggestion":
                 return self.suggest()
             elif self.highlight == "Back":
                 self.home()
-            # Dismiss and Talk require their holds, even when selected.
+            elif self.highlight in ("Dismiss", "Talk"):
+                self.message = ("Hold B to dismiss" if self.highlight == "Dismiss"
+                                else "Hold A+B 1.5 s, then speak")
+                self.notice_ms = 3000
             return
         elif a or not self.hold_label():
             self.home()

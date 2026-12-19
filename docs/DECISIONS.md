@@ -628,7 +628,8 @@ same screen. Showing the available actions makes the effect of the next press vi
   suggests”. Review the full server text on “Send prompt?” before a fresh 0.8 s B hold
   sends it. Busy sessions show a muted suggestion marked “busy” and refuse the request.
   The source, proposal and delivery rules of ADR-036 are unchanged.
-- Tapping B on Dismiss or Talk does nothing. Only a B hold on the selected Dismiss clears
+- Tapping B on Dismiss or Talk shows the required hold for three seconds without acting.
+  Only a B hold on the selected Dismiss clears
   attention. It grants no permission and leaves any open question available. A+B held for
   1.5 s still starts dictation from anywhere on Details when enabled (ADR-030/033).
   Answer review and dictated prompts still require their own confirm hold (ADR-015/017).

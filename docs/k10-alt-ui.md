@@ -32,9 +32,10 @@ for a larger face, less reading and a fixed place to look for the next step.
 **Home** keeps the single-card track. A swaps the card at once (ADR-031). The large project
 name comes first, then a pixel marker and status word beside the count. Gold flags attention,
 rose flags errors, sky marks work and mint marks quiet or completed sessions. Question cards
-show time left. The reason or last tool comes before the task. The footer drops fields from
-the right of `agent / ago / ran / events` to fit. Empty Home shows “No sessions”. Offline,
-A retries and B opens System.
+show time left as `m:ss`, as does the Details hint. Home and Details shorten waiting statuses
+to “NEEDS APPROVAL” and “NEEDS INPUT”. The reason or last tool comes before the task.
+The footer drops fields from the right of `agent / ago / ran / events` to fit. Empty Home
+shows “No sessions”. Offline, A retries and B opens System.
 
 When something newly needs you (an action, a question, approval, input, error or a finished
 turn), Home selects its card by itself and the speech line says why ("web finished."). It waits
@@ -43,11 +44,13 @@ and it never opens or sends anything (ADR-035).
 
 **Session Details** (ADR-037) shows project, timing, agent and status above the question,
 attention reason, reply or last tool. This gets first use of six rows shared with the task.
-With a suggestion, two rows show the reply, one shows the task and a mint rail marks two rows
-of Claude's suggested prompt. Approval stays in the terminal, as does input after a question closes.
+With a suggestion, four rows show the reply and the task is hidden. A mint rail marks
+“CLAUDE SUGGESTS” and one clipped `Next:` line. Approval stays in the terminal, as does
+input after a question closes.
 
 A cycles the outlined buttons. Hold A to leave. The first available button starts selected.
-Polls keep the selection or fall back to Back if it disappears.
+Polls keep the selection or fall back to Back if it disappears. Tapping B on Dismiss or Talk
+highlights the required gesture for three seconds without dismissing or recording.
 
 - **Answer** opens the question with B. Review the picks before holding B to send.
 - **Send suggestion** shows Claude's opt-in `Next:` line (ADR-036). Tap B to review the full

@@ -24,6 +24,7 @@ class Safety(unittest.TestCase):
                     "question-send": ("answer", "q1", [{"option": 0}]),
                     "terminal": ("release", "q1"), "session": ("dismiss", "codex:2"),
                     "session-dismiss": ("dismiss", "demo:8"), "session-next-send": ("confirm", "act8"),
+                    "session-dismiss-tap": ("dismiss", "demo:8"),
                     "session-review": ("dismiss", "claude-code:4"), "session-error": ("dismiss", "demo:4"),
                     "session-input": ("dismiss", "claude-code:1"),
                     "voice-upload": ("upload",), "talk-send": ("confirm", "act9")}
@@ -302,6 +303,25 @@ class Safety(unittest.TestCase):
                 self.assertIsNone(n.tap("a"))
             self.assertEqual(n.highlight, expected[0])
 
+    def test_b_tap_on_dismiss_or_talk_only_explains_the_hold(self):
+        n = nav_for(poll(WEB_DONE))
+        n.tap("b")
+        keys = ui.Keys()
+        for action, notice in (("Dismiss", "Hold B to dismiss"),
+                               ("Talk", "Hold A+B 1.5 s, then speak")):
+            self.assertIsNone(keys.edge(n, "b", True))
+            self.assertIsNone(keys.tick(n, 60))
+            self.assertIsNone(keys.edge(n, "b", False))
+            self.assertEqual((n.screen, n.highlight, n.item()["att"]), ("session", action, "review"))
+            n.update(poll(WEB_DONE))
+            n.tick(2999)
+            self.assertEqual(n.message, notice)
+            self.assertTrue(n.tick(1))
+            self.assertEqual(n.message, "")
+            self.assertIsNone(n.tap("b"))
+            n.tap("a")
+            self.assertEqual(n.message, "")
+
     def test_details_taps_only_open_review_and_a_fresh_hold_sends(self):
         n = nav_for(poll(dict(WEB_DONE, q="q1", nx="Go")))
         n.show("w")
@@ -334,6 +354,11 @@ class Safety(unittest.TestCase):
         n = nav_for(poll(WEB_DONE))
         n.tap("b")
         self.assertEqual(n.highlight, "Dismiss")
+        n.tap("b")
+        n.update(poll(WEB))
+        self.assertEqual((n.highlight, n.message), ("Back", ""))
+        n.update(poll(WEB_DONE))
+        n.tap("a")
         for item, expected in ((dict(WEB_DONE, nx="Go"), "Dismiss"),
                                (dict(WEB, nx="Go"), "Back"),
                                (dict(WEB_DONE, nx="Go", q="q1"), "Back")):

@@ -293,8 +293,9 @@ line on the K10 and it is sent from the hardware.
 
 ### VOS-086 · P2 · in-progress — Beacon Home hierarchy and Details actions · deps: VOS-080/081/085
 
-ADR-037. Home leads with project, status and reason. Details has outlined actions, a two-row
-suggestion preview and selection that survives polling. A cycles, B opens review, hold B sends.
+ADR-037. Home and Details use short waiting labels and show question time as `m:ss`.
+Details keeps four reply rows above a one-line suggestion. A cycles outlined actions and
+polls preserve selection. B opens review or explains the hold for Dismiss or Talk. Hold B sends.
 Check the new layout, Dismiss and suggestion review on a physical K10 before closing.
 
 ## Done

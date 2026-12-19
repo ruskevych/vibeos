@@ -104,6 +104,11 @@ def extras():
     yield "session-details", n, {}
     question = dict(BUSY["sessions"][0], qe=47)
     yield "home-question", nav_for(dict(BUSY, sessions=[question])), {}
+    reviews = [stock.sess("review:%d" % i, "web", "completed", "review") for i in range(11)]
+    for name, first in (("home-question-280s", dict(question, qe=280)),
+                        ("home-approval-long-status", BUSY["sessions"][1])):
+        yield name, nav_for(dict(BUSY, active=12, attention=12, questions=int(bool(first.get("q"))),
+                                 sessions=[first] + reviews)), {}
     error = stock.sess("demo:4", "checkout", "failed", "error", "Tests failed: invalid tax rate.",
                        "Check the invoice totals.")
     yield "home-error", nav_for(dict(EMPTY, sessions=[error], attention=1, indicator="error")), {}
@@ -160,9 +165,22 @@ def extras():
     n = nav_for(dict(EMPTY, active=1, attention=1, sessions=[nxt]))
     n.tap("b")
     yield "session-next", copy.deepcopy(n), {}
+    long_reply = dict(nxt, why=(
+        "The invoice totals now include the regional tax rate. I checked the rounding rules "
+        "against the sample orders and added coverage for refunds. The local suite passed. "
+        "The staging database was offline, so the migration still needs a dry run."),
+        nx="Run the migration in staging and compare the totals with the sample orders.")
+    detail = nav_for(dict(EMPTY, active=1, attention=1, sessions=[long_reply]))
+    detail.tap("b")
+    yield "session-next-long", detail, {}
     dismiss = copy.deepcopy(n)
     dismiss.tap("a")
-    yield "session-dismiss", dismiss, {"down": "b", "progress": 5}
+    yield "session-dismiss", copy.deepcopy(dismiss), {"down": "b", "progress": 5}
+    dismiss.tap("b")
+    yield "session-dismiss-tap", copy.deepcopy(dismiss), {}
+    dismiss.tap("a")
+    dismiss.tap("b")
+    yield "session-talk-tap", dismiss, {}
     n.tap("b")
     n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act8", "preview":
                    'Send to Claude Code (vibeos): "' + nxt["nx"] + '"'}})

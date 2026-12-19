@@ -99,7 +99,7 @@ class Display(unittest.TestCase):
         # Attention: the reason leads, with one line reserved for task context.
         why = "Run: pnpm db:migrate on the production replica before the release window closes"
         shown = card(dict(working, s="waiting_for_approval", att="approval", why=why))
-        self.assertEqual(shown[208], ("APPROVAL", view.GOLD))
+        self.assertEqual(shown[208], ("NEEDS APPROVAL", view.GOLD))
         self.assertEqual([shown[y][1] for y in (230, 248, 266)], [view.PAPER, view.PAPER, view.MUTED])
         shown_why = " ".join(shown[y][0] for y in (230, 248))
         self.assertTrue(shown_why.endswith("...") and why.startswith(shown_why[:-3]))  # Details has it all.
@@ -202,16 +202,40 @@ class Display(unittest.TestCase):
         shown = [(op[2], op[-1]) for r in regions for op in r[-1] if op[0] == "t"]
         rows = dict(shown)
         self.assertEqual(rows[100], "REPLY")
-        self.assertTrue(rows[136].endswith("..."))
-        self.assertTrue(rows[155].startswith("Task / W") and rows[155].endswith("..."))
-        self.assertEqual(rows[174], "CLAUDE SUGGESTS")
-        self.assertTrue(rows[192].startswith("Next: Commit this") and rows[210].endswith("..."))
+        self.assertEqual([y for y, t in shown if t.startswith("word")], [118, 136, 154, 172])
+        self.assertTrue(rows[172].endswith("..."))
+        self.assertFalse(any(t.startswith("Task /") for _, t in shown))
+        self.assertEqual(rows[192], "CLAUDE SUGGESTS")
+        self.assertEqual(rows[210], view.clip("Next: " + item["nx"], ui.TEXT_WIDTH))
+        self.assertTrue(rows[210].endswith("..."))
         self.assertEqual([t for y, t in shown if y >= 234],
                          ["Send suggestion", "Dismiss", "Talk", "Back", "Tap B to read and send it"])
         nav.tap("a")
         dirty = painter.changed(view.frame(nav, {}))
         self.assertEqual([r[0] for r in dirty], ["actions"])
         self.assertIn(("t", view.M, 290, 16, view.GOLD, "Hold B to dismiss"), dirty[0][-1])
+
+    def test_long_suggestion_is_complete_on_confirm(self):
+        nav = next(n for name, n, _ in preview.extras() if name == "session-next-long")
+        item = nav.item()
+        self.assertEqual(nav.tap("b"), ("next", item["k"]))
+        nav.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "p",
+                                           "preview": 'Send to Claude (vibeos): "' + item["nx"] + '"'}})
+        self.assertEqual(" ".join(row for _, row in nav.rows), item["nx"])
+
+    def test_details_tap_notice_changes_only_the_key_line_then_restores_it(self):
+        for name, nav, ctx in preview.extras():
+            if name not in ("session-dismiss-tap", "session-talk-tap"):
+                continue
+            def actions():
+                return next(r[-1] for r in view.frame(nav, ctx)[1] if r[0] == "actions")
+
+            notice = actions()
+            self.assertEqual(notice[-1][2:], (view.KEYS_Y, 16, view.PAPER, nav.message))
+            nav.tick(3000)
+            normal = actions()
+            self.assertEqual(notice[:-1], normal[:-1])
+            self.assertNotEqual(notice[-1], normal[-1])
 
     def test_all_session_buttons_and_status_markers_are_visible(self):
         for name, nav, ctx in preview.scenarios() + list(preview.extras()):
@@ -223,7 +247,7 @@ class Display(unittest.TestCase):
             if name in ("session-busy", "session-all-actions"):
                 self.assertIn((view.MUTED, "Send suggestion (busy)"), [op[4:] for op in buttons])
             if name == "session-all-actions":
-                self.assertIn("47s left", [op[-1] for op in regions["session"]])
+                self.assertIn("0:47 left", [op[-1] for op in regions["session"]])
             if name == "session-error":
                 self.assertIn((view.ROSE, "ERROR"), [op[4:] for op in regions["session"] if op[0] == "t"])
         for name, color in (("home-error", view.ROSE), ("home-question", view.GOLD),
@@ -273,13 +297,18 @@ class Display(unittest.TestCase):
 
         asked = dict(preview.stock.sess("demo", "web", "waiting_for_input", "input",
                                         why="Question: which option?"), q="q_1", qe=200)
-        nav = preview.nav_for(dict(preview.EMPTY, questions=1, sessions=[asked]))
-        self.assertIn("QUESTION 3m left", labels(nav))
+        for seconds, left in ((200, "3:20 left"), (45, "0:45 left"), (60, "1:00 left")):
+            nav = preview.nav_for(dict(preview.EMPTY, questions=1, sessions=[dict(asked, qe=seconds)]))
+            self.assertIn("QUESTION " + left, labels(nav))
+            nav.show(asked["k"])
+            nav.tap("b")
+            self.assertIn(left, labels(nav))
         # The window closed: the session still waits for input, but only the terminal can answer.
         closed = dict(asked, q=None, qe=None)
         nav = preview.nav_for(dict(preview.EMPTY, sessions=[closed]))
-        self.assertIn("INPUT", labels(nav))
+        self.assertIn("NEEDS INPUT", labels(nav))
         nav.tap("b")
+        self.assertIn("NEEDS INPUT", labels(nav))
         self.assertIn("Answer in terminal", labels(nav))
         self.assertEqual(nav.hold_label(), "Dismiss")
 
@@ -439,6 +468,22 @@ class Display(unittest.TestCase):
                           if op[:4] == ("t", 14, y, 24)]
                 self.assertEqual(titles, [clipped])
                 self.assertLessEqual(view.width(clipped, 24), 212)
+
+    def test_question_and_approval_fit_next_to_two_digit_count(self):
+        screens = {name: n for name, n, _ in preview.extras()}
+        for name, label in (("home-question-280s", "QUESTION 4:40 left"),
+                            ("home-approval-long-status", "NEEDS APPROVAL")):
+            nav = screens[name]
+            tag, count = [op for r in view.frame(nav, {})[1] if r[0] == "item" for op in r[-1]
+                          if op[0] == "t" and op[2] == view.CARD_TAG]
+            self.assertEqual((tag[-1], count[-1]), (label, "12 need you"))
+            self.assertLessEqual(tag[1] + ui.width(label) + 6, count[1])
+            self.assertEqual(count[1] + ui.width(count[-1]), view.RIGHT)
+            nav.show(nav.item()["k"])
+            nav.tap("b")
+            badge = "NEEDS INPUT" if name == "home-question-280s" else "NEEDS APPROVAL"
+            self.assertIn(badge, [op[-1] for r in view.frame(nav, {})[1] if r[0] == "session"
+                                  for op in r[-1] if op[0] == "t" and op[2] == 80])
 
     def test_counts_and_paragraphs_use_measured_small_font(self):
         sessions = [preview.stock.sess(str(i), "demo", "failed", "error") for i in range(12)]
