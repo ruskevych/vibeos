@@ -3,6 +3,7 @@ from faces import FACES
 
 HOLD_MS = 800
 DICTATE_MS = 1500  # Both keys held this long on Details records a prompt for that session (ADR-030).
+QUIET_MS = 8000  # Home does not move by itself this soon after the user's last A on Home (ADR-035).
 MIN_CLIP_MS = 600  # Recording stops when a key is let go (ADR-033); a shorter clip is never uploaded.
 # A resumed run must not race a turn or a dialog in the user's own window.
 BUSY = ("starting", "working", "waiting_for_approval", "waiting_for_input")
@@ -99,6 +100,18 @@ def urgent(summary):
     return ids
 
 
+def needs(summary):
+    """(identity, track key) of everything that needs the user. A new identity is a new arrival:
+    a finished turn after an approval is new, the same review seen on the next poll is not."""
+    out = [(("action", a["id"]), ("action", a["id"])) for a in summary.get("actions", [])]
+    for s in summary["sessions"]:
+        if s.get("q"):
+            out.append((("question", s["q"]), ("question", s["q"])))
+        elif s.get("att"):
+            out.append(((s["k"], s["att"]), ("session", s["k"])))
+    return out
+
+
 # LVGL text_get_width on DFRobot 0.9.8, font_k10_16/24, zero letter spacing.
 # Integer pixel advances for printable ASCII. Reserve a full cell for other glyphs.
 TEXT_WIDTH = 212
@@ -178,7 +191,8 @@ class Nav:
         self.track = [SYSTEM]
         self.index = self.choice = self.needed = 0
         self.stage = self.reply = self.message = self.flash = ""
-        self.notice_ms = 0
+        self.notice_ms = self.quiet_ms = 0
+        self.pending = None  # Track key that arrived needing the user and should come forward.
         self.action = self.question = None
         self.picks = []
         self.rows, self.page = [], 0
@@ -202,6 +216,7 @@ class Nav:
         self.error = reason
         self.summary, self.sessions, self.actions = {}, [], []
         self.track, self.index = [SYSTEM], 0
+        self.pending = None
         if self.screen != "system":
             self.home()
 
@@ -209,6 +224,7 @@ class Nav:
         """Preserve the selected identity when polling reorders the track."""
         old = self.track[self.index]
         before = urgent(self.summary) if self.online else None
+        seen = [ident for ident, _ in needs(self.summary)] if self.online else None
         self.summary, self.online = summary, True
         self.sessions = summary["sessions"]
         self.actions = summary.get("actions", [])
@@ -225,6 +241,15 @@ class Nav:
         preserve = old in track or (old == SYSTEM and len(self.track) > 1)
         self.track = track + [SYSTEM]
         self.index = self.track.index(old) if preserve else 0
+        if seen is not None:
+            now = needs(summary)
+            fresh = [key for ident, key in now if ident not in seen]
+            if self.pending not in [key for _, key in now]:
+                self.pending = None  # Resolved elsewhere (dismissed, answered, expired).
+            for key in track:  # Track order: the most urgent arrival wins.
+                if key in fresh or key == self.pending:
+                    self.pending = key
+                    break
         if self.screen == "confirm":
             found = self.find("action", self.action["id"])
             if not found or found["preview"] != self.action["preview"]:
@@ -246,13 +271,17 @@ class Nav:
     def item(self):
         return self.find(*self.track[self.index])
 
-    def tick(self, elapsed):
+    def tick(self, elapsed, held=False):
+        """held: a key is down or an edge is queued. Home never moves under a finger."""
         dirty = False
         if self.notice_ms:
             self.notice_ms = max(0, self.notice_ms - elapsed)
             if not self.notice_ms:
                 self.flash = self.message = ""
                 dirty = True
+        self.quiet_ms = max(0, self.quiet_ms - elapsed)
+        if self.pending and not held:
+            dirty = self.forward() or dirty
         if self.remaining is not None:
             previous = self.remaining
             self.remaining -= elapsed
@@ -261,6 +290,32 @@ class Nav:
                 self.home("Time expired.")
                 dirty = True
         return dirty
+
+    def forward(self):
+        """Select the card that arrived needing the user (ADR-035). Only changes which Home card
+        is shown: never opens, answers or sends. Waits for Home, a quiet moment after the
+        user's last A, and the end of any notice; never leaves a more urgent card on screen."""
+        key = self.pending
+        if key not in self.track or self.track[self.index] == key:
+            self.pending = None
+            return False
+        if self.screen != "home" or self.quiet_ms or self.notice_ms:
+            return False
+        target = self.track.index(key)
+        if self.index < min(target, self.needed):
+            return False  # The card on screen needs the user too and comes first.
+        self.pending = None
+        self.index = target
+        s = self.item() if key[0] == "session" else None
+        if key[0] == "action":
+            note = "A request needs you."
+        elif key[0] == "question":
+            s = [x for x in self.sessions if x.get("q") == key[1]][0]
+            note = "%s asks you." % s["p"]
+        else:
+            note = ("%s finished." if s.get("att") == "review" else "%s needs you.") % s["p"]
+        self.message, self.flash, self.notice_ms = note, "", 3000
+        return True
 
     def shake(self):
         if self.screen == "home" and self.online and self.index:
@@ -437,6 +492,7 @@ class Nav:
             if a:
                 self.index = (self.index + 1) % len(self.track)
                 self.message = self.flash = ""
+                self.quiet_ms = QUIET_MS
                 return
             kind, ident = self.track[self.index]
             if kind == "question":
