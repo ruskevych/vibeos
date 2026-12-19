@@ -102,6 +102,14 @@ def extras():
     n = nav_for(dict(EMPTY, active=1, sessions=[details]))
     n.tap("b")
     yield "session-details", n, {}
+    # Home card with everything the summary knows (VOS-080).
+    photo = dict(stock.sess("demo:7", "k10-test", "working", t="AskUserQuestion", ago=4),
+                 la="AskUserQuestion", run=1260, n=88)
+    n = nav_for(dict(WORKING, sessions=WORKING["sessions"] + [photo, details]))
+    n.show("demo:7")
+    yield "home-card", copy.deepcopy(n), {}
+    n.show("demo:3")
+    yield "home-card-details", n, {}
     limits = {"h5": 48, "h5r": 4320, "d7": 93, "d7r": 260000}
     yield "home-limits", nav_for(dict(BUSY, lim=limits)), {}
     n = nav_for(dict(EMPTY, lim={"h5": 74, "h5r": 900}))

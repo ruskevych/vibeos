@@ -438,3 +438,17 @@ feedback was a 5 px bar on the bottom edge while the key labels kept saying Back
   expire), then records. After sending, Home says "Sent to <project>." with that session selected.
 - **Why 1.5 s is still safe.** Recording only uploads audio; nothing reaches the agent until the
   separate confirm hold. A pocket squeeze would need both keys held for 1.5 s.
+
+### ADR-031 Beacon Home drops its key legends (2026-12-19)
+
+Narrows ADR-024's "two keys everywhere" on Beacon's Home only, at the owner's request: on Home A
+always moves to the next item and B always opens it, so the "A Next / B Details" legends and
+their bars cost 38 px for nothing the owner does not already know.
+
+- **Home.** No legends. The card (track, tag and count, title, up to three rows of task and
+  activity, then `agent / ago / ran / events`) runs down to the hold strip, which stays: a hold of
+  A still shows its 10-step bar. Offline, where the keys mean Retry and System, the card says so.
+- **Every other screen keeps its legends**, above all those with a send hold (Confirm, Send
+  answer, Release, Dismiss, Upload). Nothing about holds, chords or what sends changes.
+- **No motion.** Moving to another item (A, wrapping round, or a shake) changes the card in
+  one redraw of its band. A slide and fade was tried and removed at the owner's request.

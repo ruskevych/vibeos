@@ -23,11 +23,13 @@ for a larger face, less reading and a fixed place to look for the next step.
 
 | Output        | Meaning and reason                                                                                                                                                                                        |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| LCD           | Live link, mood, speech and one item. Two key legends stay at the bottom, away from moving content.                                                                                                       |
+| LCD           | Live link, mood, speech and one item. Other screens end in two key legends; Home has none and gives the room to the item (ADR-031).                                                                       |
 | RGB 0 / 1 / 2 | Blue for working, gold for action or question, red for error or amber for other attention. Independent lights preserve simultaneous signals. All violet means offline. Focus hides routine review alerts. |
 | Speaker       | Optional short chirp when an urgent request arrives, so you can look away. Mute silences it. No speech or repeating alarm.                                                                                |
 
-**Screens.** Home includes empty and offline (retry or System). Session shows task,
+**Screens.** Home includes empty and offline (retry or System). Its card shows the task, the
+reason or last tool, and `agent / ago / ran / events`; A swaps it at once (ADR-031).
+Session shows task,
 status and reason with hold to dismiss. Question fetches options on open, then Review
 shows the picks before sending. Confirm shows the proposed action and remaining time.
 When the server knows Claude's usage limits, Home shows two bars beside vibo

@@ -175,28 +175,80 @@ def home(nav, regions, tick):
     else:
         text(ops, M, 146, ui.speech(nav), PAPER, center=True)
     band(regions, "speech", 142, 24, ops)
+    card(nav, regions)
+
+
+# Home card rows. The key legends are gone from Home (ADR-031): the card runs to the hold strip.
+CARD_TAG, CARD_TITLE, CARD_ROWS, CARD_META = 180, 198, (228, 246, 264), 288
+
+
+def detail_rows(task, detail, detail_color):
+    """Up to three rows: the task first, then what the agent did or wants. Nothing left empty."""
+    task_rows, rest = ui.lines(task), ui.lines(detail)
+    keep = 1 if rest else 3
+    rows = [(r, PAPER) for r in task_rows[:keep]]
+    if len(task_rows) > keep:
+        rows[-1] = (rows[-1][0] + "...", PAPER)
+    room = 3 - len(rows)
+    for i, r in enumerate(rest[:room]):
+        rows.append((r + ("..." if i == room - 1 and len(rest) > room else ""), detail_color))
+    return rows
+
+
+def meta_line(item):
+    """Agent, last activity, run time, events: as many as fit, dropped from the right."""
+    parts = [item.get("a") or "", "%s ago" % ui.span(item.get("ago", 0))]
+    if "run" in item:
+        parts.append("ran " + ui.span(item["run"]))
+    if item.get("n"):
+        parts.append("%d events" % item["n"])
+    line = ""
+    for part in parts:
+        if not part:
+            continue
+        candidate = line + " / " + part if line else part
+        if width(candidate) > RIGHT - M:
+            break
+        line = candidate
+    return line
+
+
+def card(nav, regions):
     ops = []
     kind = nav.track[nav.index][0]
     item = nav.item()
     color = GOLD if nav.index < nav.needed else MINT
+    detail, detail_color, meta = "", MUTED, ""
     if nav.online is None:
-        tag, title, info = "STARTUP", "Connecting", "Wi-Fi and server"
+        tag, title, task = "STARTUP", "Connecting", "Wi-Fi and server"
     elif not nav.online:
         color = ROSE
-        tag, title, info = "NO SIGNAL", "Reconnecting", nav.error
+        tag, title, task = "NO SIGNAL", "Reconnecting", nav.error
+        meta = "A retries / B opens System"  # No key legends on Home: say it here.
     elif kind == "system":
         tag = "SETTINGS" if nav.sessions or nav.actions else "ALL CLEAR"
-        title, info = ("System", "Sound, focus and connection") if nav.sessions or nav.actions else (
+        title, task = ("System", "Sound, focus and connection") if nav.sessions or nav.actions else (
             "No sessions", "I'll watch for new work."
         )
     elif kind == "action":
-        tag, title, info = "ACTION", "Your decision", item["preview"]
+        tag, title, task = "ACTION", "Your decision", item["preview"]
     else:
         tag = "QUESTION" if kind == "question" else (item.get("att") or item["s"]).upper()
         if kind == "question" and item.get("qe") is not None:
             tag += "  " + ui.span(item["qe"]) + " left"
         title = item["p"]
-        info = item.get("why") or task_text(item) or item["a"]
+        task = task_text(item)
+        last = item.get("la") or ""
+        if item.get("att") or kind == "question":
+            detail, detail_color = item.get("why") or last, color
+        else:
+            detail = last
+        if task[:40] == detail[:40]:
+            task = ""  # The server fell back to the last action: show it once.
+        if not task and not detail:
+            detail = "Nothing yet."
+        meta = meta_line(item)
+    rows = detail_rows(task, detail, detail_color)
     track(ops, 169, nav.index, len(nav.track), color, nav.needed)
     tag_end = RIGHT
     if nav.online:
@@ -205,12 +257,15 @@ def home(nav, regions, tick):
             count = "%d need%s you" % (nav.needed, "s" if nav.needed == 1 else "")
         count_x = RIGHT - width(count)
         tag_end = count_x - 6
-    text(ops, M, 183, tag.replace("_", " "), color, end=tag_end)
+    text(ops, M, CARD_TAG, tag.replace("_", " "), color, end=tag_end)
     if nav.online:
-        text(ops, count_x, 183, count, MUTED)
-    text(ops, M, 204, title, PAPER, 24)
-    paragraph(ops, 234, info, 2, MUTED)
-    band(regions, "item", 166, 106, ops)
+        text(ops, count_x, CARD_TAG, count, MUTED)
+    text(ops, M, CARD_TITLE, title, PAPER, 24)
+    for y, (row, c) in zip(CARD_ROWS, rows):
+        text(ops, M, y, row, c)
+    if meta:
+        text(ops, M, CARD_META, meta, MUTED)
+    band(regions, "item", 166, 144, ops)
 
 
 def paragraph(ops, y, value, count, color=PAPER):
@@ -472,6 +527,10 @@ def keys(nav, regions, ctx):
         text(ops, x, 290, "AB"[i], c)
         text(ops, x + 20, 290, ("Hold " if i and hold else "") + label, PAPER, end=x + 100)
     band(regions, "keys", 272, 38, ops)
+    hold_strip(regions, ctx)
+
+
+def hold_strip(regions, ctx):
     ops = []
     steps = ctx.get("progress", 0)
     if steps:
@@ -498,7 +557,10 @@ def frame(nav, ctx):
         ask(nav, regions)
     else:
         reader(nav, regions)
-    keys(nav, regions, ctx)
+    if nav.screen == "home":
+        hold_strip(regions, ctx)  # Home has no key legends (ADR-031); a hold still shows progress.
+    else:
+        keys(nav, regions, ctx)
     return nav.screen, regions
 
 

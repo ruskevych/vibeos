@@ -243,6 +243,13 @@ line is installed and the numbers show on hardware.
 2026-12-19 · The desktop app sent no status line reading, so ADR-029 adds a probe (tiny Haiku
 call, every 15 min while a K10 polls). Needs Claude Code newer than 2.1.170 (`claude update`).
 
+### VOS-080 · P2 · in-progress — Denser Beacon Home card · deps: VOS-067
+
+ADR-031. Home loses the A/B legends; the card uses the room for the task, the attention reason
+or last tool (2 rows) and `agent / ago / ran / events` from existing summary fields (no server
+change). A swaps the card at once (a slide/fade was tried and removed at the owner's request).
+Tests and previews `home-card`, `home-card-details`. Done once the card is checked on hardware.
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

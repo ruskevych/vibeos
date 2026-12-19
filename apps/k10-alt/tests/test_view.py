@@ -44,12 +44,12 @@ class Display(unittest.TestCase):
     def test_truncated_legacy_task_markup_on_home_and_details(self):
         for task, home, details in (
             ("<task-notification>\\n<task-id>demo...", "Background task update", "Background task update"),
-            (" <system-reminder>Linked...", "claude-code", "No prompt recorded."),
+            (" <system-reminder>Linked...", "Nothing yet.", "No prompt recorded."),
             ("Review <button> labels", "Review <button> labels", "Review <button> labels"),
         ):
             session = preview.stock.sess("demo", "web", "completed", t=task)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
-            for y, expected in ((234, home), (150, details)):
+            for y, expected in ((228, home), (150, details)):
                 rows = [op[-1] for r in view.frame(nav, {})[1] for op in r[-1]
                         if op[0] == "t" and op[2] == y]
                 self.assertEqual(rows, [expected])
@@ -73,6 +73,58 @@ class Display(unittest.TestCase):
         shown = rows(t="Bash: pnpm test", la="Bash: pnpm test", att="review", why="All green.")
         self.assertEqual((shown[150], shown[172], shown[190]), ("No prompt recorded.", "REPLY", "All green."))
         self.assertNotIn(250, shown)  # Older servers send no run time.
+
+    def test_home_card_shows_task_activity_and_meta_without_key_legends(self):
+        def card(session, **summary):
+            nav = preview.nav_for(dict(preview.EMPTY, sessions=[session], **summary))
+            regions = {r[0]: r for r in view.frame(nav, {})[1]}
+            self.assertNotIn("keys", regions)  # ADR-031: no A/B legends on Home.
+            self.assertIn("progress", regions)  # A hold still shows its bar.
+            return {op[2]: (op[-1], op[4]) for op in regions["item"][-1] if op[0] == "t" and op[1] == 14}
+
+        working = dict(preview.stock.sess("demo", "k10-test", "working", t="Polish the home card", ago=5),
+                       la="Bash: pnpm test", run=840, n=132)
+        shown = card(working)
+        self.assertEqual(shown[180], ("WORKING", view.MINT))
+        self.assertEqual(shown[198][0], "k10-test")
+        self.assertEqual(shown[228], ("Polish the home card", view.PAPER))
+        self.assertEqual(shown[246], ("Bash: pnpm test", view.MUTED))
+        self.assertEqual(shown[288][0], "claude-code / 5s ago / ran 14m")  # Events do not fit.
+        self.assertEqual(card(dict(working, a="codex"))[288][0], "codex / 5s ago / ran 14m / 132 events")
+        # The photo case: no prompt known, the server fell back to the tool. Shown once.
+        shown = card(dict(working, t="AskUserQuestion", la="AskUserQuestion"))
+        self.assertEqual(shown[228], ("AskUserQuestion", view.MUTED))
+        self.assertNotIn(246, shown)
+        # Attention: the reason takes the rows under a one-line task, in the tag colour.
+        why = "Run: pnpm db:migrate on the production replica before the release window closes"
+        shown = card(dict(working, s="waiting_for_approval", att="approval", why=why))
+        self.assertEqual(shown[180], ("APPROVAL", view.GOLD))
+        self.assertEqual([shown[y][1] for y in (228, 246, 264)], [view.PAPER, view.GOLD, view.GOLD])
+        shown_why = " ".join(shown[y][0] for y in (246, 264))
+        self.assertTrue(shown_why.endswith("...") and why.startswith(shown_why[:-3]))  # Details has it all.
+        # Too much meta for one line: drop from the right, never clip mid-word.
+        shown = card(dict(working, a="claude-code-subagent", ago=90000, run=900000, n=12345))
+        self.assertEqual(shown[288][0], "claude-code-subagent / 1d ago")
+        # Offline: no legends, so the card says what the keys do.
+        nav = ui.Nav()
+        nav.offline("timeout")
+        texts = [op[-1] for r in view.frame(nav, {})[1] for op in r[-1] if op[0] == "t"]
+        self.assertIn("A retries / B opens System", texts)
+        # Other screens keep their legends.
+        nav = preview.nav_for(dict(preview.EMPTY, sessions=[working]))
+        nav.tap("b")
+        self.assertIn("keys", [r[0] for r in view.frame(nav, {})[1]])
+
+    def test_home_card_changes_instantly_between_sessions(self):
+        nav = preview.nav_for(preview.WORKING)
+        painter = view.Painter()
+        painter.changed(view.frame(nav, {}))
+        nav.tap("a")
+        self.assertEqual([r[0] for r in painter.changed(view.frame(nav, {}))], ["item"])
+        self.assertFalse(nav.tick(500))  # No transition frames follow.
+        title = next(op for r in view.frame(nav, {})[1] if r[0] == "item" for op in r[-1]
+                     if op[0] == "t" and op[3] == 24)
+        self.assertEqual((title[1], title[4], title[-1]), (view.M, view.PAPER, "api"))
 
     def test_home_shows_claude_limits_beside_vibo(self):
         def home(lim, online=True):
@@ -239,7 +291,7 @@ class Display(unittest.TestCase):
             self.assertEqual(view.width(title, 24), pixels)
             session = preview.stock.sess("demo", title, "working", ago=50)
             nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
-            for screen, y in (("home", 204), ("session", 39)):
+            for screen, y in (("home", 198), ("session", 39)):
                 if screen == "session":
                     nav.tap("b")
                 name, regions = view.frame(nav, {})
@@ -253,7 +305,7 @@ class Display(unittest.TestCase):
         sessions = [preview.stock.sess(str(i), "demo", "failed", "error") for i in range(12)]
         nav = preview.nav_for(dict(preview.EMPTY, sessions=sessions))
         item = next(r for r in view.frame(nav, {})[1] if r[0] == "item")
-        tag, count = [op for op in item[-1] if op[0] == "t" and op[2] == 183]
+        tag, count = [op for op in item[-1] if op[0] == "t" and op[2] == 180]
         self.assertEqual((count[1], count[-1]), (226 - 68, "12 need you"))
         self.assertLess(tag[1] + view.width(tag[-1]), count[1])
         self.assertEqual(ui.lines("W" * 17 + " ii"), ["W" * 17, "ii"])
