@@ -2,9 +2,8 @@
 from faces import FACES
 
 HOLD_MS = 800
-DICTATE_MS = 1500  # Both keys held this long on Details records a prompt for that session (ADR-030).
 QUIET_MS = 8000  # Home does not move by itself this soon after the user's last A on Home (ADR-035).
-MIN_CLIP_MS = 600  # Recording stops when a key is let go (ADR-033); a shorter clip is never uploaded.
+MIN_CLIP_MS = 600  # Recording stops when the key is let go (ADR-043); a shorter clip is never uploaded.
 # A resumed run must not race a turn or a dialog in the user's own window.
 BUSY = ("starting", "working", "waiting_for_approval", "waiting_for_input")
 SYSTEM = ("system", "")
@@ -23,7 +22,7 @@ def mood(nav):
     if nav.screen in ("confirm", "permit"):
         return "alert"
     if nav.screen == "voice":
-        return "thinking" if nav.stage == "waiting" else "idle"
+        return {"sending": "thinking", "failed": "sad"}.get(nav.stage, "idle")
     if nav.flash:
         return nav.flash
     attention = [s.get("att") for s in nav.sessions]
@@ -75,10 +74,8 @@ def animation(face, tick):
     return blink, look, lamp, face != "sleepy" or tick % 8 < 5
 
 
-def lights(nav, talking=False):
-    if talking:
-        return (BLUE,) * 3  # Both keys are counting towards a recording.
-    if nav.screen == "voice" and nav.stage == "listening":
+def lights(nav):
+    if nav.screen == "voice" and nav.stage == "rec":
         return (RED,) * 3  # The microphone is on.
     if not nav.online:
         return (VIOLET,) * 3
@@ -207,8 +204,7 @@ class Nav:
         self.rows, self.page = [], 0
         self.remaining = None
         self.target = ""  # Project a dictated prompt is for.
-        self.target_key = ""  # ...and its session key, to record again from the confirm screen.
-        self.back = "home"  # The screen a recording started from; its panel covers that screen.
+        self.target_key = ""  # ...and its session key: Talk returns to its Details (ADR-043).
         self.error = ""
 
     def home(self, message="", flash=""):
@@ -221,7 +217,6 @@ class Nav:
         self.clip_ms = 0
         self.command_key = ""
         self.unmatched = None
-        self.back = "home"
         self.message, self.flash = message, flash
         self.notice_ms = 3000 if message or flash else 0
 
@@ -411,41 +406,37 @@ class Nav:
     def current(self):
         return self.question["questions"][len(self.picks)]
 
-    def can_dictate(self):
-        if not self.has_voice or not self.online:
+    def can_talk(self):
+        """Talk selected on Details of a session that can take a prompt now (ADR-043)."""
+        if not (self.has_voice and self.online and self.screen == "session" and self.highlight == "Talk"):
             return False
-        # From a dictated prompt's confirm screen, the same hold records it again.
-        return self.screen == "session" or (self.screen == "confirm" and bool(self.target_key))
+        return (self.item() or {}).get("s") not in BUSY
 
-    def talk_button(self):
-        """Talk selected on Details: holding B alone records, like A+B (ADR-041)."""
-        return self.screen == "session" and self.highlight == "Talk" and self.can_dictate()
-
-    def talk_target(self):
-        return self.target if self.screen == "confirm" else (self.item() or {}).get("p", "")
-
-    def dictate(self):
-        """Record a prompt for the session on screen. Sending still needs the confirm hold."""
-        if self.screen == "confirm":
-            action, key, target = self.action["id"], self.target_key, self.target
-            self.home()
-            self.screen, self.stage, self.target, self.target_key = "voice", "listening", target, key
-            self.back = "session"
-            return ("rerecord", action, key)  # The held keys also discard the older prompt.
+    def talk(self):
+        """The B hold on Talk went through: record a prompt for this session while B stays down.
+        Recording is not sending: the transcript comes back to "Send prompt?" and only a fresh
+        B hold there sends it (ADR-017/043)."""
         s = self.item()
-        if s.get("s") in BUSY:
-            self.home("%s is busy. Try when done." % s["p"], "sad")
-            return
-        self.screen, self.stage, self.target, self.target_key = "voice", "listening", s["p"], s["k"]
-        self.back = "session"
-        return ("record", s["k"])
+        self.home()
+        self.screen, self.stage, self.target, self.target_key = "voice", "rec", s["p"], s["k"]
+        return ("talk", s["k"])
 
-    def behind(self):
-        """The screen under the recording panel (VOS-087): the Details of the session the prompt
-        is for while it is still selected, else Home."""
-        if self.back == "session" and (self.item() or {}).get("k") == self.target_key:
-            return "session"
-        return "home"
+    def reopen(self, key, message=""):
+        """Back to a session's Details with Talk selected, so the next B hold records again."""
+        if ("session", key) not in self.track:
+            self.home(message or "Session ended.")
+            return
+        self.home()
+        self.index = self.track.index(("session", key))
+        self.screen = "session"
+        actions = self.detail_actions()
+        self.select_detail("Talk" if "Talk" in actions else actions[0])
+        if message:
+            self.message, self.notice_ms = message, 3000
+
+    def fail(self, reason):
+        """A recording or its transcription went wrong: say why until the user presses a key."""
+        self.screen, self.stage, self.reply = "voice", "failed", reason
 
     def suggest(self):
         """Ask the server to propose the session's suggested prompt (ADR-036). It sends nothing:
@@ -470,6 +461,9 @@ class Nav:
             self.review({"id": proposal["actionId"], "preview": proposal["preview"]})
             self.target, self.target_key = target, key
             self.read()
+        elif self.target_key and self.screen == "voice":
+            # A dictated prompt always comes back as a proposal; anything else is a failure.
+            self.fail(response.get("speech") or response.get("error") or "No prompt came back.")
         else:
             self.stage = "reply"
             self.reply = response.get("speech") or "No reply."
@@ -526,6 +520,8 @@ class Nav:
             return "Deny"
         if self.screen == "session" and self.highlight == "Dismiss" and self.item().get("att"):
             return "Dismiss"
+        if self.can_talk():
+            return "Talk"  # Starts the microphone; it sends nothing to the agent.
         if self.screen == "voice" and self.stage == "recorded":
             return "Upload"
         return ""
@@ -542,8 +538,10 @@ class Nav:
             return ("release", self.question["id"])
         if label in ("Allow", "Deny"):
             return (label.lower(), self.permission["id"])
+        if label == "Talk":
+            return self.talk()
         if label == "Upload":
-            self.stage = "waiting"
+            self.stage = "sending"
             return ("upload",)
 
     def labels(self):
@@ -580,16 +578,18 @@ class Nav:
         kind, key = self.track[self.index]
         if kind == "session":
             self.command_key = key
-        self.screen, self.stage = "voice", "listening"
-        return ("record",)
+        self.screen, self.stage = "voice", "rec"
+        return ("listen",)
 
-    def recorded(self, ms):
-        """The recording stopped. Only a clip long enough to hold words goes on to review or upload."""
+    def stopped(self, ms):
+        """The key was let go after `ms` of audio. A dictated prompt goes straight to
+        transcription (the hold was the consent to upload it); a Home command waits for its
+        upload hold. A clip too short to hold words is dropped."""
+        self.clip_ms = ms
         if ms < MIN_CLIP_MS:
-            self.home("Too short. Hold A+B while you speak.")
+            self.fail("Too short. Keep holding while you speak.")
         else:
-            self.clip_ms = ms
-            self.stage = "recorded"
+            self.stage = "sending" if self.target_key else "recorded"
 
     def tap(self, key):
         if key == "ab":
@@ -669,8 +669,11 @@ class Nav:
                 self.home()
             elif self.highlight in ("Dismiss", "Talk"):
                 self.message = ("Hold B to dismiss" if self.highlight == "Dismiss"
-                                else "Hold B to talk")
+                                else "Hold B to talk" if self.can_talk() else "Busy. Talk when done.")
                 self.notice_ms = 3000
+            return
+        elif self.screen == "voice" and self.stage == "failed" and self.target_key:
+            self.reopen(self.target_key)  # A or B: back to Talk, where a B hold records again.
             return
         elif a or not self.hold_label():
             self.home()
@@ -721,7 +724,7 @@ class Keys:
                 self.chord = self.consumed = False
             else:
                 self.chord = True
-                self.elapsed = 0  # The talk hold counts from the moment both keys are down.
+                self.elapsed = 0
                 # Holding A may already have left Details. Don't reuse that hold on Home.
                 if not self.consumed and nav.can_listen():
                     self.down.append(key)
@@ -738,18 +741,7 @@ class Keys:
             elif self.elapsed < HOLD_MS:
                 return nav.tap(key)
 
-    def solo_talk(self, nav):
-        """B alone held on the selected Talk button (ADR-041)."""
-        return not self.chord and self.down == ["b"] and nav.talk_button()
-
-    def talking(self, nav):
-        if self.consumed:
-            return False
-        return (self.chord and len(self.down) == 2 and nav.can_dictate()) or self.solo_talk(nav)
-
     def progress(self, nav):
-        if self.talking(nav):
-            return min(10, self.elapsed // (DICTATE_MS // 10))
         if not self.down or self.consumed or self.chord:
             return 0
         if self.down[0] == "a" or nav.hold_label():
@@ -758,16 +750,7 @@ class Keys:
 
     def tick(self, nav, elapsed):
         if self.down and not self.consumed:
-            talk = (self.chord and nav.can_dictate()) or self.solo_talk(nav)
-            # Real time for the talk hold; a slow redraw can skip at most one bar step.
-            self.elapsed += min(200 if talk else 80, elapsed)
-            if talk:
-                # Releasing either key early does nothing: a pocket squeeze never records.
-                # A chord needs both keys still down; on Talk, B alone (ADR-041).
-                if (len(self.down) == 2 or not self.chord) and self.elapsed >= DICTATE_MS:
-                    self.consumed = True
-                    return nav.dictate()
-                return
+            self.elapsed += min(80, elapsed)  # A stalled loop cannot skip the progress display.
             if self.elapsed >= HOLD_MS:
                 self.consumed = True
                 if not self.chord:

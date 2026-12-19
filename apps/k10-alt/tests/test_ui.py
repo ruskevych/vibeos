@@ -33,25 +33,18 @@ class Safety(unittest.TestCase):
                     "permit-deny": ("deny", "p_7a1c")}
         for name, nav, _ in all_screens():
             with self.subTest(name=name):
+                want = expected.get(name)
+                if nav.can_talk():
+                    # ADR-043: the hold on Talk only opens the microphone; it never decides.
+                    self.assertNotIn(name, expected)
+                    want = ("talk", nav.item()["k"])
                 keys = ui.Keys()
                 self.assertIsNone(keys.edge(nav, "b", True))
-                if nav.talk_button():
-                    # ADR-041: B on Talk is the talk hold. It records at 1.5 s and never decides.
-                    self.assertNotIn(name, expected)
-                    key, busy = nav.item()["k"], nav.item().get("s") in ui.BUSY
-                    for i in range(1, 19):
-                        self.assertIsNone(keys.tick(nav, 80))
-                        self.assertEqual(keys.progress(nav), min(10, 80 * i // 150))
-                    # A busy session is refused exactly as with A+B; nothing records.
-                    self.assertEqual(keys.tick(nav, 80), None if busy else ("record", key))
-                    self.assertIsNone(keys.tick(nav, 800))
-                    self.assertIsNone(keys.edge(nav, "b", False))
-                    continue
                 for i in range(1, 10):
                     self.assertIsNone(keys.tick(nav, 80))
-                    self.assertEqual(keys.progress(nav), i if name in expected else 0)
+                    self.assertEqual(keys.progress(nav), i if want else 0)
                 self.assertIsNone(keys.tick(nav, 79))
-                self.assertEqual(keys.tick(nav, 1), expected.get(name))
+                self.assertEqual(keys.tick(nav, 1), want)
                 self.assertIsNone(keys.tick(nav, 800))
                 self.assertIsNone(keys.edge(nav, "b", False))
 
@@ -64,7 +57,7 @@ class Safety(unittest.TestCase):
                     for key in sequence:
                         result = keys.edge(clone, key, True)
                         if result:  # Push-to-talk on Home only records; uploading needs a hold.
-                            self.assertEqual((result, key), (("record",), sequence[1]), name)
+                            self.assertEqual((result, key), (("listen",), sequence[1]), name)
                             self.assertTrue(nav.can_listen(), name)
                     for _ in range(ticks):
                         self.assertIsNone(keys.tick(clone, 80))
@@ -73,7 +66,7 @@ class Safety(unittest.TestCase):
                         if result:
                             # "next" only asks for a proposal and "permit" only fetches a call to
                             # review; sending still needs a B hold.
-                            self.assertIn(result[0], ("poll", "open", "record", "next", "permit"), name)
+                            self.assertIn(result[0], ("poll", "open", "next", "permit"), name)
                     self.assertIsInstance(clone.shake(), bool)
             self.assertIsNone(hold(nav, "a"))
             self.assertEqual(nav.screen, "home", name)
@@ -96,8 +89,8 @@ class Safety(unittest.TestCase):
     def test_spoken_yes_can_only_open_review(self):
         n = nav_for(BUSY)
         self.assertTrue(n.can_listen())
-        self.assertEqual(n.listen(), ("record",))
-        n.recorded(2000)
+        self.assertEqual(n.listen(), ("listen",))
+        n.stopped(2000)
         self.assertEqual(hold(n), ("upload",))
         self.assertIsNone(n.voice_result({"transcript": "yes", "deviceAction": {
             "type": "confirm_action", "actionId": "act1", "preview": "Send?"}}))
@@ -110,19 +103,21 @@ class Safety(unittest.TestCase):
         n = nav_for(BUSY)
         keys = ui.Keys()
         self.assertIsNone(keys.edge(n, "b", True))
-        self.assertEqual(keys.edge(n, "a", True), ("record",))  # Starts the moment both are down.
-        self.assertEqual((n.screen, n.stage), ("voice", "listening"))
+        self.assertEqual(keys.edge(n, "a", True), ("listen",))  # Starts the moment both are down.
+        self.assertEqual((n.screen, n.stage), ("voice", "rec"))
         self.assertEqual(ui.lights(n), (ui.RED,) * 3)
         self.assertIsNone(keys.tick(n, 5000))
         self.assertIsNone(keys.edge(n, "a", False))  # Letting go stops the recording, nothing more.
         self.assertIsNone(keys.edge(n, "b", False))
-        n.recorded(ui.MIN_CLIP_MS - 1)  # A tap or a squeeze: too short, back Home, nothing uploads.
-        self.assertEqual((n.screen, n.stage, n.message), ("home", "", "Too short. Hold A+B while you speak."))
-        self.assertIsNone(n.hold_label() or None)
+        n.stopped(ui.MIN_CLIP_MS - 1)  # A tap or a squeeze: too short, nothing uploads.
+        self.assertEqual((n.screen, n.stage, n.reply), ("voice", "failed", "Too short. Keep holding while you speak."))
+        self.assertEqual(n.hold_label(), "")
+        self.assertIsNone(n.tap("b"))
+        self.assertEqual(n.screen, "home")
         n.listen()
-        n.recorded(ui.MIN_CLIP_MS)
-        self.assertEqual((n.stage, n.hold_label()), ("recorded", "Upload"))
-        # Without voice, offline, or anywhere but Home the chord does not record at once.
+        n.stopped(ui.MIN_CLIP_MS)
+        self.assertEqual((n.stage, n.hold_label()), ("recorded", "Upload"))  # The upload needs its hold.
+        # Without voice, offline, or anywhere but Home the chord does not record.
         for n in (ui.Nav(False), nav_for(BUSY)):
             n.update(BUSY)
             if n.has_voice:
@@ -136,17 +131,38 @@ class Safety(unittest.TestCase):
         n.tap("b")
         keys = ui.Keys()
         keys.edge(n, "a", True)
-        self.assertIsNone(keys.edge(n, "b", True))  # Details keeps its 1.5 s talk hold (ADR-030).
+        self.assertIsNone(keys.edge(n, "b", True))  # A+B on Details records nothing (ADR-043).
+        for _ in range(40):
+            self.assertIsNone(keys.tick(n, 80))
+        self.assertIsNone(keys.edge(n, "a", False))
+        self.assertIsNone(keys.edge(n, "b", False))
         self.assertEqual(n.screen, "session")
 
-    def test_dictated_prompt_too_short_is_dropped(self):
+    def test_talk_too_short_or_failed_stays_until_a_key_then_returns_to_talk(self):
         n = nav_for(dict(EMPTY, active=1, sessions=[
             {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
              "att": None, "why": "", "ago": 30}]))
         n.tap("b")
-        self.assertEqual(n.dictate(), ("record", "claude-code:s1"))
-        n.recorded(200)
-        self.assertEqual((n.screen, n.target_key), ("home", ""))
+        self.assertEqual(hold(n), ("talk", "claude-code:s1"))
+        n.stopped(200)
+        self.assertEqual((n.screen, n.stage, n.target_key), ("voice", "failed", "claude-code:s1"))
+        n.tick(60000)  # A failure is not a notice: it waits for the user.
+        self.assertEqual(n.stage, "failed")
+        self.assertIsNone(n.tap("a"))
+        self.assertEqual((n.screen, n.highlight, n.hold_label()), ("session", "Talk", "Talk"))
+        self.assertEqual(hold(n), ("talk", "claude-code:s1"))
+        n.stopped(3000)
+        self.assertEqual(n.stage, "sending")  # A dictated prompt uploads without another hold.
+        n.voice_result({"error": "No speech heard."})
+        self.assertEqual((n.stage, n.reply), ("failed", "No speech heard."))
+        self.assertIsNone(n.tap("b"))
+        self.assertEqual((n.screen, n.highlight), ("session", "Talk"))
+        # The session went away meanwhile: Home, with the reason.
+        n.talk()
+        n.stopped(100)
+        n.update(EMPTY)
+        n.tap("a")
+        self.assertEqual((n.screen, n.message), ("home", "Session ended."))
 
     def test_expired_or_replaced_request_cannot_send(self):
         n = nav_for(ACTION)
@@ -176,7 +192,7 @@ class Safety(unittest.TestCase):
         n.tap("b")
         self.assertEqual(hold(n), ("answer", "q1", [{"option": 0}] * 4 + [{"option": 1}]))
 
-    def test_hold_a_and_b_on_details_dictates_to_that_session(self):
+    def test_hold_b_on_talk_records_for_that_session_and_only_the_confirm_hold_sends(self):
         done = dict(EMPTY, active=1, sessions=[
             {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
              "att": None, "why": "", "ago": 30}])
@@ -188,66 +204,64 @@ class Safety(unittest.TestCase):
             self.assertEqual(n.screen, "session")
             return n
 
-        def chord(n, ms, first=0):
-            keys = ui.Keys()
-            keys.edge(n, "a", True)
-            keys.tick(n, first)  # A alone first: the talk hold starts only with both keys.
-            keys.edge(n, "b", True)
-            got = None
-            for _ in range(ms // 80):
-                got = keys.tick(n, 80) or got
-            return keys, got
-
         n = details()
-        keys, got = chord(n, 1440, first=600)
-        self.assertIsNone(got)
-        self.assertTrue(keys.talking(n))
-        self.assertEqual(ui.lights(n, keys.talking(n)), (ui.BLUE,) * 3)
-        self.assertEqual(keys.progress(n), 9)  # The bar fills over 1.5 s.
-        self.assertIsNone(keys.edge(n, "a", False))  # Let go early: nothing records.
-        self.assertIsNone(keys.edge(n, "b", False))
+        self.assertEqual((n.highlight, n.hold_label()), ("Talk", "Talk"))
+        keys = ui.Keys()
+        keys.edge(n, "b", True)
+        for i in range(1, 10):
+            self.assertIsNone(keys.tick(n, 80))  # The usual 0.8 s hold, with its progress.
+            self.assertEqual(keys.progress(n), i)
+        self.assertIsNone(keys.edge(n, "b", False))  # Let go early: nothing records.
         self.assertEqual(n.screen, "session")
 
         n = details()
-        keys, got = chord(n, 1520)
-        self.assertEqual(got, ("record", "claude-code:s1"))
-        self.assertEqual((n.screen, n.stage, n.target), ("voice", "listening", "vibeos"))
-        self.assertFalse(keys.talking(n))
+        self.assertEqual(hold(n), ("talk", "claude-code:s1"))
+        self.assertEqual((n.screen, n.stage, n.target, n.target_key), ("voice", "rec", "vibeos", "claude-code:s1"))
         self.assertEqual(ui.lights(n), (ui.RED,) * 3)  # The microphone is on.
-        self.assertIsNone(keys.edge(n, "a", False))
-        self.assertIsNone(keys.edge(n, "b", False))
+        self.assertEqual(n.hold_label(), "")  # Nothing on the recording screen sends.
+        n.stopped(2400)
+        self.assertEqual(n.stage, "sending")
         # The server's reply is only a proposal: sending needs the usual confirm hold.
-        n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act9",
-                                         "preview": 'Send to Claude (vibeos): "add tests"'}})
+        n.voice_result({"transcript": "add tests", "deviceAction": {
+            "type": "confirm_action", "actionId": "act9", "preview": 'Send to Claude (vibeos): "add tests"'}})
         self.assertEqual((n.screen, n.target, n.target_key), ("confirm", "vibeos", "claude-code:s1"))
         self.assertEqual(n.rows, [("body", "add tests")])  # The title names the session.
         self.assertEqual(n.labels(), ("Switch", "Send"))
+        self.assertIsNone(n.tap("b"))
         confirm = copy.deepcopy(n)
         self.assertEqual(hold(n), ("confirm", "act9"))
-        # The same hold on the confirm screen records again and discards the older prompt.
         n = copy.deepcopy(confirm)
-        keys, got = chord(n, 1520)
-        self.assertEqual(got, ("rerecord", "act9", "claude-code:s1"))
-        self.assertEqual((n.screen, n.stage, n.target), ("voice", "listening", "vibeos"))
+        keys = ui.Keys()
+        keys.edge(n, "a", True)
+        self.assertIsNone(keys.edge(n, "b", True))  # No chord re-records from the confirm.
+        for _ in range(30):
+            self.assertIsNone(keys.tick(n, 80))
+        self.assertEqual(n.screen, "confirm")
         n = copy.deepcopy(confirm)
         n.tap("a")
         self.assertEqual(n.labels(), ("Switch", "Discard"))
         self.assertEqual(hold(n), ("cancel", "act9"))
-        # A slow redraw counts in real time, but cannot skip past the bar.
-        n = details()
-        keys = ui.Keys()
-        keys.edge(n, "a", True)
-        keys.edge(n, "b", True)
-        self.assertIsNone(keys.tick(n, 5000))
-        self.assertEqual(keys.progress(n), 1)
+        n.reopen("claude-code:s1", "Discarded.")  # What main.send does after the cancel.
+        self.assertEqual((n.screen, n.highlight, n.message), ("session", "Talk", "Discarded."))
 
+        # A busy session or voice off: the B hold on Talk records nothing.
         busy = dict(done, sessions=[dict(done["sessions"][0], s="working")])
         n = details(summary=busy)
-        self.assertIsNone(chord(n, 1520)[1])
-        self.assertEqual((n.screen, n.message), ("home", "vibeos is busy. Try when done."))
-        n = details(voice=False)
-        self.assertIsNone(chord(n, 1520)[1])
+        self.assertEqual((n.highlight, n.hold_label()), ("Talk", ""))
+        self.assertIsNone(hold(n))
         self.assertEqual(n.screen, "session")
+        n.tap("b")
+        self.assertEqual(n.message, "Busy. Talk when done.")
+        n = details(voice=False)
+        self.assertNotIn("Talk", n.detail_actions())
+        self.assertIsNone(hold(n))
+        self.assertEqual(n.screen, "session")
+        # Only Talk records: a B hold on Back never does.
+        n = details()
+        n.tap("a")
+        self.assertEqual(n.highlight, "Back")
+        self.assertIsNone(hold(n))
+        self.assertNotEqual(n.screen, "voice")
 
     def test_late_b_after_leaving_details_cannot_record_a_home_command(self):
         for att in ("review", None):
@@ -266,16 +280,13 @@ class Safety(unittest.TestCase):
                     self.assertIsNone(keys.edge(n, "b", True))
                     for _ in range(14):
                         self.assertIsNone(keys.tick(n, 100))
-                    intent = keys.tick(n, 100)
-                    if delay < ui.HOLD_MS:
-                        self.assertEqual(intent, ("record", "claude-code:s1"))
-                    else:
-                        self.assertIsNone(intent)
-                        self.assertEqual((n.screen, n.stage), ("home", ""))
-                        self.assertIsNone(keys.edge(n, "b", False))
-                        self.assertIsNone(keys.edge(n, "a", False))
+                    self.assertIsNone(keys.tick(n, 100))  # A chord on Details records nothing.
+                    self.assertEqual((n.screen, n.stage), ("session" if delay < ui.HOLD_MS else "home", ""))
+                    self.assertIsNone(keys.edge(n, "b", False))
+                    self.assertIsNone(keys.edge(n, "a", False))
+                    if n.screen == "home":
                         keys.edge(n, "a", True)
-                        self.assertEqual(keys.edge(n, "b", True), ("record",))
+                        self.assertEqual(keys.edge(n, "b", True), ("listen",))
 
     def test_tap_b_on_details_proposes_the_suggested_prompt(self):
         s = {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
@@ -312,7 +323,7 @@ class Safety(unittest.TestCase):
         n = details(s="working", att=None)
         self.assertIsNone(n.tap("b"))
         self.assertEqual((n.screen, n.message), ("home", "vibeos is busy. Try when done."))
-        # Talk requires the chord. Back is always available.
+        # A tap on Talk only explains its hold. Back is always available.
         n = details(nx=None, att=None)
         self.assertIsNone(n.tap("b"))
         self.assertEqual((n.screen, n.highlight), ("session", "Talk"))
@@ -340,64 +351,13 @@ class Safety(unittest.TestCase):
             self.assertEqual(n.detail_actions(), expected)
             for label in expected:
                 self.assertEqual(n.highlight, label)
-                self.assertEqual(n.hold_label(), "Dismiss" if label == "Dismiss" else "")
+                talk = label == "Talk" and item["s"] not in ui.BUSY
+                self.assertEqual(n.hold_label(), "Dismiss" if label == "Dismiss" else "Talk" if talk else "")
                 clone = copy.deepcopy(n)
                 self.assertIsNone(hold(clone, "a"))
                 self.assertEqual(clone.screen, "home")
                 self.assertIsNone(n.tap("a"))
             self.assertEqual(n.highlight, expected[0])
-
-    def test_hold_b_on_talk_dictates_like_a_and_b(self):
-        """ADR-041: with Talk selected on Details, B alone held 1.5 s records for that session."""
-        done = dict(EMPTY, active=1, sessions=[
-            {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
-             "att": None, "why": "", "ago": 30}])
-
-        def details(voice=True):
-            n = ui.Nav(voice)
-            n.update(done)
-            n.tap("b")
-            while n.highlight != "Talk" and voice:
-                n.tap("a")
-            return n
-
-        def hold_b(n, ms):
-            keys = ui.Keys()
-            keys.edge(n, "b", True)
-            got = None
-            for _ in range(ms // 80):
-                got = keys.tick(n, 80) or got
-            return keys, got
-
-        n = details()
-        self.assertEqual((n.screen, n.highlight), ("session", "Talk"))
-        keys, got = hold_b(n, 1440)
-        self.assertIsNone(got)  # Past the 0.8 s hold, still counting: nothing is sent.
-        self.assertTrue(keys.talking(n))
-        self.assertEqual(keys.progress(n), 9)
-        self.assertEqual(view.frame(n, {"talk": keys.talking(n), "progress": 9})[0], "talk")
-        self.assertIsNone(keys.edge(n, "b", False))  # Let go early: nothing records.
-        self.assertEqual(n.screen, "session")
-
-        n = details()
-        keys, got = hold_b(n, 1520)
-        self.assertEqual(got, ("record", "claude-code:s1"))
-        self.assertEqual((n.screen, n.stage, n.target), ("voice", "listening", "vibeos"))
-        self.assertFalse(keys.talking(n))  # Consumed: the release only stops the recording.
-        self.assertIsNone(keys.edge(n, "b", False))
-
-        # Only on Talk: a B hold on Back never records, and voice off never records.
-        n = details()
-        n.tap("a")
-        self.assertEqual(n.highlight, "Back")
-        keys, got = hold_b(n, 2000)
-        self.assertIsNone(got)
-        self.assertFalse(keys.talking(n))
-        n = details(voice=False)
-        self.assertNotEqual(n.highlight, "Talk")
-        keys, got = hold_b(n, 2000)
-        self.assertIsNone(got)
-        self.assertNotEqual(n.screen, "voice")
 
     def test_b_tap_on_dismiss_or_talk_only_explains_the_hold(self):
         n = nav_for(poll(WEB_DONE))
@@ -704,7 +664,7 @@ class PermissionSafety(unittest.TestCase):
                     if result and result[0] == "permit":
                         clone.permit(self.view(), result[2])
                     elif result:
-                        self.assertIn(result[0], ("poll", "open", "record", "next"))
+                        self.assertIn(result[0], ("poll", "open", "next"))
                     nxt.append(clone)
             frontier = nxt
         self.assertTrue(any(n.screen == "permit" and not n.more() for n in frontier))
@@ -750,7 +710,7 @@ class PermissionSafety(unittest.TestCase):
     def test_voice_and_talk_never_reach_a_decision(self):
         nav = nav_for(self.summary())
         nav.permit(self.view(), "allow")
-        self.assertFalse(nav.can_dictate())
+        self.assertFalse(nav.can_talk())
         self.assertFalse(nav.can_listen())
         nav = nav_for(self.summary())
         nav.listen()

@@ -294,7 +294,7 @@ class Display(unittest.TestCase):
 
     def test_all_session_buttons_and_status_markers_are_visible(self):
         for name, nav, ctx in preview.scenarios() + list(preview.extras()):
-            if nav.screen != "session" or ctx.get("talk"):
+            if nav.screen != "session":
                 continue
             regions = {r[0]: r[-1] for r in view.frame(nav, ctx)[1]}
             buttons = [op for op in regions["actions"] if op[0] == "t" and op[2] < view.KEYS_Y]
@@ -324,22 +324,21 @@ class Display(unittest.TestCase):
         expected = {"Confirm": "Hold B to run this action", "Cancel": "Hold B to cancel the request",
                     "Send": "Hold B to send these answers", "Release": "Hold B to hand it back",
                     "Dismiss": "Hold B to dismiss", "Upload": "Hold B to upload the clip",
+                    "Talk": "Hold B to talk",
                     "Allow": "Hold B to allow this call", "Deny": "Hold B to deny this call"}
         seen = set()
         for name, nav, _ in preview.scenarios() + list(preview.extras()):
             hold, shown = nav.hold_label(), texts(nav)
             holds = [t for t in shown if t.startswith("Hold B")]
             if not hold:
-                # Never claim a send that is not there. On Talk, the B hold records (ADR-041).
-                self.assertEqual(holds, ["Hold B to talk"] if nav.talk_button()
-                                 and nav.item().get("s") not in ui.BUSY else [], name)
+                self.assertEqual(holds, [], name)  # Never claim a send that is not there.
                 continue
             want = expected[hold]
             if nav.target_key:
                 want = {"Confirm": "Hold B to send the prompt", "Cancel": "Hold B to discard the prompt"}[hold]
             self.assertEqual(holds, [want], name)
             seen.add(want)
-        self.assertEqual(len(seen), 9)  # Every kind of send has a preview scenario.
+        self.assertEqual(len(seen), 10)  # Every kind of hold has a preview scenario.
         # A long request is read first: B pages, so the line says so instead of a hold.
         nav = preview.nav_for(preview.ACTION)
         nav.review({"id": "a", "preview": "word " * 200})
@@ -597,7 +596,7 @@ class Display(unittest.TestCase):
 
         nav = preview.nav_for(preview.BUSY)
         nav.listen()
-        nav.recorded(2352)
+        nav.stopped(2352)
         self.assertIn("Recorded 2.4 s on this device.", shown(nav))
         self.assertIn("Hold B to upload the clip", shown(nav))
         for words, title in (("Can you hear me?", "I heard"), ("", "No words"), ("W" * 160, "I heard")):
@@ -615,59 +614,47 @@ class Display(unittest.TestCase):
         nav.voice_result({"kind": "question", "transcript": "Status", "speech": "Two agents working."})
         self.assertEqual(shown(nav), ["Reply", "Two agents working.", "A or B goes back to vibo"])
 
-    def test_recording_is_a_panel_over_the_screen_you_were_on(self):
-        """VOS-087: no bars; a panel replaces the lower part of Home or Details while recording."""
+    def test_talk_screens_record_send_and_fail_in_place(self):
+        """ADR-043: one voice screen for every stage; while recording only the clock redraws."""
         def texts(regions, name=None):
             return [op[-1] for r in regions if name in (None, r[0]) for op in r[-1] if op[0] == "t"]
 
-        nav = preview.nav_for(preview.BUSY)
-        painter = view.Painter()
-        painter.changed(view.frame(nav, {}))
-        nav.listen()
-        name, regions = view.frame(nav, {"max_s": 30})
-        self.assertEqual(name, "home")  # Same screen: vibo stays, only what changed is drawn.
-        names = [r[0] for r in regions]
-        self.assertIn("panel", names)
-        self.assertNotIn("item", names)
-        self.assertEqual(texts(regions, "panel"), ["Recording", "Command for vibo", "Speak while you hold A+B.",
-                                                   "Up to 30 s.", "Let go of A or B to stop"])
-        self.assertFalse([op for r in regions for op in r[-1] if op[0] == "r" and op[5] == view.PEACH])
-        panel = next(r for r in regions if r[0] == "panel")
-        self.assertEqual((panel[2], panel[4]), (166, 144))
-        self.assertTrue(all(op[5] == view.ROSE for op in panel[-1] if op[0] == "r"))
-        dirty = [r[0] for r in painter.changed((name, regions))]
-        self.assertIn("panel", dirty)
-        self.assertNotIn("shell", dirty)
-        # Too short: the card comes back, and the next recording draws its panel again.
-        nav.recorded(100)
-        self.assertIn("item", [r[0] for r in painter.changed(view.frame(nav, {}))])
-        nav.listen()
-        self.assertIn("panel", [r[0] for r in painter.changed(view.frame(nav, {"max_s": 30}))])
-        nav.stage = "waiting"
-        self.assertEqual(texts(view.frame(nav, {})[1], "panel")[:2], ["Thinking", "Command for vibo"])
-
-        # A dictated prompt: Details keeps its head, the panel names the session.
         session = dict(preview.stock.sess("demo:3", "web", "completed", t="Ship it."), run=60, n=9)
         nav = preview.nav_for(dict(preview.EMPTY, active=1, sessions=[session]))
         nav.tap("b")
-        nav.dictate()
+        self.assertIn("Hold B to talk", texts(view.frame(nav, {})[1], "actions"))
+        nav.talk()
+        painter = view.Painter()
         name, regions = view.frame(nav, {"max_s": 30})
-        self.assertEqual(name, "session")
+        self.assertEqual(name, "voice")
+        painter.changed((name, regions))
         self.assertEqual(texts(regions, "top")[0], "TALK / web")
-        head = next(r for r in regions if r[0] == "session")
-        self.assertEqual(head[2] + head[4], 146)
-        # Details puts the reply before the task (ADR-038): no task heading is left without its row.
-        self.assertEqual(texts([head])[:1] + texts([head])[-2:], ["web", "LATEST", "Nothing yet."])
-        self.assertNotIn("TASK", texts([head]))
-        self.assertEqual(texts(regions, "panel")[:2], ["Recording", "Prompt for web"])
-        nav.stage = "waiting"
+        self.assertEqual(texts(regions, "voice"), ["Listening", "Prompt for web"])
+        self.assertEqual(texts(regions, "clock"), ["0:00", "of 0:30"])
+        self.assertEqual(texts(regions, "voicefoot"), ["Let go of B to stop", "Nothing is sent yet."])
+        self.assertFalse([t for t in texts(regions) if t.startswith("Hold B")])
+        nav.clip_ms = 4000  # main.record() sets this once a second and redraws.
+        dirty = painter.changed(view.frame(nav, {"max_s": 30}))
+        self.assertEqual([r[0] for r in dirty], ["clock"])
+        self.assertEqual(texts(dirty), ["0:04", "of 0:30"])
+        nav.stopped(6300)
         regions = view.frame(nav, {})[1]
-        self.assertEqual(texts(regions, "panel"), ["Transcribing", "Prompt for web",
-                                                   "Your server writes it down.", "You read it before it is sent"])
-        self.assertTrue(all(op[5] == view.SKY for r in regions if r[0] == "panel" for op in r[-1] if op[0] == "r"))
-        # The selection moved away from that session: the panel covers Home instead.
-        nav.index = len(nav.track) - 1
-        self.assertEqual(view.frame(nav, {})[0], "home")
+        self.assertEqual(texts(regions, "voice"), ["Writing it down", "Prompt for web",
+                                                   "6.3 s of audio sent to your Mac.",
+                                                   "You read it before it is sent"])
+        nav.voice_result({"error": "web is busy. Try when it is done."})
+        regions = view.frame(nav, {})[1]
+        self.assertEqual(texts(regions, "voice"), ["Not sent", "web is busy. Try when it is done.",
+                                                   "A or B goes back to Talk"])
+        self.assertEqual(ui.mood(nav), "sad")
+        # A Home command names vibo and stops on either key.
+        nav = preview.nav_for(preview.BUSY)
+        nav.listen()
+        regions = view.frame(nav, {"max_s": 30})[1]
+        self.assertEqual(texts(regions, "voice")[1], "Command for vibo")
+        self.assertEqual(texts(regions, "voicefoot")[0], "Let go of A or B to stop")
+        nav.stopped(100)
+        self.assertEqual(texts(view.frame(nav, {})[1], "voice")[-1], "A or B goes back to vibo")
 
     def test_dirty_regions(self):
         nav = preview.nav_for(preview.WORKING)

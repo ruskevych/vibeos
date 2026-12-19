@@ -1,5 +1,4 @@
 """Beacon on K10 firmware 0.9.8. The only module that touches board hardware."""
-import os
 import time
 
 from k10_base import WiFi
@@ -8,10 +7,15 @@ from unihiker_k10 import acce, button, rgb, screen
 import config
 import ui
 import view
-from vibeos_client import request, request_file
+from vibeos_client import post_pcm, request
 
-WAV = "/beacon-voice.wav"
 POLL_MS = 3000
+# The microphone format (ADR-043): mic.reinit() is opened with exactly these, and the WAV header
+# the upload adds is built from the same numbers, so header and samples cannot disagree.
+RATE = 16000
+BYTES_PER_S = RATE * 2  # 16-bit mono.
+CHUNK = 1024  # One I2S read: 32 ms.
+clip = [None, 0]  # The RAM buffer for the longest clip, and how many bytes the last one used.
 nav = ui.Nav(getattr(config, "VOICE", False))
 keys = ui.Keys()
 painter = view.Painter()
@@ -51,13 +55,17 @@ def leds(colors):
         shown[0] = colors
 
 
+def max_seconds():
+    return getattr(config, "RECORD_MAX_SECONDS", 30)
+
+
 def draw(tick, progress=0):
     down = keys.down[0] if len(keys.down) == 1 and not keys.chord else None
-    ctx = {"tick": tick, "down": down, "progress": progress, "talk": keys.talking(nav)}
+    ctx = {"tick": tick, "down": down, "progress": progress}
     if nav.screen == "system":
         ctx["sys"] = system_info()
-    elif nav.stage == "listening":
-        ctx["max_s"] = getattr(config, "RECORD_MAX_SECONDS", 30)  # The recording panel says the cap.
+    elif nav.stage == "rec":
+        ctx["max_s"] = max_seconds()  # The recording screen counts up to the cap.
     dirty = painter.changed(view.frame(nav, ctx, painter))
     for _, x, y, w, h, bg, ops in dirty:
         fill(x, y, w, h, bg)
@@ -96,47 +104,40 @@ def poll():
             pass  # Optional speaker or sound file unavailable.
 
 
-def remove_clip():
-    try:
-        os.remove(WAV)
-    except OSError:
-        pass
+def allocate():
+    # About 960 KB for 30 s; zero-filling it takes ~0.2 s on the K10, so main() does it at boot.
+    clip[0] = bytearray(BYTES_PER_S * max_seconds())
 
 
-def record(prompt, held):
-    """Record while the keys that started it stay down (A+B, ADR-033; B on Talk, ADR-041) and
-    return the clip length in ms.
+def record(held, tick):
+    """Record into RAM while every key in `held` stays down, up to RECORD_MAX_SECONDS, and return
+    the clip length in ms (ADR-043). Nothing touches flash: on the K10 a littlefs write stalls
+    the loop long enough to drop audio, and rewriting a WAV header copies the whole file.
 
-    DFRobot's mic.recode_sys(name, time) is a Python loop over these same public parts (k10_base
-    Mic.recode_to_wav at the commit the README links): reinit() opens I2S, i2s.readinto() fills
-    1 KB (32 ms at 16 kHz, 16-bit mono) and write_wav_header() fixes the sizes at the end. Running
-    it here lets the loop stop on the first chunk after a key is let go, or at the length cap.
+    DFRobot's Mic (k10_base, README) opens machine.I2S 0 as RX in reinit() with a 20 000-byte
+    ring (0.6 s); readinto() returns the bytes read. button.status() reads the expander state a
+    50 ms firmware timer keeps current, so it changes while this loop runs. The clock is redrawn
+    once a second; that flush is far shorter than the ring.
     """
     from unihiker_k10 import mic
-    if not hasattr(mic, "write_wav_header") or not hasattr(mic, "reinit"):
-        # Not the firmware the README checked: fall back to the fixed length.
-        seconds = getattr(config, "PROMPT_SECONDS", 8) if prompt else getattr(config, "VOICE_SECONDS", 4)
-        mic.recode_sys(name=WAV, time=seconds)
-        return seconds * 1000
-    limit = getattr(config, "RECORD_MAX_SECONDS", 30) * 1000  # A stuck key cannot record forever.
-    buf = bytearray(1024)
-    mv = memoryview(buf)  # Writes only the bytes read.
-    width = mic.bits // 8 * mic.channels
-    size = 0
-    mic.reinit(bits=mic.bits, sample_rate=mic.sample_rate, channels=mic.channels)
-    start = time.ticks_ms()
+    if clip[0] is None:
+        allocate()
+    mv = memoryview(clip[0])
+    end = len(clip[0]) - len(clip[0]) % CHUNK
+    pos = 0
+    clip[1] = 0
+    mic.reinit(bits=16, sample_rate=RATE, channels=1)
     try:
-        with open(WAV, "wb") as f:
-            mic.write_wav_header(f, 0)
-            while all(k.status() for k in held) and time.ticks_diff(time.ticks_ms(), start) < limit:
-                n = mic.i2s.readinto(buf)
-                f.write(mv[:n])
-                size += n
-            f.seek(0)
-            mic.write_wav_header(f, size // width)
+        mic.i2s.readinto(mv[:CHUNK])  # The first 32 ms hold the microphone's start-up click.
+        while pos < end and all(k.status() for k in held):
+            pos += mic.i2s.readinto(mv[pos:pos + CHUNK])
+            if pos % BYTES_PER_S < CHUNK:  # About once a second.
+                nav.clip_ms = pos * 1000 // BYTES_PER_S
+                draw(tick)
     finally:
         mic.i2s.deinit()
-    return size // width * 1000 // mic.sample_rate
+    clip[1] = pos
+    return pos * 1000 // BYTES_PER_S
 
 
 def segment(key):
@@ -174,6 +175,8 @@ def send(intent):
                 "allow": "allowed", "deny": "denied"}
     if kind in ("allow", "deny") and status == 409:
         nav.home("Already answered. Check the terminal.", "sad")
+    elif kind == "cancel" and key and status == 200 and data and data.get("status") == "cancelled":
+        nav.reopen(key, "Discarded.")  # A dictated prompt: Talk is selected to record again.
     elif status != 200 or not data:
         nav.home("Request failed (%d)." % status, "sad")
     elif kind in expected and data.get("status") != expected[kind]:
@@ -187,15 +190,36 @@ def send(intent):
             nav.show(key)
 
 
-def upload(path):
-    status, data = request_file(config.SERVER_HOST, config.SERVER_PORT, path,
-                                config.DEVICE_TOKEN, config.DEVICE_ID, WAV, "audio/wav")
-    if status == 200 and data:
+def upload(path, tick):
+    """Send the clip in RAM as a WAV. The reply opens review; nothing here sends a prompt."""
+    nav.stage = "sending"
+    draw(tick)
+    try:
+        status, data = post_pcm(config.SERVER_HOST, config.SERVER_PORT, path, config.DEVICE_TOKEN,
+                                config.DEVICE_ID, memoryview(clip[0])[:clip[1]], RATE)
+    except (OSError, ValueError):
+        nav.fail("No answer from the server. Nothing was sent.")
+        return
+    if status == 200 and isinstance(data, dict):
         nav.voice_result(data)
     elif isinstance(data, dict) and data.get("error"):
-        nav.home(str(data["error"])[:60], "sad")
+        nav.fail(str(data["error"])[:120])
     else:
-        nav.home("Voice failed (%d)." % status, "sad")
+        nav.fail("Server error (HTTP %d). Nothing was sent." % status)
+
+
+def recorded(held, tick):
+    """Record, then hand the clip on: a dictated prompt uploads at once, a Home command waits
+    for its upload hold. A failure stays on screen until a key is pressed."""
+    draw(tick)
+    leds(ui.lights(nav))  # Red while the microphone is on.
+    try:
+        nav.stopped(record(held, tick))
+    except Exception:
+        nav.fail("The microphone failed. Nothing was sent.")
+    leds(ui.lights(nav))
+    if nav.stage == "sending":
+        upload("/api/voice/prompt/" + segment(nav.target_key), tick)
 
 
 def run(intent, tick):
@@ -216,28 +240,10 @@ def run(intent, tick):
                 nav.permit(data, intent[2])
             else:
                 nav.home("Request closed.")
-        elif kind in ("record", "rerecord"):
-            if kind == "rerecord":
-                # The A+B hold discards the older prompt; a failed cancel just lets it expire.
-                try:
-                    api("POST", "/api/actions/%s/cancel" % segment(intent[1]))
-                except (OSError, ValueError):
-                    pass
-                intent = ("record", intent[2])
-            draw(tick)
-            leds(ui.lights(nav))  # Red while the microphone is on; the loop restores them.
-            remove_clip()
-            # A dictated prompt (ADR-026) names its session. Record while the keys that started
-            # it stay down: A+B, or B alone on Details' Talk button (ADR-041).
-            held = [k for k, name in ((a, "a"), (b, "b")) if name in keys.down] or [a, b]
-            try:
-                nav.recorded(record(len(intent) > 1, held))  # Too short: back Home, the clip is removed.
-            except Exception:
-                nav.home("Recording failed.", "sad")
-            if len(intent) > 1 and nav.stage == "recorded":
-                nav.stage = "waiting"  # The A+B hold was the consent to upload; sending needs another.
-                draw(tick)
-                upload("/api/voice/prompt/" + segment(intent[1]))
+        elif kind == "talk":
+            recorded([b], tick)  # B alone, held on Details' Talk button (ADR-043).
+        elif kind == "listen":
+            recorded([a, b], tick)  # A+B on Home; letting go of either stops it (ADR-033).
         elif kind == "next":
             # The server proposes its own copy of the suggestion (ADR-036); the device sends no text.
             status, data = api("POST", "/api/next-prompt/" + segment(intent[1]))
@@ -248,9 +254,8 @@ def run(intent, tick):
             else:
                 nav.home("Request failed (%d)." % status, "sad")
         elif kind == "upload":
-            draw(tick)
             query = "?sessionKey=" + segment(nav.command_key) if nav.command_key else ""
-            upload("/api/voice/audio" + query)
+            upload("/api/voice/audio" + query, tick)
         else:
             send(intent)
             poll()
@@ -261,7 +266,8 @@ def run(intent, tick):
 def main():
     screen.init(dir=2)
     screen.show_bg(color=view.BG)
-    remove_clip()
+    if nav.has_voice:
+        allocate()
     tick = 0
     draw(tick)
     last = animated = time.ticks_ms()
@@ -271,7 +277,6 @@ def main():
         now = time.ticks_ms()
         elapsed = time.ticks_diff(now, last)
         last = now
-        clip = nav.stage == "recorded"
         dirty = nav.tick(elapsed, bool(keys.down or events))
         before = keys.progress(nav)
         intent = None
@@ -293,7 +298,7 @@ def main():
             shaking = moved
 
         if intent or (not keys.down and not events and time.ticks_diff(now, polled) >= POLL_MS):
-            if intent and intent[0] not in ("poll", "record", "rerecord", "open", "next"):
+            if intent and intent[0] not in ("poll", "talk", "listen", "open", "next"):
                 draw(tick, 10)
             run(intent or ("poll",), tick)
             # Ignore button edges collected while a network call or the microphone blocked.
@@ -301,14 +306,12 @@ def main():
             keys.down.clear()
             polled = time.ticks_ms()
             dirty = True
-        if (clip or (intent and intent[0] in ("record", "rerecord"))) and nav.stage != "recorded":
-            remove_clip()
         if dirty:
-            leds(ui.lights(nav, keys.talking(nav)))
+            leds(ui.lights(nav))
         if time.ticks_diff(now, animated) >= 250:
             animated = now
             tick = (tick + 1) % 296
-            if not keys.down and not events and nav.stage not in ("listening", "waiting"):
+            if not keys.down and not events and nav.stage not in ("rec", "sending"):
                 dirty |= painter.advance()
             if nav.screen in ("home", "voice"):
                 face = ui.mood(nav)

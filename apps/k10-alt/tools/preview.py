@@ -77,13 +77,14 @@ def scenarios():
     n.index = len(n.track) - 1
     n.tap("b")
     add("system", n, sys=stock.SYS[:4])
-    for name, stage in (("voice-listening", "listening"), ("voice", "waiting"), ("voice-reply", "reply")):
+    for name, stage in (("voice-listening", "rec"), ("voice", "sending"), ("voice-reply", "reply")):
         n = nav_for(BUSY)
         n.listen()
         n.stage = stage
+        n.clip_ms = 2400
         if stage == "reply":
             n.reply = "vibeos asks which library. billing needs approval to run the migration."
-        add(name, n, **({"max_s": 30} if stage == "listening" else {}))
+        add(name, n, **({"max_s": 30} if stage == "rec" else {}))
     return result
 
 
@@ -143,15 +144,22 @@ def extras():
     n.tap("b")
     yield "system-limits", n, {"sys": ["server 10.0.0.75:7420", "device k10-desk", "wifi up",
                                        "voice push-to-talk (A+B)"]}
-    # Dictating a prompt (ADR-030): hold A+B on Details, speak, read and send.
+    # Talk (ADR-043): hold B on Talk, speak while it stays down, read and send.
     n = nav_for(dict(EMPTY, active=1, sessions=[details]))
     n.tap("b")
-    yield "talk-hold", copy.deepcopy(n), {"talk": True, "progress": 6}
-    n.dictate()
-    # Recording, then transcribing: a panel over the lower half of Details (VOS-087).
+    yield "talk-hold", copy.deepcopy(n), {"down": "b", "progress": 6}
+    n.talk()
+    n.clip_ms = 4200
     yield "talk-speak", copy.deepcopy(n), {"max_s": 30}
-    n.stage = "waiting"
+    n.stopped(6300)
     yield "talk-transcribing", copy.deepcopy(n), {}
+    failed = copy.deepcopy(n)
+    failed.voice_result({"error": "No speech heard."})
+    yield "talk-failed", failed, {}
+    short = copy.deepcopy(n)
+    short.stage = "rec"
+    short.stopped(300)
+    yield "talk-too-short", short, {}
     n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act9", "preview":
                    'Send to Claude Code (landing-page-c94987): "Make the hero copy shorter and '
                    'add a second call to action under the pricing table."'}})
@@ -238,20 +246,22 @@ def extras():
     yield "question-long-options", n, {}
     n = nav_for(BUSY)
     n.listen()
-    n.recorded(2400)
+    n.stopped(2400)
     yield "voice-upload", n, {}
     for name, words in (("voice-unmatched", "Can you hear me?"), ("voice-empty", "")):
         n = nav_for(BUSY)
         n.listen()
         n.voice_result({"kind": "unknown", "transcript": words, "understood": False})
         yield name, n, {}
-    # What a failed recording leaves: Home with the reason on vibo's line.
+    # A failed Home command stays on screen with its reason until a key.
     n = nav_for(BUSY)
     n.listen()
-    n.recorded(300)
+    n.stopped(300)
     yield "voice-too-short", n, {}
     n = nav_for(BUSY)
-    n.home("Voice failed (502).", "sad")
+    n.listen()
+    n.stopped(2400)
+    n.fail("Server error (HTTP 502). Nothing was sent.")
     yield "voice-failed", n, {}
     for mood, status, att in (("asking", "waiting_for_input", "input"), ("sad", "failed", "error"),
                               ("idle", "idle", None), ("happy", "completed", "review")):

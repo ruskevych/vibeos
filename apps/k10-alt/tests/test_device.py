@@ -1,47 +1,53 @@
 """Exercise the actual board entry points under CPython without using hardware or the LAN."""
 import importlib
-import itertools
-import os
 import sys
-import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
 import ui
-from tools.preview import ACTION, BUSY, QUESTION, WORKING, nav_for
+from tools.preview import ACTION, BUSY, EMPTY, QUESTION, WORKING, nav_for
+
+PROPOSAL = {"transcript": "hi", "deviceAction": {
+    "type": "confirm_action", "actionId": "act9", "preview": 'Send to Claude (vibeos): "hi"'}}
+IDLE = dict(EMPTY, active=1, sessions=[{"k": "claude-code:s1", "a": "claude-code", "p": "vibeos",
+                                        "s": "completed", "t": "x", "att": None, "ago": 30}])
 
 
 class Device(unittest.TestCase):
     def setUp(self):
         self.board = Mock()
-        config = Mock(VOICE=True, CHIME=True, SHAKE=False, VOICE_SECONDS=4, RECORD_MAX_SECONDS=30)
+        config = Mock(VOICE=True, CHIME=True, SHAKE=False, RECORD_MAX_SECONDS=30)
         self.modules = patch.dict(sys.modules, {"config": config, "unihiker_k10": self.board, "k10_base": Mock()})
         self.modules.start()
         self.addCleanup(self.modules.stop)
         self.client = importlib.import_module("main")
         self.client.api = Mock()
-        self.client.request_file = Mock()
-        self.client.remove_clip = Mock()
+        self.client.post_pcm = Mock()
         self.client.nav = nav_for(BUSY)
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.client.WAV = os.path.join(folder.name, "beacon-voice.wav")
 
     def held(self, chunks, a=1):
-        """Fake the firmware Mic parts: B stays down for `chunks` 1 KB reads (32 ms each), then up."""
+        """Fake the firmware Mic: B stays down for `chunks` 1 KB reads (32 ms each), then up.
+        The first read after reinit() is the start-up click (0xEE); later reads count 1, 2, ..."""
         m, mic = self.client, self.board.mic
-        mic.bits, mic.sample_rate, mic.channels = 16, 16000, 1
-        mic.i2s.readinto.return_value = 1024
-        self.headers = []
-        def header(f, samples):
-            f.write(b"H" * 44)
-            self.headers.append(samples)
-        mic.write_wav_header.side_effect = header
+        mic.reset_mock()
+        reads = []
+        def readinto(view):
+            view[:] = bytes([0xEE if not reads else len(reads) % 256]) * len(view)
+            reads.append(len(view))
+            return len(view)
+        mic.i2s.readinto.side_effect = readinto
+        self.reads = reads
         m.a, m.b = Mock(), Mock()  # The board mock hands both buttons the same object.
         m.a.status.return_value = a
         m.b.status.side_effect = [1] * chunks + [0] * 5
-        clock = itertools.count(0, 32)
-        m.time = Mock(ticks_ms=lambda: next(clock), ticks_diff=lambda x, y: x - y)
+
+    def talk(self):
+        """Details of an idle session with Talk selected, after the B hold went through."""
+        m = self.client
+        m.nav = nav_for(IDLE)
+        m.nav.tap("b")
+        self.assertEqual(m.nav.highlight, "Talk")
+        return m.nav._send()
 
     def test_edges_only_and_single_flush(self):
         m = self.client
@@ -101,68 +107,74 @@ class Device(unittest.TestCase):
             m.api.assert_called_with("POST", "/api/" + path, None)
             self.assertEqual(m.nav.flash, "sad")
 
-    def test_dictated_prompt_uploads_to_its_session_and_waits_for_confirm(self):
+    def test_talk_records_in_ram_and_uploads_a_matching_wav_for_review(self):
         m = self.client
-        self.held(40)
-        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
-        m.request_file.return_value = (200, {"deviceAction": {
-            "type": "confirm_action", "actionId": "act9", "preview": 'Send to Claude (vibeos): "hi"'}})
-        m.run(("record", "claude-code:s1"), 0)
-        self.board.mic.recode_sys.assert_not_called()
-        self.assertEqual(self.headers, [0, 40 * 512])  # Exactly what was held: 40 x 32 ms.
-        self.assertEqual(os.path.getsize(m.WAV), 44 + 40 * 1024)
-        self.board.mic.i2s.deinit.assert_called_once_with()
-        self.assertEqual(m.request_file.call_args[0][2], "/api/voice/prompt/claude-code%3As1")
-        self.assertEqual(m.nav.screen, "confirm")
-        m.api.assert_not_called()  # Nothing is sent until the confirm hold.
-        m.request_file.return_value = (409, {"error": "vibeos is busy. Try when it is done."})
-        m.nav.screen, m.nav.stage = "voice", "listening"
-        self.held(40)
-        m.run(("record", "claude-code:s1"), 0)
-        self.assertEqual((m.nav.screen, m.nav.message), ("home", "vibeos is busy. Try when it is done."))
-
-    def test_talk_button_records_while_b_alone_is_held(self):
-        """ADR-041: started by B on Talk, the recording follows B; A stays up throughout."""
-        m = self.client
-        self.held(25, a=0)
-        m.keys.down[:] = ["b"]
-        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
-        m.request_file.return_value = (200, {"deviceAction": {
-            "type": "confirm_action", "actionId": "act9", "preview": 'Send to Claude (vibeos): "hi"'}})
-        m.run(("record", "claude-code:s1"), 0)
-        self.assertEqual(self.headers, [0, 25 * 512])  # Stopped when B came up, not on A.
-        self.assertEqual(m.nav.screen, "confirm")
-        m.api.assert_not_called()  # Still only the confirm hold sends.
-        # Started by A+B, letting A go still stops it at once (ADR-033 unchanged).
-        m.keys.down[:] = ["a", "b"]
-        m.nav.screen, m.nav.stage = "voice", "listening"
-        self.held(25, a=0)
-        m.run(("record", "claude-code:s1"), 0)
-        self.assertEqual(self.headers, [0, 0])
-        m.keys.down.clear()
-
-    def test_rerecord_discards_the_old_prompt_and_leds_show_the_microphone(self):
-        m = self.client
-        self.held(40)
-        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
-        m.api.return_value = (200, {"status": "cancelled"})
-        m.request_file.return_value = (200, {"deviceAction": {
-            "type": "confirm_action", "actionId": "act2", "preview": 'Send to Claude (vibeos): "hi"'}})
-        red = [((), {"num": i, "color": ui.RED}) for i in range(3)]
+        self.held(40, a=0)  # A stays up throughout: a Talk recording follows B alone.
+        m.post_pcm.return_value = (200, PROPOSAL)
         m.shown[0] = None
         m.rgb.reset_mock()
-        m.run(("rerecord", "act1", "claude-code:s1"), 0)
-        m.api.assert_called_once_with("POST", "/api/actions/act1/cancel")
-        self.assertEqual([tuple(c) for c in m.rgb.write.call_args_list], red)
-        self.assertEqual(m.request_file.call_args[0][2], "/api/voice/prompt/claude-code%3As1")
-        self.assertEqual(m.nav.screen, "confirm")
-        # A failed cancel still records; the old prompt then expires on its own.
-        m.api.reset_mock()
-        m.api.side_effect = OSError("timeout")
-        m.nav.screen, m.nav.stage = "voice", "listening"
-        self.held(40)
-        m.run(("rerecord", "act2", "claude-code:s1"), 0)
-        self.assertEqual(m.nav.screen, "confirm")
+        intent = self.talk()
+        self.assertEqual(intent, ("talk", "claude-code:s1"))
+        m.run(intent, 0)
+        self.board.mic.reinit.assert_called_once_with(bits=16, sample_rate=16000, channels=1)
+        self.board.mic.recode_sys.assert_not_called()  # Nothing is written to flash.
+        self.board.mic.write_wav_header.assert_not_called()
+        self.assertEqual(self.reads, [1024] * 41)  # The click, then exactly what was held.
+        self.board.mic.i2s.deinit.assert_called_once_with()
+        args = m.post_pcm.call_args.args
+        self.assertEqual(args[2], "/api/voice/prompt/claude-code%3As1")
+        pcm, rate = args[5], args[6]
+        self.assertEqual((len(pcm), rate), (40 * 1024, 16000))  # The header the client adds says 16 kHz mono.
+        self.assertNotIn(0xEE, bytes(pcm))  # The start-up click is not uploaded.
+        self.assertEqual(bytes(pcm[:2]), b"\x01\x01")
+        red = [((), {"num": i, "color": ui.RED}) for i in range(3)]
+        self.assertEqual([tuple(c) for c in m.rgb.write.call_args_list[:3]], red)  # Before the mic opens.
+        self.assertEqual((m.nav.screen, m.nav.target_key), ("confirm", "claude-code:s1"))
+        m.api.assert_not_called()  # Nothing is sent until the confirm hold.
+
+    def test_talk_failures_stay_on_screen_and_send_nothing(self):
+        m = self.client
+        for result, reason in (
+            ((409, {"error": "vibeos is busy. Try when it is done."}), "vibeos is busy. Try when it is done."),
+            ((422, {"error": "No speech heard."}), "No speech heard."),
+            ((502, None), "Server error (HTTP 502). Nothing was sent."),
+            (OSError("timeout"), "No answer from the server. Nothing was sent."),
+        ):
+            with self.subTest(reason=reason):
+                self.held(40, a=0)
+                m.post_pcm.reset_mock()
+                m.post_pcm.side_effect = result if isinstance(result, Exception) else None
+                m.post_pcm.return_value = result
+                m.run(self.talk(), 0)
+                self.assertEqual((m.nav.screen, m.nav.stage, m.nav.reply), ("voice", "failed", reason))
+                drawn = "".join(c.kwargs["text"] for c in self.board.screen.draw_text.call_args_list)
+                self.assertIn("Writing it down", drawn)  # Shown while the server transcribes.
+                m.nav.tap("a")
+                self.assertEqual((m.nav.screen, m.nav.highlight), ("session", "Talk"))
+        m.post_pcm.reset_mock()
+        m.post_pcm.side_effect = None
+        self.held(5, a=0)  # 160 ms: a tap, not words.
+        m.run(self.talk(), 0)
+        m.post_pcm.assert_not_called()  # A short clip is never uploaded.
+        self.assertEqual((m.nav.stage, m.nav.reply), ("failed", "Too short. Keep holding while you speak."))
+        self.held(40, a=0)
+        self.board.mic.i2s.readinto.side_effect = OSError("i2s")
+        m.run(self.talk(), 0)
+        m.post_pcm.assert_not_called()
+        self.assertEqual((m.nav.stage, m.nav.reply), ("failed", "The microphone failed. Nothing was sent."))
+        self.board.mic.i2s.deinit.assert_called_once_with()
+
+    def test_discarding_a_dictated_prompt_returns_to_talk(self):
+        m = self.client
+        self.held(40, a=0)
+        m.post_pcm.return_value = (200, PROPOSAL)
+        m.run(self.talk(), 0)
+        m.nav.tap("a")
+        self.assertEqual(m.nav.hold_label(), "Cancel")
+        m.api.return_value = (200, {"status": "cancelled"})
+        m.send(("cancel", "act9"))
+        m.api.assert_called_once_with("POST", "/api/actions/act9/cancel", None)
+        self.assertEqual((m.nav.screen, m.nav.highlight, m.nav.message), ("session", "Talk", "Discarded."))
 
     def test_suggested_prompt_is_proposed_by_the_server_and_waits_for_confirm(self):
         m = self.client
@@ -210,61 +222,45 @@ class Device(unittest.TestCase):
         self.assertEqual(m.nav.screen, "home")
         self.assertEqual(m.nav.flash, "sad")
 
-    def test_release_or_length_cap_stops_and_short_clips_are_dropped(self):
+    def test_release_or_length_cap_stops_and_the_clock_counts(self):
         m = self.client
         m.config.RECORD_MAX_SECONDS = 1
         self.held(10 ** 6)  # A stuck key: the cap stops it.
         m.run(m.nav.listen(), 0)
         drawn = "".join(c.kwargs["text"] for c in self.board.screen.draw_text.call_args_list)
-        self.assertIn("Up to 1 s.", drawn)  # The recording panel, drawn before the loop (VOS-087).
-        self.assertEqual((m.nav.stage, self.headers[-1]), ("recorded", 31 * 512))  # 31 x 32 ms fit under 1 s.
+        self.assertIn("Listening", drawn)  # Drawn before the loop.
+        self.assertIn("of 0:01", drawn)
+        self.assertEqual((m.nav.stage, len(self.reads)), ("recorded", 1 + 31))  # 31 x 1 KB fit in 1 s.
         m.nav = nav_for(BUSY)
-        self.held(30, a=0)  # A is already up: nothing is read.
+        self.held(30, a=0)  # A is already up: a Home command reads nothing.
         m.run(m.nav.listen(), 0)
-        self.assertEqual(self.headers, [0, 0])
-        m.nav = nav_for(BUSY)
-        self.held(15)  # 480 ms: a tap, not words.
-        m.run(m.nav.listen(), 0)
-        self.assertEqual((m.nav.screen, m.nav.message), ("home", "Too short. Hold A+B while you speak."))
-        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
-        self.held(5)
-        m.run(("record", "claude-code:s1"), 0)
-        m.request_file.assert_not_called()  # A short prompt is never uploaded.
-        self.assertEqual(m.nav.screen, "home")
-        self.held(40)
-        self.board.mic.i2s.readinto.side_effect = OSError("i2s")
-        m.nav.screen, m.nav.stage = "voice", "listening"
-        m.run(("record", "claude-code:s1"), 0)
-        self.assertEqual((m.nav.screen, m.nav.message), ("home", "Recording failed."))
-        self.assertTrue(self.board.mic.i2s.deinit.called)
+        self.assertEqual((len(self.reads), m.nav.stage), (1, "failed"))
 
-    def test_other_firmware_falls_back_to_a_fixed_length(self):
+    def test_the_clock_redraws_about_once_a_second_while_recording(self):
         m = self.client
-        self.board.mic = Mock(spec=["recode_sys"])
-        m.config.PROMPT_SECONDS = 8
-        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
-        m.request_file.return_value = (500, {})
-        m.run(("record", "claude-code:s1"), 0)
-        self.board.mic.recode_sys.assert_called_once_with(name=m.WAV, time=8)
-        m.request_file.assert_called_once()
+        self.held(70, a=0)  # 2.24 s
+        m.post_pcm.return_value = (200, PROPOSAL)
+        self.board.screen.reset_mock()
+        m.run(self.talk(), 0)
+        clocks = [c.kwargs["text"] for c in self.board.screen.draw_text.call_args_list
+                  if c.kwargs["text"] in ("0:00", "0:01", "0:02", "0:03")]
+        self.assertEqual(clocks, ["0:00", "0:01", "0:02"])
 
-    def test_record_and_upload_are_separate(self):
+    def test_home_command_records_then_waits_for_its_upload_hold(self):
         m = self.client
         self.held(40)
         m.run(m.nav.listen(), 0)
-        self.board.mic.recode_sys.assert_not_called()
-        self.assertEqual(m.nav.stage, "recorded")
-        self.assertEqual(m.nav.clip_ms, 1280)  # 40 chunks of 512 mono samples at 16 kHz.
-        m.request_file.assert_not_called()
-        m.request_file.return_value = (200, {"speech": "Yes", "deviceAction": {
+        self.assertEqual((m.nav.stage, m.nav.clip_ms), ("recorded", 1280))  # 40 x 32 ms.
+        m.post_pcm.assert_not_called()
+        m.post_pcm.return_value = (200, {"speech": "Yes", "deviceAction": {
             "type": "confirm_action", "actionId": "act1", "preview": "Run tests"}})
         keys = ui.Keys()
         keys.edge(m.nav, "b", True)
         for _ in range(10):
             intent = keys.tick(m.nav, 80)
         m.run(intent, 0)
-        self.assertEqual(m.request_file.call_args.args[2], "/api/voice/audio")
-        self.assertEqual(m.request_file.call_args.args[-2:], (m.WAV, "audio/wav"))
+        args = m.post_pcm.call_args.args
+        self.assertEqual((args[2], len(args[5]), args[6]), ("/api/voice/audio", 40 * 1024, 16000))
         self.assertEqual(m.nav.screen, "confirm")
         m.api.assert_not_called()
         self.assertIsNone(keys.tick(m.nav, 80))
@@ -276,17 +272,18 @@ class Device(unittest.TestCase):
         m.nav = nav_for({"sessions": [other, s], "actions": []})
         m.nav.tap("a")
         m.nav.listen()
-        m.nav.recorded(1600)
+        m.nav.stopped(1600)
+        m.clip[:] = [bytearray(1600 * 32), 1600 * 32]  # What main.record() leaves in RAM.
         m.nav.update({"sessions": [other], "actions": []})
         keys = ui.Keys()
         keys.edge(m.nav, "b", True)
         for _ in range(10):
             intent = keys.tick(m.nav, 80)
-        m.request_file.return_value = (200, {"intent": "COMMIT_CHANGES", "deviceAction": {
+        m.post_pcm.return_value = (200, {"intent": "COMMIT_CHANGES", "deviceAction": {
             "type": "confirm_action", "actionId": "act3",
             "preview": 'Send to Claude (web): "Commit the changes"'}})
         m.run(intent, 0)
-        self.assertEqual(m.request_file.call_args.args[2], "/api/voice/audio?sessionKey=claude-code%3Aone%2Fa")
+        self.assertEqual(m.post_pcm.call_args.args[2], "/api/voice/audio?sessionKey=claude-code%3Aone%2Fa")
         self.assertEqual(m.nav.screen, "confirm")
         self.assertIsNone(keys.tick(m.nav, 800))
         self.assertIsNone(keys.edge(m.nav, "b", False))
@@ -302,8 +299,9 @@ class Device(unittest.TestCase):
         m = self.client
         for words in ("Can you hear me?", "   ", "W" * 500):
             m.nav.listen()
-            m.nav.recorded(2400)
-            m.request_file.return_value = (200, {"kind": "unknown", "understood": False,
+            m.nav.stopped(2400)
+            m.clip[:] = [bytearray(2400 * 32), 2400 * 32]
+            m.post_pcm.return_value = (200, {"kind": "unknown", "understood": False,
                                                "transcript": words, "speech": "Sorry, I didn't get that."})
             m.run(m.nav._send(), 0)
             self.assertEqual((m.nav.stage, m.nav.unmatched), ("reply", words.strip()[:160]))
@@ -311,7 +309,7 @@ class Device(unittest.TestCase):
             m.nav.tap("a")
             self.assertEqual((m.nav.screen, m.nav.clip_ms, m.nav.unmatched), ("home", 0, None))
         m.api.assert_not_called()
-        self.assertEqual(m.request_file.call_count, 3)
+        self.assertEqual(m.post_pcm.call_count, 3)
 
     def test_blocking_poll_cannot_replay_queued_buttons(self):
         m = self.client
