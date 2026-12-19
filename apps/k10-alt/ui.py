@@ -199,6 +199,7 @@ class Nav:
         self.remaining = None
         self.target = ""  # Project a dictated prompt is for.
         self.target_key = ""  # ...and its session key, to record again from the confirm screen.
+        self.back = "home"  # The screen a recording started from; its panel covers that screen.
         self.error = ""
 
     def home(self, message="", flash=""):
@@ -208,6 +209,7 @@ class Nav:
         self.picks = []
         self.rows, self.page = [], 0
         self.stage = self.reply = self.target = self.target_key = ""
+        self.back = "home"
         self.message, self.flash = message, flash
         self.notice_ms = 3000 if message or flash else 0
 
@@ -357,13 +359,22 @@ class Nav:
             action, key, target = self.action["id"], self.target_key, self.target
             self.home()
             self.screen, self.stage, self.target, self.target_key = "voice", "listening", target, key
+            self.back = "session"
             return ("rerecord", action, key)  # The held keys also discard the older prompt.
         s = self.item()
         if s.get("s") in BUSY:
             self.home("%s is busy. Try when done." % s["p"], "sad")
             return
         self.screen, self.stage, self.target, self.target_key = "voice", "listening", s["p"], s["k"]
+        self.back = "session"
         return ("record", s["k"])
+
+    def behind(self):
+        """The screen under the recording panel (VOS-087): the Details of the session the prompt
+        is for while it is still selected, else Home."""
+        if self.back == "session" and (self.item() or {}).get("k") == self.target_key:
+            return "session"
+        return "home"
 
     def suggest(self):
         """Ask the server to propose the session's suggested prompt (ADR-036). It sends nothing:

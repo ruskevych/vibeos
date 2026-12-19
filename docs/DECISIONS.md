@@ -419,7 +419,7 @@ for a periodic probe.
   last 5 minutes, no reading arrived within `VIBEOS_LIMITS_PROBE_MINUTES` (default 15; 0 = off),
   none ran within that interval (even a failed one), and none is running.
 
-### ADR-030 Hold-to-talk feedback for dictated prompts (2026-12-19) — recording length superseded by ADR-033
+### ADR-030 Hold-to-talk feedback for dictated prompts (2026-12-19) — recording length superseded by ADR-033, recording screen by ADR-037
 
 Supersedes ADR-026's 3 s gesture. On hardware the owner held A+B and saw nothing: the only
 feedback was a 5 px bar on the bottom edge while the key labels kept saying Back/Dismiss.
@@ -592,3 +592,22 @@ starts. Sources: code.claude.com/docs/en/hooks, /statusline, /interactive-mode
   device and the server. A one-step long hold was offered and not chosen, so no hold rule changes.
 - **Not verified live:** whether Claude follows the instruction reliably in interactive sessions,
   and the screen on K10 hardware.
+
+### ADR-037 Recording is a panel over the screen you were on (2026-12-19)
+
+Supersedes the full "Speak now" / "Writing it down" / "Thinking" screens of ADR-030/033 and
+their bar animation. The owner found the bars noisy and wanted a plain "recording" overlay.
+
+- **Panel.** While the microphone records or the server transcribes, the lower part of the
+  screen the recording started from is replaced by one outlined panel (y 166–310 on Home, which
+  keeps vibo and the speech line; y 170–310 on Details, which keeps the project, meta, status and
+  first task row). It reads "Recording" with a red dot, "Prompt for <project>" (or "Command for
+  vibo"), "Up to `RECORD_MAX_SECONDS` s." and "Let go of A or B to stop"; then "Transcribing"
+  (prompt) or "Thinking" (Home command) in blue. The top bar reads `TALK / <project>` or
+  `VOICE / vibo`. If the session is no longer selected, the panel covers Home.
+- **Still drawn once.** ADR-033's "no redraw while recording" holds: the panel is painted before
+  the I2S loop starts, so it shows the cap, not a running count or a blinking dot. A live counter
+  would need a flush inside that loop (20 000-byte ring, about 0.6 s of audio) and a hardware
+  check first.
+- **Unchanged.** The 1.5 s "Keep holding" screen, the LEDs (blue, then red), what is uploaded,
+  the "Send prompt?" confirm and its fresh 0.8 s B hold, and the Home command's upload review.

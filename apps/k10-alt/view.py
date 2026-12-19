@@ -536,34 +536,84 @@ def system(nav, regions, info):
 
 
 def voice(nav, regions, tick):
+    """The local command's upload review and the server's reply. Recording and transcribing are
+    a panel over the screen the user was on (`recording()`)."""
     top(nav, regions, "TALK  /  " + nav.target if nav.target else "VOICE   /   vibo")
     portrait(regions, ui.mood(nav), tick)
     ops = []
     title, copy = {
-        "listening": ("Speak now", "Recording on this device while you hold A and B."),
         "recorded": ("Send audio?", "Recorded on this device. Nothing is sent yet."),
-        "waiting": ("Thinking", "Checking with your server..."),
         "reply": ("Reply", nav.reply),
     }[nav.stage]
-    if nav.target and nav.stage == "listening":
-        title, copy = "Speak now", "Say your prompt for %s." % nav.target
-    elif nav.target and nav.stage == "waiting":
-        title, copy = "Writing it down", "Your server turns the audio into text..."
-
     text(ops, M, 152, title, MINT, 24)
     paragraph(ops, 186, copy, 5 if nav.stage == "reply" else 4)
-    if nav.stage in ("listening", "waiting"):
-        for i, h in enumerate((5, 12, 21, 10, 15, 23, 12, 6, 12, 17, 7)):
-            rect(ops, M + i * 8, 239 - h // 2, 4, h, PEACH)
-    elif nav.stage == "recorded":
+    if nav.stage == "recorded":
         text(ops, M, NOTE_Y, "A deletes the clip", MUTED)
         if nav.hold_label() == "Upload":
             keyline(ops, "Hold B to upload the clip", GOLD)
-    elif nav.stage == "reply":
+    else:
         keyline(ops, "A or B goes back to vibo")
-    if nav.stage == "listening":
-        keyline(ops, "Let go of A or B to stop", PAPER)  # Push-to-talk (ADR-033).
     band(regions, "voice", 142, 168, ops)
+
+
+def cover(regions, cut):
+    """Keep only what lies above y `cut`: bands are shortened, texts whose strip (plus the chip
+    font's descender shift) would reach the cut and bands that start below it are dropped."""
+    kept = []
+    for name, x, y, w, h, bg, ops in regions:
+        if y >= cut:
+            continue
+        if y + h > cut:
+            h = cut - y
+            ops = [op for op in ops if (op[2] + op[3] + 4 if op[0] == "t" else op[2] + op[4]) <= cut]
+        kept.append((name, x, y, w, h, bg, ops))
+    return kept
+
+
+PANEL_X, PANEL_END = M + 10, RIGHT - 10  # Text inside the panel's 2 px outline and 8 px padding.
+
+
+def recording(nav, regions, ctx):
+    """While the microphone records or the server transcribes (VOS-087): a panel over the lower
+    part of the screen the user was on, which stays in place above it. Drawn once: nothing
+    moves while the firmware loop blocks (ADR-033), so the limit is shown, not a running count."""
+    if nav.behind() == "session":
+        session(nav, regions)
+        cut = 170  # Keeps the project, meta, status and the first task row.
+    else:
+        home(nav, regions, ctx.get("tick", 0))
+        cut = 166  # Keeps vibo and the speech line; the card goes.
+    regions[:] = [r for r in cover(regions, cut) if r[0] != "top"]
+    head = []
+    top(nav, head, "TALK  /  " + nav.target if nav.target else "VOICE   /   vibo")
+    regions.insert(0, head[0])
+    listening = nav.stage == "listening"
+    color = ROSE if listening else SKY
+    whom = "Prompt for " + nav.target if nav.target else "Command for vibo"
+    if listening:
+        title, rows = "Recording", ["Speak while you hold A+B."]
+        if "max_s" in ctx:
+            rows.append("Up to %d s." % ctx["max_s"])
+        last, last_color = "Let go of A or B to stop", PAPER  # Push-to-talk (ADR-033).
+    elif nav.target:
+        title, rows = "Transcribing", ["Your server writes it down."]
+        last, last_color = "You read it before it is sent", MUTED
+    else:
+        title, rows = "Thinking", ["Checking with your server..."]
+        last, last_color = "Any action still needs your hold", MUTED
+    ops = []
+    text(ops, PANEL_X + 20, cut + 16, title, PAPER, 24, end=PANEL_END)
+    text(ops, PANEL_X, cut + 46, whom, MUTED, end=PANEL_END)
+    for i, row in enumerate(rows):
+        text(ops, PANEL_X, cut + 72 + 18 * i, row, PAPER if i == 0 else MUTED, end=PANEL_END)
+    text(ops, PANEL_X, cut + 110, last, last_color, end=PANEL_END)
+    # Rects after the texts: a later strip clear would punch holes in the outline.
+    bevel(ops, PANEL_X, cut + 19, 12, 12, color, 2)  # The record dot, on the title's middle.
+    top_y, bottom = cut + 6, 302
+    for x, y, w, h in ((M, top_y, RIGHT - M, 2), (M, bottom, RIGHT - M, 2),
+                       (M, top_y, 2, bottom - top_y), (RIGHT - 2, top_y, 2, bottom - top_y)):
+        rect(ops, x, y, w, h, color)
+    band(regions, "panel", cut, 310 - cut, ops)
 
 
 def talk(nav, regions, ctx):
@@ -599,6 +649,11 @@ def frame(nav, ctx):
     if ctx.get("talk"):
         talk(nav, regions, ctx)
         return "talk", regions
+    if nav.screen == "voice" and nav.stage in ("listening", "waiting"):
+        recording(nav, regions, ctx)
+        hold_strip(regions, ctx)
+        # Named after the screen underneath: only the top bar and the panel are new there.
+        return nav.behind(), regions
     if nav.screen == "home":
         home(nav, regions, tick)
     elif nav.screen == "voice":
@@ -632,4 +687,10 @@ class Painter:
             if self.last.get(key) != region:
                 dirty.append(region)
                 self.last[key] = region
+        if len(self.last) > len(regions):
+            # A band that went away (the Home card under the recording panel) was painted over:
+            # forget it, so it is drawn again when it returns unchanged.
+            names = [r[0] for r in regions]
+            for key in [k for k in self.last if k not in names]:
+                del self.last[key]
         return dirty

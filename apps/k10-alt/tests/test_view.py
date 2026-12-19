@@ -469,6 +469,58 @@ class Display(unittest.TestCase):
                                     (context, u, v, p, q, value))
                     previous.append((u, v, p, q))
 
+    def test_recording_is_a_panel_over_the_screen_you_were_on(self):
+        """VOS-087: no bars; a panel replaces the lower part of Home or Details while recording."""
+        def texts(regions, name=None):
+            return [op[-1] for r in regions if name in (None, r[0]) for op in r[-1] if op[0] == "t"]
+
+        nav = preview.nav_for(preview.BUSY)
+        painter = view.Painter()
+        painter.changed(view.frame(nav, {}))
+        nav.listen()
+        name, regions = view.frame(nav, {"max_s": 30})
+        self.assertEqual(name, "home")  # Same screen: vibo stays, only what changed is drawn.
+        names = [r[0] for r in regions]
+        self.assertIn("panel", names)
+        self.assertNotIn("item", names)
+        self.assertEqual(texts(regions, "panel"), ["Recording", "Command for vibo", "Speak while you hold A+B.",
+                                                   "Up to 30 s.", "Let go of A or B to stop"])
+        self.assertFalse([op for r in regions for op in r[-1] if op[0] == "r" and op[5] == view.PEACH])
+        panel = next(r for r in regions if r[0] == "panel")
+        self.assertEqual((panel[2], panel[4]), (166, 144))
+        self.assertTrue(all(op[5] == view.ROSE for op in panel[-1] if op[0] == "r"))
+        dirty = [r[0] for r in painter.changed((name, regions))]
+        self.assertIn("panel", dirty)
+        self.assertNotIn("shell", dirty)
+        # Too short: the card comes back, and the next recording draws its panel again.
+        nav.recorded(100)
+        self.assertIn("item", [r[0] for r in painter.changed(view.frame(nav, {}))])
+        nav.listen()
+        self.assertIn("panel", [r[0] for r in painter.changed(view.frame(nav, {"max_s": 30}))])
+        nav.stage = "waiting"
+        self.assertEqual(texts(view.frame(nav, {})[1], "panel")[:2], ["Thinking", "Command for vibo"])
+
+        # A dictated prompt: Details keeps its head, the panel names the session.
+        session = dict(preview.stock.sess("demo:3", "web", "completed", t="Ship it."), run=60, n=9)
+        nav = preview.nav_for(dict(preview.EMPTY, active=1, sessions=[session]))
+        nav.tap("b")
+        nav.dictate()
+        name, regions = view.frame(nav, {"max_s": 30})
+        self.assertEqual(name, "session")
+        self.assertEqual(texts(regions, "top")[0], "TALK / web")
+        head = next(r for r in regions if r[0] == "session")
+        self.assertEqual(head[2] + head[4], 170)
+        self.assertEqual(texts([head])[:1] + texts([head])[-2:], ["web", "TASK", "Ship it."])
+        self.assertEqual(texts(regions, "panel")[:2], ["Recording", "Prompt for web"])
+        nav.stage = "waiting"
+        regions = view.frame(nav, {})[1]
+        self.assertEqual(texts(regions, "panel"), ["Transcribing", "Prompt for web",
+                                                   "Your server writes it down.", "You read it before it is sent"])
+        self.assertTrue(all(op[5] == view.SKY for r in regions if r[0] == "panel" for op in r[-1] if op[0] == "r"))
+        # The selection moved away from that session: the panel covers Home instead.
+        nav.index = len(nav.track) - 1
+        self.assertEqual(view.frame(nav, {})[0], "home")
+
     def test_dirty_regions(self):
         nav = preview.nav_for(preview.WORKING)
         painter = view.Painter()

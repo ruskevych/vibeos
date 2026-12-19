@@ -56,6 +56,8 @@ def draw(tick, progress=0):
     ctx = {"tick": tick, "down": down, "progress": progress, "talk": keys.talking(nav)}
     if nav.screen == "system":
         ctx["sys"] = system_info()
+    elif nav.stage == "listening":
+        ctx["max_s"] = getattr(config, "RECORD_MAX_SECONDS", 30)  # The recording panel says the cap.
     dirty = painter.changed(view.frame(nav, ctx))
     for _, x, y, w, h, bg, ops in dirty:
         fill(x, y, w, h, bg)

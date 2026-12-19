@@ -40,8 +40,10 @@ shows the picks before sending. Confirm shows the proposed action and remaining 
 When the server knows Claude's usage limits, Home shows two bars beside vibo
 (5-hour left, weekly right; mint, gold from 70%, rose from 90%) and their percentages on the
 speech line, and System lists both with time to reset (ADR-028).
-System shows connectivity, device, mute and focus. Voice moves from recording through
-upload review to waiting and reply. Blocking firmware calls finish before navigation resumes.
+System shows connectivity, device, mute and focus. While recording and transcribing, a panel
+covers the lower part of Home or Details and the rest stays in place ("Recording", who it is
+for, the length cap, "Let go of A or B to stop"; then "Transcribing" or "Thinking"; ADR-037).
+A Home command then goes through upload review to the reply; a dictated prompt to its confirm. Blocking firmware calls finish before navigation resumes.
 No screen has key legends (ADR-032): content runs to the hold strip, the last two rows say
 what A and B do there, and a B hold that sends is always written out with what it sends.
 ADR-025 makes Beacon the install and bundle default. The classic client remains available for comparison.

@@ -83,7 +83,7 @@ def scenarios():
         n.stage = stage
         if stage == "reply":
             n.reply = "vibeos asks which library. billing needs approval to run the migration."
-        add(name, n)
+        add(name, n, **({"max_s": 30} if stage == "listening" else {}))
     return result
 
 
@@ -121,7 +121,10 @@ def extras():
     n.tap("b")
     yield "talk-hold", copy.deepcopy(n), {"talk": True, "progress": 6}
     n.dictate()
-    yield "talk-speak", copy.deepcopy(n), {}
+    # Recording, then transcribing: a panel over the lower half of Details (VOS-087).
+    yield "talk-speak", copy.deepcopy(n), {"max_s": 30}
+    n.stage = "waiting"
+    yield "talk-transcribing", copy.deepcopy(n), {}
     n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act9", "preview":
                    'Send to Claude Code (landing-page-c94987): "Make the hero copy shorter and '
                    'add a second call to action under the pricing table."'}})
@@ -165,6 +168,14 @@ def extras():
     n.listen()
     n.recorded(2400)
     yield "voice-upload", n, {}
+    # What a failed recording leaves: Home with the reason on vibo's line.
+    n = nav_for(BUSY)
+    n.listen()
+    n.recorded(300)
+    yield "voice-too-short", n, {}
+    n = nav_for(BUSY)
+    n.home("Voice failed (502).", "sad")
+    yield "voice-failed", n, {}
     for mood, status, att in (("asking", "waiting_for_input", "input"), ("sad", "failed", "error"),
                               ("idle", "idle", None), ("happy", "completed", "review")):
         s = stock.sess("demo:1", "web", status, att)

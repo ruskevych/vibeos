@@ -161,6 +161,8 @@ class Device(unittest.TestCase):
         m.config.RECORD_MAX_SECONDS = 1
         self.held(10 ** 6)  # A stuck key: the cap stops it.
         m.run(m.nav.listen(), 0)
+        drawn = "".join(c.kwargs["text"] for c in self.board.screen.draw_text.call_args_list)
+        self.assertIn("Up to 1 s.", drawn)  # The recording panel, drawn before the loop (VOS-087).
         self.assertEqual((m.nav.stage, self.headers[-1]), ("recorded", 31 * 512))  # 31 x 32 ms fit under 1 s.
         m.nav = nav_for(BUSY)
         self.held(30, a=0)  # A is already up: nothing is read.

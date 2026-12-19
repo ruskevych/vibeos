@@ -77,7 +77,8 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   the firmware loop. Button edges during them are discarded. The clip is removed after
   upload, discard or reboot. Network failures never retry a POST.
 - **Hold A+B on a session's Details** (title shows `HOLD A+B TO TALK`) to dictate a prompt for
-  that session: after 1.5 s "Keep holding" it says "Speak now" and records until you let go,
+  that session: after 1.5 s "Keep holding" a "Recording" panel covers the lower half (ADR-037)
+  and it records until you let go,
   then uploads and shows `Send to Claude (<project>): "<your words>"`. Hold B sends it, A
   switches to discard. Busy sessions are refused. Needs `VOICE = True` and speech-to-text on
   the server (ADR-026/030/033). Clips under 0.6 s are dropped; `RECORD_MAX_SECONDS` (30) caps

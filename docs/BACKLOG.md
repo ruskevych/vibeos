@@ -291,6 +291,15 @@ ADR-036. Claude Code's Tab suggestion reaches no hook, status line or transcript
 preview `session-next`, `session-next-send`. Done once a live interactive session shows a `Next:`
 line on the K10 and it is sent from the hardware.
 
+### VOS-087 · P2 · in-progress — Recording panel instead of the voice bars · deps: VOS-082
+
+ADR-037. While recording or transcribing, Beacon draws an outlined panel over the lower part of
+Home (y 166) or Details (y 170) instead of the full voice screen with its bars: "Recording", who
+it is for, "Up to 30 s.", "Let go of A or B to stop", then "Transcribing"/"Thinking". Drawn once
+before the I2S loop (ADR-033). `Nav.behind()`; the Painter forgets bands that went away. Tests in
+`test_view`/`test_device`; previews `voice-listening`, `voice`, `talk-speak`, `talk-transcribing`,
+`voice-too-short`, `voice-failed`. Done once seen on hardware.
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case
