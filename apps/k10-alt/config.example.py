@@ -7,5 +7,6 @@ DEVICE_ID = "k10-desk"
 
 VOICE = False
 VOICE_SECONDS = 4
+PROMPT_SECONDS = 8  # Hold A+B 3 s on a session's Details to dictate a prompt for it.
 SHAKE = False
 CHIME = False  # also copy the generated beacon.wav

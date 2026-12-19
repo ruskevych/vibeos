@@ -73,6 +73,10 @@ mpremote cp faces.py ui.py view.py voice.py vibeos_client.py config.py main.py :
   proposed by voice needs a fresh review and hold. Recording and network operations block
   the firmware loop. Button edges during them are discarded. The clip is removed after
   upload, discard or reboot. Network failures never retry a POST.
+- **Hold A+B for 3 s on a session's Details** (title shows `A+B talk`) to dictate a prompt
+  for that session: it records `PROMPT_SECONDS` (default 8), uploads, and shows
+  `Send to Claude (<project>): "<your words>"`. Hold B sends it, A switches to cancel. Busy
+  sessions are refused. Needs `VOICE = True` and speech-to-text on the server (ADR-026).
 
 ## Firmware and verification
 

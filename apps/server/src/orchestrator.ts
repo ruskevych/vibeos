@@ -220,7 +220,8 @@ export class Orchestrator {
         const cwd = this.#cwdFor(agent, session, p.cwd as string | undefined);
         return {
           resolved: { agent, sessionId: p.sessionId, cwd, prompt: p.prompt },
-          preview: `Send to ${label(agent)} (${session.project}): "${truncate(String(p.prompt), 80)}"`,
+          // The whole prompt (up to 300 characters): the confirming person must see what is sent.
+          preview: `Send to ${label(agent)} (${session.project}): "${truncate(String(p.prompt), 300)}"`,
         };
       }
       case 'agent.interrupt': {

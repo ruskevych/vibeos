@@ -55,6 +55,22 @@ class Device(unittest.TestCase):
             m.api.assert_called_with("POST", "/api/" + path, None)
             self.assertEqual(m.nav.flash, "sad")
 
+    def test_dictated_prompt_uploads_to_its_session_and_waits_for_confirm(self):
+        m = self.client
+        m.config.PROMPT_SECONDS = 8
+        m.nav.screen, m.nav.stage, m.nav.target = "voice", "listening", "vibeos"
+        m.request_file.return_value = (200, {"deviceAction": {
+            "type": "confirm_action", "actionId": "act9", "preview": 'Send to Claude (vibeos): "hi"'}})
+        m.run(("record", "claude-code:s1"), 0)
+        self.board.mic.recode_sys.assert_called_once_with(name=m.WAV, time=8)
+        self.assertEqual(m.request_file.call_args[0][2], "/api/voice/prompt/claude-code%3As1")
+        self.assertEqual(m.nav.screen, "confirm")
+        m.api.assert_not_called()  # Nothing is sent until the confirm hold.
+        m.request_file.return_value = (409, {"error": "vibeos is busy. Try when it is done."})
+        m.nav.screen, m.nav.stage = "voice", "listening"
+        m.run(("record", "claude-code:s1"), 0)
+        self.assertEqual((m.nav.screen, m.nav.message), ("home", "vibeos is busy. Try when it is done."))
+
     def test_no_retry_after_failed_send(self):
         m = self.client
         m.api.side_effect = OSError("timeout")

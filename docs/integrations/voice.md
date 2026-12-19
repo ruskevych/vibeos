@@ -86,6 +86,8 @@ Wake word is not configurable in any documented MicroPython API; Mind+ uses "Hi 
 ```
 K10 / dashboard text ─▶ POST /api/voice/converse {text | intent | interrupt}
 K10 WAV recording   ─▶ POST /api/voice/audio (audio/wav) ─▶ SpeechToText ─▶ converse
+K10 Details dictation ─▶ POST /api/voice/prompt/:sessionKey ─▶ SpeechToText ─▶ pending
+                         agent.send_message (transcript as spoken, no intents; ADR-026)
                          resolveUtterance(text, context)  — follow-ups ("and web?"),
                          corrections ("no, I meant codex"), answers to "Which project?"
                          ─▶ {kind: command|question|conversation|confirm|correction|interrupt|unknown,

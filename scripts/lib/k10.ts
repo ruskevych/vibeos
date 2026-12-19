@@ -65,6 +65,7 @@ DEVICE_ID = ${py(c.deviceId)}
 
 VOICE = False
 VOICE_SECONDS = 4
+PROMPT_SECONDS = 8
 SHAKE = False
 CHIME = False
 `;

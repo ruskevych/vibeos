@@ -531,4 +531,42 @@ describe('voice gateway', () => {
     expect(tts.headers['content-type']).toBe('audio/wav');
     expect(tts.rawPayload.subarray(0, 4).toString()).toBe('RIFF');
   });
+
+  it('dictates a prompt to the session on the device, sent only after a confirm (ADR-026)', async () => {
+    const wav = Buffer.from(pcmWav(new Int16Array(1600), 16000));
+    const dictate = (key: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/voice/prompt/${encodeURIComponent(key)}`,
+        payload: wav,
+        headers: { ...DEVICE.headers, 'content-type': 'audio/wav' },
+        ...REMOTE,
+      });
+    expect((await dictate('claude-code:nope')).statusCode).toBe(404);
+    ingest({ eventType: 'session.started', payload: { cwd: '/work/api' } });
+    ingest({ eventType: 'prompt.submitted', payload: { text: 'fix checkout' } });
+    const busy = await dictate('claude-code:sess-api');
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json().error).toBe('api is busy. Try when it is done.');
+
+    ingest({ eventType: 'turn.completed', payload: { summary: 'Done.' } });
+    transcripts.push('');
+    expect((await dictate('claude-code:sess-api')).statusCode).toBe(422);
+    // Spoken as is: no intent parsing, so "stop" or "yes" is just prompt text.
+    const spoken = 'Now add a retry to the checkout test and rerun the whole CI suite, then stop';
+    transcripts.push(spoken);
+    const res = await dictate('claude-code:sess-api');
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body).toMatchObject({
+      transcript: spoken,
+      deviceAction: { type: 'confirm_action', preview: `Send to Claude (api): "${spoken}"` },
+    });
+    expect(claude.sent).toEqual([]);
+    const done = (
+      await post(`/api/actions/${body.deviceAction.actionId}/confirm`, undefined, DEVICE)
+    ).json();
+    expect(done).toMatchObject({ status: 'succeeded', confirmedBy: 'device-button' });
+    expect(claude.sent).toEqual([{ sessionId: 'sess-api', cwd: '/work/api', prompt: spoken }]);
+  });
 });

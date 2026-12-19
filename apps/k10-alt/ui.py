@@ -2,6 +2,9 @@
 from faces import FACES
 
 HOLD_MS = 800
+DICTATE_MS = 3000  # A+B held this long on Details records a prompt for that session (ADR-026).
+# A resumed run must not race a turn or a dialog in the user's own window.
+BUSY = ("starting", "working", "waiting_for_approval", "waiting_for_input")
 SYSTEM = ("system", "")
 BLUE, GOLD, AMBER, RED, VIOLET = 0x528DFF, 0xFFDC48, 0xFF780C, 0xFF2440, 0x903EFF
 
@@ -164,6 +167,7 @@ class Nav:
         self.picks = []
         self.rows, self.page = [], 0
         self.remaining = None
+        self.target = ""  # Project a dictated prompt is for.
         self.error = ""
 
     def home(self, message="", flash=""):
@@ -172,7 +176,7 @@ class Nav:
         self.action = self.question = self.remaining = None
         self.picks = []
         self.rows, self.page = [], 0
-        self.stage = self.reply = ""
+        self.stage = self.reply = self.target = ""
         self.message, self.flash = message, flash
         self.notice_ms = 3000 if message or flash else 0
 
@@ -265,6 +269,18 @@ class Nav:
 
     def current(self):
         return self.question["questions"][len(self.picks)]
+
+    def can_dictate(self):
+        return self.has_voice and bool(self.online) and self.screen == "session"
+
+    def dictate(self):
+        """Record a prompt for the session on screen. Sending still needs the confirm hold."""
+        s = self.item()
+        if s.get("s") in BUSY:
+            self.home("%s is busy. Try when done." % s["p"], "sad")
+            return
+        self.screen, self.stage, self.target = "voice", "listening", s["p"]
+        return ("record", s["k"])
 
     def voice_result(self, response):
         # A voice response may propose an action. No voice branch dispatches a command.
@@ -438,6 +454,8 @@ class Keys:
                 return nav.tap(key)
 
     def progress(self, nav):
+        if self.chord and len(self.down) == 2 and not self.consumed and nav.can_dictate():
+            return self.elapsed // (DICTATE_MS // 10)
         if not self.down or self.consumed or self.chord:
             return 0
         if self.down[0] == "a" or nav.hold_label():
@@ -447,6 +465,12 @@ class Keys:
     def tick(self, nav, elapsed):
         if self.down and not self.consumed:
             self.elapsed += min(80, elapsed)
+            if self.chord and nav.can_dictate():
+                # Releasing either key early does nothing: a pocket squeeze never records.
+                if len(self.down) == 2 and self.elapsed >= DICTATE_MS:
+                    self.consumed = True
+                    return nav.dictate()
+                return
             if self.elapsed >= HOLD_MS:
                 self.consumed = True
                 if not self.chord:

@@ -320,3 +320,25 @@ config and fall back to the original config on upgrade without rewriting it.
   records locally when enabled. Speech can open a review and cannot authorize an action.
 - Keep the existing summary poll, question-detail read, POST routes and rendering limits.
   Run both clients' tests and use the same scenarios to compare their screens.
+
+### ADR-026 Dictate a prompt to the session on the K10's Details screen (2026-12-19)
+
+Extends ADR-020 and supersedes ADR-025's "every POST requires a fresh B hold" **for this one
+upload only**. The owner wants to prompt the session they are looking at by voice.
+
+- **Gesture.** On a session's Details screen, with `VOICE = True`, holding A and B together for
+  3 s records `PROMPT_SECONDS` (default 8) for that session. Both key bars show the hold. Letting
+  go earlier does nothing, so a pocket squeeze cannot record. The 3 s chord is the consent to
+  upload, so the clip uploads without a second hold. Home's A+B tap keeps the ADR-025 flow.
+- **Endpoint.** `POST /api/voice/prompt/:sessionKey` (WAV, same limits and auth as
+  `/api/voice/audio`): STT, then the transcript **as spoken** becomes a pending
+  `agent.send_message` for that session. No intent parsing: a spoken "yes" or "stop" is prompt
+  text, never a confirm or cancel. The reply is a `confirm_action`; the action still runs only
+  after the K10 hold of B (ADR-017). The preview carries up to 300 characters of the prompt so
+  the person confirms what is sent.
+- **Busy sessions are refused** (`409`): starting, working, or waiting for approval or input.
+  Claude Code has no API to type into an interactive window, so the driver resumes the session
+  with a separate `claude -p --resume` run (ADR-016). That run must not race the user's own
+  turn or dialog. The open window does not show the new turn live; tools that need approval are
+  denied in that run.
+- Unknown session `404`, no speech `422`, STT not configured `503`. Audio is never persisted.

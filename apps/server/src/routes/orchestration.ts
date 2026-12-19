@@ -29,6 +29,8 @@ export interface OrchestrationRouteDeps {
 }
 
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+/** A resumed run must not race a turn the user's own window is in, or a dialog it is showing. */
+const BUSY = new Set(['starting', 'working', 'waiting_for_approval', 'waiting_for_input']);
 const LOOPBACK_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /**
@@ -371,6 +373,40 @@ export function registerOrchestrationRoutes(
     const text = await deps.stt.transcribe(body);
     const res = await gateway.converse(deviceId(req), { text });
     return { transcript: text, ...res };
+  });
+
+  // ADR-026: dictate a prompt to the session open on the device. The transcript is the prompt as
+  // spoken (no intent parsing); it only becomes a pending `agent.send_message`, confirmed by a hold.
+  app.post<{ Params: { key: string } }>('/api/voice/prompt/:key', write, async (req, reply) => {
+    if (!deps.stt)
+      return reply
+        .code(503)
+        .send({ error: 'speech-to-text is not configured (VIBEOS_STT_COMMAND)' });
+    const session = orch.reader.getSession(req.params.key);
+    if (!session) return reply.code(404).send({ error: 'unknown session' });
+    if (BUSY.has(session.status))
+      return reply.code(409).send({ error: `${session.project} is busy. Try when it is done.` });
+    const body = req.body;
+    if (!Buffer.isBuffer(body)) return reply.code(415).send({ error: 'send audio/wav' });
+    const info = parseWavHeader(body);
+    if (!info) return reply.code(415).send({ error: 'not a PCM WAV file' });
+    if (info.durationMs > 30_000) return reply.code(413).send({ error: 'audio longer than 30s' });
+    const text = (await deps.stt.transcribe(body)).trim();
+    if (!text) return reply.code(422).send({ error: 'No speech heard.' });
+    try {
+      const action = orch.propose(
+        'agent.send_message',
+        { agent: session.agent, sessionId: session.sessionId, prompt: text },
+        requester(req),
+      );
+      return {
+        transcript: text,
+        speech: `${action.preview}. Hold B to send.`,
+        deviceAction: { type: 'confirm_action', actionId: action.id, preview: action.preview },
+      };
+    } catch (err) {
+      return fail(reply, err);
+    }
   });
 }
 

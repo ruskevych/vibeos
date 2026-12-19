@@ -314,7 +314,7 @@ LATEST = {"review": "REPLY", "approval": "APPROVAL", "input": "QUESTION", "error
 
 
 def session(nav, regions):
-    top(nav, regions, "SESSION")
+    top(nav, regions, "SESSION  /  A+B talk" if nav.has_voice else "SESSION")
     s = nav.item()
     att = s.get("att")
     color = GOLD if att else SKY
@@ -370,6 +370,11 @@ def voice(nav, regions, tick):
         "waiting": ("Thinking", "Checking with your server..."),
         "reply": ("Reply", nav.reply),
     }[nav.stage]
+    if nav.target and nav.stage == "listening":
+        title, copy = "Listening", "Say your prompt for %s. You confirm it next." % nav.target
+    elif nav.target and nav.stage == "waiting":
+        title, copy = "Writing it down", "Your server turns the audio into text..."
+
     text(ops, M, 152, title, MINT, 24)
     paragraph(ops, 186, copy, 4)
     if nav.stage in ("listening", "waiting"):

@@ -209,6 +209,14 @@ question/confirm. Off by default behind a config flag; respects the VOS-021 mute
 
 Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under the parent session.
 
+### VOS-075 · P2 · in-progress — Dictate a prompt to a session from the K10 · deps: VOS-020
+
+2026-12-19 · Hold A+B 3 s on Details records `PROMPT_SECONDS`, uploads to
+`/api/voice/prompt/:sessionKey`, and opens a confirm for `agent.send_message` (ADR-026).
+Busy sessions get 409. Server and K10 tests pass. Done once tried on hardware, which needs
+`VOICE = True` in `apps/k10-alt/config.py` and `VIBEOS_STT_COMMAND` (e.g. whisper.cpp).
+Follow-up: device summary cuts `why` (Claude's reply) to 60 characters.
+
 ## Done
 
 - VOS-074 One device everywhere: site and marketing renders redone with the all-in-one case

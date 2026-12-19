@@ -129,6 +129,17 @@ def send(intent):
         nav.home(message[kind], "happy")
 
 
+def upload(path):
+    status, data = request_file(config.SERVER_HOST, config.SERVER_PORT, path,
+                                config.DEVICE_TOKEN, config.DEVICE_ID, WAV, "audio/wav")
+    if status == 200 and data:
+        nav.voice_result(data)
+    elif isinstance(data, dict) and data.get("error"):
+        nav.home(str(data["error"])[:60], "sad")
+    else:
+        nav.home("Voice failed (%d)." % status, "sad")
+
+
 def run(intent, tick):
     kind = intent[0]
     try:
@@ -143,20 +154,21 @@ def run(intent, tick):
         elif kind == "record":
             draw(tick)
             remove_clip()
+            # A dictated prompt (ADR-026) names its session and may run longer than a command.
+            seconds = getattr(config, "PROMPT_SECONDS", 8) if len(intent) > 1 else getattr(config, "VOICE_SECONDS", 4)
             try:
                 from unihiker_k10 import mic
-                mic.recode_sys(name=WAV, time=getattr(config, "VOICE_SECONDS", 4))
+                mic.recode_sys(name=WAV, time=seconds)
                 nav.stage = "recorded"
             except Exception:
                 nav.home("Recording failed.", "sad")
+            if len(intent) > 1 and nav.stage == "recorded":
+                nav.stage = "waiting"  # The 3 s hold was the consent to upload; sending needs another.
+                draw(tick)
+                upload("/api/voice/prompt/" + segment(intent[1]))
         elif kind == "upload":
             draw(tick)
-            status, data = request_file(config.SERVER_HOST, config.SERVER_PORT, "/api/voice/audio",
-                                        config.DEVICE_TOKEN, config.DEVICE_ID, WAV, "audio/wav")
-            if status == 200 and data:
-                nav.voice_result(data)
-            else:
-                nav.home("Voice failed (%d)." % status, "sad")
+            upload("/api/voice/audio")
         else:
             send(intent)
             poll()

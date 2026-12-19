@@ -109,6 +109,55 @@ class Safety(unittest.TestCase):
         n.tap("b")
         self.assertEqual(hold(n), ("answer", "q1", [{"option": 0}] * 4 + [{"option": 1}]))
 
+    def test_hold_a_and_b_three_seconds_on_details_dictates_to_that_session(self):
+        done = dict(EMPTY, active=1, sessions=[
+            {"k": "claude-code:s1", "a": "claude-code", "p": "vibeos", "s": "completed", "t": "x",
+             "att": None, "why": "", "ago": 30}])
+
+        def details(voice=True, summary=done):
+            n = ui.Nav(voice)
+            n.update(summary)
+            n.tap("b")
+            self.assertEqual(n.screen, "session")
+            return n
+
+        def chord(n, ms):
+            keys = ui.Keys()
+            keys.edge(n, "a", True)
+            keys.edge(n, "b", True)
+            got = None
+            for _ in range(ms // 80):
+                got = keys.tick(n, 80) or got
+            return keys, got
+
+        n = details()
+        keys, got = chord(n, 2960)
+        self.assertIsNone(got)
+        self.assertEqual(keys.progress(n), 9)  # Both key bars fill over the 3 s.
+        self.assertIsNone(keys.edge(n, "a", False))  # Let go early: nothing records.
+        self.assertIsNone(keys.edge(n, "b", False))
+        self.assertEqual(n.screen, "session")
+
+        n = details()
+        keys, got = chord(n, 3040)
+        self.assertEqual(got, ("record", "claude-code:s1"))
+        self.assertEqual((n.screen, n.stage, n.target), ("voice", "listening", "vibeos"))
+        self.assertIsNone(keys.edge(n, "a", False))
+        self.assertIsNone(keys.edge(n, "b", False))
+        # The server's reply is only a proposal: sending needs the usual confirm hold.
+        n.voice_result({"deviceAction": {"type": "confirm_action", "actionId": "act9",
+                                         "preview": 'Send to Claude (vibeos): "add tests"'}})
+        self.assertEqual(n.screen, "confirm")
+        self.assertEqual(hold(n), ("confirm", "act9"))
+
+        busy = dict(done, sessions=[dict(done["sessions"][0], s="working")])
+        n = details(summary=busy)
+        self.assertIsNone(chord(n, 3040)[1])
+        self.assertEqual((n.screen, n.message), ("home", "vibeos is busy. Try when done."))
+        n = details(voice=False)
+        self.assertIsNone(chord(n, 3040)[1])
+        self.assertEqual(n.screen, "session")
+
     def test_question_and_session_stay_distinct(self):
         n = nav_for(BUSY)
         self.assertEqual(n.needed, 3)
