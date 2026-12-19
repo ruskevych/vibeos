@@ -36,9 +36,17 @@ export function validInboxPath(value: unknown, uid = process.getuid?.()): string
   }
 }
 
+const INBOX_LABEL =
+  'Prompt from the user via VibeOS (answer here; there is no session to reply to):';
+
 /** The text Claude reads. It arrives labeled as another session, so say where it came from. */
 export function inboxText(prompt: string): string {
-  return `Prompt from the user via VibeOS (answer here; there is no session to reply to):\n${prompt}`;
+  return `${INBOX_LABEL}\n${prompt}`;
+}
+
+/** The prompt as the person said it: the hook reports the label too, which is ours, not theirs. */
+export function withoutInboxLabel(text: string): string {
+  return text.startsWith(INBOX_LABEL) ? text.slice(INBOX_LABEL.length).trimStart() : text;
 }
 
 export type InboxPoster = (socketPath: string, text: string) => Promise<void>;

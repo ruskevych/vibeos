@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Session } from '@vibeos/core';
 import { applyEvent } from '@vibeos/core';
 import {
+  inboxText,
   askHookAnswer,
   describeTool,
   parseAskUserQuestion,
@@ -69,6 +70,17 @@ describe('normalizeHook', () => {
     const update = normalizeHook({ ...hook, prompt: notice }, at)!;
     expect(update.payload).not.toHaveProperty('text');
     expect(applyEvent(applyEvent(undefined, task), update).currentTask).toBe('Review the layout');
+  });
+
+  it('records a VibeOS-delivered prompt as the person said it (ADR-027)', () => {
+    // Shape observed on the K10 (2026-12-19): the hook reports the label VibeOS adds.
+    const hook = { hook_event_name: 'UserPromptSubmit', session_id: 'demo' };
+    const prompt = inboxText('Ok, can you push everything?');
+    expect(normalizeHook({ ...hook, prompt }, at)!.payload.text).toBe(
+      'Ok, can you push everything?',
+    );
+    const typed = 'Prompt from the user via VibeOS is a feature I like';
+    expect(normalizeHook({ ...hook, prompt: typed }, at)!.payload.text).toBe(typed);
   });
 
   it('produces stable ids for identical payloads (dedup)', () => {

@@ -215,16 +215,18 @@ Use `agent_id`/`agent_type` from Claude payloads to show subagent activity under
 `/api/voice/prompt/:sessionKey`, and opens a confirm for `agent.send_message` (ADR-026).
 Busy sessions get 409. Server and K10 tests pass. Done once tried on hardware, which needs
 `VOICE = True` in `apps/k10-alt/config.py` and `VIBEOS_STT_COMMAND` (e.g. whisper.cpp).
-Follow-up: device summary cuts `why` (Claude's reply) to 60 characters.
 2026-12-19 · Tried on hardware: STT and confirm worked; the prompt ran via `claude -p` and was
 not visible in the open desktop window → VOS-076.
 
-### VOS-076 · P2 · in-progress — Deliver confirmed messages live into the open Claude window · deps: VOS-075
+### VOS-076 · P2 · done — Deliver confirmed messages live into the open Claude window · deps: VOS-075
 
 ADR-027. The observation hook forwards `CLAUDE_CODE_MESSAGING_SOCKET`; `agent.send_message`
 posts to that inbox socket so the turn runs in the open window, else falls back to `claude -p`.
 Unit/server tests pass; the hook header was probed live with Claude Code 2.1.337. Done once
 re-installed hooks (`pnpm hooks:install`) and a dictated prompt shows up live in the desktop app.
+2026-12-19 · Live delivery confirmed on hardware. Follow-ups done: the VibeOS label is stripped
+from the recorded task; the reply (`why`) is sent up to 240 characters and Details shows 4 lines
+(task 1 line); dictated requests that need a decision are asked with `AskUserQuestion`.
 
 ## Done
 

@@ -184,6 +184,7 @@ def paragraph(ops, y, value, count, color=PAPER):
         if i == count - 1 and len(rows) > count:
             row += "..."
         text(ops, M, y + i * 18, row, color)
+    return min(len(rows), count)
 
 
 def pointer(ops, y, color):
@@ -328,15 +329,20 @@ def session(nav, regions):
     if last and task[:40] == last[:40]:
         task = ""  # The server fell back to the last action: show it once, below.
     text(ops, M, 132, "TASK", MUTED)
-    paragraph(ops, 150, task or "No prompt recorded.", 2)
-    text(ops, M, 192, LATEST.get(att, "LATEST"), color if att else MUTED)
-    paragraph(ops, 210, (s.get("why") if att else last) or "Nothing yet.", 2, color if att else PAPER)
+    paragraph(ops, 150, task or "No prompt recorded.", 1)
+    text(ops, M, 172, LATEST.get(att, "LATEST"), color if att else MUTED)
+    # Claude's reply gets the room (up to 4 lines); a hint the person must see keeps the last row.
+    hint = None
     if att == "approval":
-        text(ops, M, 250, "Approve only in terminal", MUTED)
+        hint = "Approve only in terminal"
     elif att == "input" and not s.get("q"):
         # The answer window closed: Claude now asks in its own terminal dialog.
-        text(ops, M, 250, "Answer in terminal", MUTED)
-    elif "run" in s:
+        hint = "Answer in terminal"
+    used = paragraph(ops, 190, (s.get("why") if att else last) or "Nothing yet.", 3 if hint else 4,
+                     color if att else PAPER)
+    if hint:
+        text(ops, M, 250, hint, MUTED)
+    elif "run" in s and used < 4:
         text(ops, M, 250, "ran %s   /   %d events" % (ui.span(s["run"]), s.get("n", 0)), MUTED)
     band(regions, "session", 28, 244, ops)
 

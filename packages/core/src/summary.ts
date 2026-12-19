@@ -121,7 +121,7 @@ export function deviceSummary(sessions: Session[], now: Date, limit = 12): Devic
       s: s.status,
       t: truncate(cleanTask(s.currentTask) || s.lastAction || '', 80),
       att: s.attention?.kind ?? null,
-      why: truncate(s.attention?.reason ?? '', 60),
+      why: truncate(s.attention?.reason ?? '', 240),
       ago: seconds(s.lastActivityAt, now.getTime()),
       la: truncate(s.lastAction ?? '', 60),
       run: seconds(s.startedAt, Date.parse(s.endedAt ?? s.lastActivityAt)),

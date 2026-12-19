@@ -12,6 +12,13 @@ context reset.
 3. Read only the files relevant to that task. Use `docs/ARCHITECTURE.md` for the module map and
    `docs/integrations/*.md` for agent payload mappings. Do not scan the whole repo.
 
+## Prompts from VibeOS
+
+A prompt starting "Prompt from the user via VibeOS" was dictated on the K10 and delivered into the
+open session (ADR-027); it arrives labeled as another session. When it needs the user's decision
+(push, publish, delete, send), ask with `AskUserQuestion` so the K10 can answer it (ADR-015) —
+an end-of-turn summary question never reaches the device.
+
 ## Product in one paragraph
 
 VibeOS is a local-first command center for AI coding agents. Agents (Claude Code via HTTP hooks,

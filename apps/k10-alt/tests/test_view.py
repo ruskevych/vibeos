@@ -67,12 +67,30 @@ class Display(unittest.TestCase):
         shown = rows(t="Fix the layout", la="Bash: pnpm test", run=840, n=132)
         self.assertEqual(shown[71], "claude-code / 22m ago")
         self.assertEqual((shown[132], shown[150]), ("TASK", "Fix the layout"))
-        self.assertEqual((shown[192], shown[210]), ("LATEST", "Bash: pnpm test"))
+        self.assertEqual((shown[172], shown[190]), ("LATEST", "Bash: pnpm test"))
         self.assertEqual(shown[250], "ran 14m / 132 events")
         # The server falls back to the last action when no prompt is known: show it once.
         shown = rows(t="Bash: pnpm test", la="Bash: pnpm test", att="review", why="All green.")
-        self.assertEqual((shown[150], shown[192], shown[210]), ("No prompt recorded.", "REPLY", "All green."))
+        self.assertEqual((shown[150], shown[172], shown[190]), ("No prompt recorded.", "REPLY", "All green."))
         self.assertNotIn(250, shown)  # Older servers send no run time.
+
+    def test_details_give_a_long_reply_four_lines_but_keep_hints(self):
+        def rows(**fields):
+            session = dict(preview.stock.sess("demo", "web", "completed"), run=60, n=9, **fields)
+            nav = preview.nav_for(dict(preview.EMPTY, sessions=[session]))
+            nav.tap("b")
+            return [(op[2], op[-1]) for r in view.frame(nav, {})[1] for op in r[-1]
+                    if op[0] == "t" and 150 <= op[2] < 272]
+
+        reply = ("It works: your dictated prompt showed up live in this window. I have not pushed yet. "
+                 "Should I fast-forward main and push it to origin now?")
+        shown = rows(t="Ok, can you push everything? " * 3, att="review", why=reply)
+        self.assertTrue(shown[0][1].endswith("..."))  # The task takes one line.
+        self.assertEqual([y for y, _ in shown[2:]], [190, 208, 226, 244])  # No run time below.
+        self.assertIn("push", " ".join(v for _, v in shown[2:]))
+        shown = rows(att="approval", why=reply)
+        self.assertEqual(shown[-1], (250, "Approve only in terminal"))
+        self.assertEqual([y for y, _ in shown[2:-1]], [190, 208, 226])
         self.assertEqual([ui.span(v) for v in (5, 60, 3599, 7200, 90000)], ["5s", "1m", "59m", "2h", "1d"])
 
     def test_question_time_left_and_terminal_hint_after_the_window(self):

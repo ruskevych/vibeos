@@ -370,5 +370,9 @@ wants a dictated prompt to appear and run in the window they have open (desktop 
   by the user, so the text starts with "Prompt from the user via VibeOS". The window's own
   permission prompts apply (unlike `-p`, which denies). A session that bypasses permissions holds
   such messages for approval; VibeOS never allows bypass mode anyway.
+- **Decisions go back to the K10.** A message labeled as another session cannot approve anything,
+  so a dictated "yes" would only loop. When a delivered prompt needs the user's decision, Claude
+  asks with `AskUserQuestion` (AGENTS.md), which the K10 answers under ADR-015. The hook strips
+  the VibeOS label so the session's task shows the words as spoken.
 - **Cost.** Needs `pnpm hooks:install` again for the header, and sessions started after it. If
   a Claude Code update changes the frame, delivery falls back to `-p` without breaking.

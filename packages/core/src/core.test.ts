@@ -123,6 +123,14 @@ describe('device summary details', () => {
     expect(row).toMatchObject({ t: 'Bash: pnpm test', la: 'Bash: pnpm test', ago: 90, n: 4 });
     expect(row?.run).toBe(3);
   });
+
+  it('sends enough of Claude’s reply for four lines on the K10', () => {
+    const reply = 'word '.repeat(60).trim();
+    const s = run([ev('session.started'), ev('turn.completed', { summary: reply })]);
+    const [row] = deviceSummary([s], new Date(s.lastActivityAt)).sessions;
+    expect(row?.why.length).toBe(240);
+    expect(row?.why.endsWith('…')).toBe(true);
+  });
 });
 
 describe('agentEventSchema', () => {

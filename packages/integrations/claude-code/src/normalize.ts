@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { z } from 'zod';
 import type { AgentEvent, EventType } from '@vibeos/core';
 import { redact, truncate } from '@vibeos/core';
+import { withoutInboxLabel } from './inbox.ts';
 
 export { redact } from '@vibeos/core';
 
@@ -52,9 +53,10 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
     case 'SessionEnd':
       return { type: 'session.ended', payload: { reason: h.reason } };
     case 'UserPromptSubmit': {
-      const prompt = s(h.prompt)
+      const cleaned = s(h.prompt)
         ?.replace(/<(system-reminder|task-notification)>.*?<\/\1>/gs, '')
         .trim();
+      const prompt = cleaned === undefined ? undefined : withoutInboxLabel(cleaned);
       return {
         type: 'prompt.submitted',
         // cwd: the dashboard's "resume in terminal" command needs the folder (VOS-053).
@@ -103,7 +105,7 @@ function mapHook(h: HookInput): { type: EventType; payload: Record<string, unkno
       return {
         type: 'turn.completed',
         payload: {
-          summary: truncate(redact(s(h.last_assistant_message) ?? 'Turn completed'), 160),
+          summary: truncate(redact(s(h.last_assistant_message) ?? 'Turn completed'), 240),
         },
       };
     case 'StopFailure':
